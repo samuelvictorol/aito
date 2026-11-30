@@ -1,11 +1,12 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
-import { helpFaq, helpModelFamilies, helpTopics } from 'src/data/aitoHelp'
+import { helpFaq, helpIndex, helpModelFamilies, helpTopics } from 'src/data/aitoHelp'
 import { videoCatalog, videoModelPreview } from 'src/data/aitoiaVideoCatalog'
 
 const $q = useQuasar()
-const active = ref('video')
+const props = defineProps({ guideId: { type: String, default: '' } })
+const active = computed(() => props.guideId)
 const step = ref(0)
 const search = ref('')
 const modelSearch = ref('')
@@ -23,7 +24,12 @@ const example = computed(() => {
   return `Objetivo: ${exampleGoal.value}. Produto: ${product}. Vídeo vertical, visual consistente e profissional. Cena: o produto em destaque num ambiente claro, câmera se aproxima suavemente, luz difusa, movimento natural. Preserve o produto e a identidade das referências. Sem legendas nem textos inventados. Gere primeiro uma cena curta para validar o estilo.`
 })
 
-function selectTopic(id) { active.value = id; step.value = 0; search.value = '' }
+watch(active, () => {
+  step.value = 0
+  search.value = ''
+  modelSearch.value = ''
+  imageOpen.value = false
+})
 async function copyExample() {
   try { await copyToClipboard(example.value); $q.notify({ type: 'positive', position: 'top', message: 'Exemplo copiado. Cole na ferramenta e personalize.' }) }
   catch { $q.notify({ type: 'warning', position: 'top', message: 'Selecione o exemplo e copie o texto.' }) }
@@ -32,17 +38,24 @@ async function copyExample() {
 
 <template>
   <div class="aito-help">
-    <header class="aito-help__nav"><router-link to="/" class="aito-help__brand"><img src="/aito-logo-restored.png" alt="" width="33" height="33" /><strong>Aito IA <span>/ Ajuda</span></strong></router-link><router-link :to="topic.route" class="aito-help__back"><q-icon :name="topic.icon" /> Abrir {{ topic.label }}<q-icon name="mdi-arrow-top-right" /></router-link></header>
+    <header class="aito-help__nav"><router-link to="/ajuda" class="aito-help__brand"><img src="/aito-logo-restored.png" alt="" width="33" height="33" /><strong>Aito IA <span>/ Ajuda</span></strong></router-link><router-link :to="topic?.route || '/'" class="aito-help__back"><q-icon :name="topic?.icon || 'mdi-message-text-outline'" /> Abrir {{ topic?.label || 'Chat Aito IA' }}<q-icon name="mdi-arrow-top-right" /></router-link></header>
     <main class="aito-help__content">
       <section class="aito-help__hero">
-        <span class="aito-help__eyebrow"><q-icon name="mdi-compass-outline" /> Seu próximo projeto começa aqui</span>
-        <h1>Do primeiro clique<br />ao resultado <em>pronto.</em></h1>
-        <p>Aprenda no seu ritmo. Conheça as ferramentas, escolha o modelo e siga um caminho simples para criar.</p>
-        <nav class="aito-help__topics" aria-label="Guias por ferramenta"><button v-for="item in helpTopics" :key="item.id" type="button" :aria-pressed="active === item.id" @click="selectTopic(item.id)"><q-icon :name="item.icon" />{{ item.label }}</button></nav>
+        <h1>{{ topic?.heading || helpIndex.heading }}</h1>
+        <p>{{ topic?.intro || helpIndex.description }}</p>
+        <nav v-if="topic" class="aito-help__topics" aria-label="Guias por ferramenta">
+          <router-link v-for="item in helpTopics" :key="item.id" :to="'/ajuda/' + item.id"><q-icon :name="item.icon" />{{ item.label }}</router-link>
+        </nav>
+        <nav v-else class="aito-help__index" aria-label="Escolha um guia">
+          <router-link v-for="item in helpTopics" :key="item.id" :to="'/ajuda/' + item.id">
+            <img :src="item.screenshot" alt="" width="480" height="270" />
+            <span><small>{{ item.label }}</small><strong>{{ item.heading }}</strong></span>
+          </router-link>
+        </nav>
       </section>
 
-      <section class="aito-help__walkthrough" aria-labelledby="help-walkthrough">
-        <div class="aito-help__section-head"><div><span class="aito-help__eyebrow">01 / Conheça a tela</span><h2 id="help-walkthrough">{{ topic.label }}, passo a passo</h2><p>{{ topic.intro }}</p></div><span class="aito-help__quiet-badge">Sem gerar ou gastar créditos</span></div>
+      <section v-if="topic" class="aito-help__walkthrough" aria-labelledby="help-walkthrough">
+        <div class="aito-help__section-head"><div><h2 id="help-walkthrough">{{ topic.label }}, passo a passo</h2></div><span class="aito-help__quiet-badge">Sem gerar ou gastar créditos</span></div>
         <div class="aito-help__tour">
           <div class="aito-help__screen">
             <div class="aito-help__browser-bar"><i /><i /><i /><span>aitosoftwares.com{{ topic.route === '/' ? '' : topic.route }}</span><button type="button" @click="imageOpen = true" aria-label="Ampliar print da tela"><q-icon name="mdi-arrow-expand-all" /></button></div>
@@ -53,12 +66,12 @@ async function copyExample() {
         </div>
       </section>
 
-      <section class="aito-help__guides" aria-labelledby="help-guides">
+      <section v-if="topic" class="aito-help__guides" aria-labelledby="help-guides">
         <div class="aito-help__section-head"><div><span class="aito-help__eyebrow">02 / Entenda cada recurso</span><h2 id="help-guides">Encontre o que você quer fazer</h2></div><label class="aito-help__search"><q-icon name="mdi-magnify" /><input v-model="search" type="search" placeholder="Buscar neste guia" aria-label="Buscar neste guia" /></label></div>
         <div class="aito-help__accordion"><details v-for="(item, index) in sections" :key="`${active}:${item.title}`" :open="Boolean(search) || index === 0"><summary><q-icon :name="item.icon" /><span>{{ item.title }}</span><q-icon name="mdi-chevron-down" /></summary><div><p>{{ item.text }}</p><ul><li v-for="tip in item.tips" :key="tip">{{ tip }}</li></ul></div></details><p v-if="!sections.length" class="aito-help__empty">Nenhum tópico encontrado. Tente “cena”, “arquivo”, “formato” ou uma palavra mais simples.</p></div>
       </section>
 
-      <section class="aito-help__models" aria-labelledby="help-models">
+      <section v-if="topic" class="aito-help__models" aria-labelledby="help-models">
         <div class="aito-help__section-head"><div><span class="aito-help__eyebrow">03 / Escolha com intenção</span><h2 id="help-models">Qual modelo combina com sua tarefa?</h2><p>Use a especialidade como ponto de partida. As opções, os formatos e a disponibilidade reais aparecem na ferramenta.</p></div></div>
         <template v-if="active === 'video'">
           <label class="aito-help__search aito-help__model-search"><q-icon name="mdi-magnify" /><input v-model="modelSearch" type="search" placeholder="Busque modelo, marca ou especialidade" aria-label="Buscar modelos de vídeo" /></label>
@@ -69,12 +82,12 @@ async function copyExample() {
         <article v-else class="aito-help__marketing-model"><q-icon name="mdi-image-edit-outline" /><div><h3>Geração e edição de imagens OpenAI</h3><p>Use para anúncios, peças de redes sociais, imagens com referências e variações visuais. No marketing, comece pelo formato e pela identidade da marca; para animação e clipes, abra o Estúdio de Vídeo.</p><p>Revise textos, detalhes do produto e elementos de marca na prévia antes de publicar.</p></div></article>
       </section>
 
-      <section class="aito-help__example" aria-labelledby="help-example"><div><span class="aito-help__eyebrow">04 / Saia da página em branco</span><h2 id="help-example">Monte seu primeiro pedido</h2><p>Personalize o exemplo e copie para {{ topic.label }}. Esta prévia não faz uma geração.</p><label>Quero<select v-model="exampleGoal"><option>Apresentar um produto</option><option>Divulgar um serviço</option><option>Explicar uma ideia</option><option>Convidar para um lançamento</option></select></label><label>Sobre<input v-model="exampleProduct" maxlength="140" placeholder="Nome ou descrição do produto" /></label></div><div class="aito-help__example-output"><p>{{ example }}</p><button type="button" @click="copyExample"><q-icon name="mdi-content-copy" /> Copiar exemplo</button></div></section>
+      <section v-if="topic" class="aito-help__example" aria-labelledby="help-example"><div><span class="aito-help__eyebrow">04 / Saia da página em branco</span><h2 id="help-example">Monte seu primeiro pedido</h2><p>Personalize o exemplo e copie para {{ topic.label }}. Esta prévia não faz uma geração.</p><label>Quero<select v-model="exampleGoal"><option>Apresentar um produto</option><option>Divulgar um serviço</option><option>Explicar uma ideia</option><option>Convidar para um lançamento</option></select></label><label>Sobre<input v-model="exampleProduct" maxlength="140" placeholder="Nome ou descrição do produto" /></label></div><div class="aito-help__example-output"><p>{{ example }}</p><button type="button" @click="copyExample"><q-icon name="mdi-content-copy" /> Copiar exemplo</button></div></section>
 
-      <section class="aito-help__faq" aria-labelledby="help-faq"><span class="aito-help__eyebrow">05 / Quando surgir uma dúvida</span><h2 id="help-faq">Respostas rápidas</h2><div class="aito-help__accordion"><details v-for="item in helpFaq" :key="item.question"><summary><span>{{ item.question }}</span><q-icon name="mdi-plus" /></summary><div><p>{{ item.answer }}</p></div></details></div></section>
-      <footer class="aito-help__footer"><div><img src="/aito-logo-restored.png" alt="" width="28" height="28" /><span>Pronto para colocar a ideia em prática?</span></div><router-link :to="topic.route">Abrir {{ topic.label }} <q-icon name="mdi-arrow-right" /></router-link><a href="https://wa.me/5561982637685" target="_blank" rel="noopener noreferrer">Falar com a Aito <q-icon name="mdi-whatsapp" /></a></footer>
+      <section v-else class="aito-help__faq" aria-labelledby="help-faq"><h2 id="help-faq">Perguntas frequentes sobre a Aito IA</h2><div class="aito-help__accordion"><details v-for="item in helpFaq" :key="item.question"><summary><span>{{ item.question }}</span><q-icon name="mdi-plus" /></summary><div><p>{{ item.answer }}</p></div></details></div></section>
+      <footer class="aito-help__footer"><div><img src="/aito-logo-restored.png" alt="" width="28" height="28" /><router-link to="/ajuda">Todos os guias da Aito IA</router-link></div><router-link to="/aitotokens">Recargas e saldo AitoTokens</router-link><router-link to="/aitoia-codex">Aito Codex para Windows</router-link><a href="https://wa.me/5561982637685" target="_blank" rel="noopener noreferrer">Falar com a Aito <q-icon name="mdi-whatsapp" /></a></footer>
     </main>
-    <q-dialog v-model="imageOpen"><q-card class="aito-help__image-dialog"><header><strong>{{ topic.label }}</strong><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar print" /></header><img :src="topic.screenshot" :alt="topic.alt" /></q-card></q-dialog>
+    <q-dialog v-if="topic" v-model="imageOpen"><q-card class="aito-help__image-dialog"><header><strong>{{ topic.label }}</strong><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar print" /></header><img :src="topic.screenshot" :alt="topic.alt" /></q-card></q-dialog>
   </div>
 </template>
 
@@ -90,12 +103,19 @@ async function copyExample() {
 .aito-help__hero { padding: 69px 0 54px; text-align: center; }
 .aito-help__eyebrow { display: inline-flex; align-items: center; gap: 7px; color: #157760; font-size: .67rem; font-weight: 750; text-transform: uppercase; letter-spacing: .13em; }
 .aito-help__hero h1 { margin: 22px 0 18px; font-size: clamp(2.15rem, 5.3vw, 4.35rem); letter-spacing: -.055em; line-height: 1.09; font-weight: 780; }
-.aito-help__hero em { font-style: normal; color: #128365; }
+.aito-help__hero h1 { max-width: 21ch; margin-inline: auto; }
 .aito-help__hero > p { max-width: 590px; margin: 0 auto 27px; color: #64796d; font-size: 1rem; line-height: 1.75; }
 .aito-help__topics { display: flex; justify-content: center; flex-wrap: wrap; gap: 9px; }
 .aito-help button, .aito-help input, .aito-help select { font: inherit; }
-.aito-help__topics button { display: flex; align-items: center; gap: 7px; min-height: 45px; padding: 10px 16px; border: 1px solid #cddfd5; border-radius: 12px; color: #426454; background: #fff; font-size: .83rem; cursor: pointer; }
-.aito-help__topics button[aria-pressed=true] { border-color: #168568; background: #0e745b; color: white; box-shadow: 0 7px 17px #108b5c1a; }
+.aito-help__topics a { display: flex; align-items: center; gap: 7px; min-height: 45px; padding: 10px 16px; border: 1px solid #cddfd5; border-radius: 12px; color: #426454; background: #fff; font-size: .83rem; }
+.aito-help__topics a[aria-current=page] { border-color: #168568; background: #0e745b; color: white; box-shadow: 0 7px 17px #108b5c1a; }
+.aito-help__index { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 18px; text-align: left; }
+.aito-help__index a { overflow: hidden; border: 1px solid #bfd8ca; border-radius: 14px; background: white; }
+.aito-help__index a:hover strong { text-decoration: underline; }
+.aito-help__index img { display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; object-position: top; border-bottom: 1px solid #d4e6dc; }
+.aito-help__index span { display: grid; gap: 6px; padding: 18px; }
+.aito-help__index small { color: #266349; font-weight: 650; }
+.aito-help__index strong { font-size: 1.05rem; line-height: 1.4; }
 .aito-help__section-head { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 17px; margin-bottom: 25px; }
 .aito-help h2 { margin: 10px 0 9px; font-size: clamp(1.25rem, 3vw, 1.85rem); line-height: 1.3; font-weight: 750; letter-spacing: -.03em; }
 .aito-help__section-head p, .aito-help__example > div > p { margin: 0; max-width: 720px; color: #637b6c; font-size: .86rem; line-height: 1.65; }
@@ -138,6 +158,6 @@ async function copyExample() {
 .aito-help__image-dialog { width: min(1400px, 95vw); max-width: 95vw !important; max-height: 95dvh; overflow: auto; color: #214f37; background: #fff; }.aito-help__image-dialog header { display: flex; justify-content: space-between; align-items: center; padding: 6px 16px; position: sticky; top: 0; background: white; }.aito-help__image-dialog > img { width: 100%; height: auto; display: block; }
 .aito-help button:focus-visible, .aito-help a:focus-visible, .aito-help summary:focus-visible, .aito-help label:focus-within { outline: 3px solid #159574; outline-offset: 3px; }
 @media (max-width: 960px) { .aito-help__model-grid, .aito-help__family-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }.aito-help__tour { grid-template-columns: 1fr; }.aito-help__tour-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }.aito-help__tour-steps button { flex-direction: column; }.aito-help__tour-steps button > .q-icon { display: none; }.aito-help__tour-steps button > span { flex-basis: auto; width: 28px; }.aito-help__tour-steps > a { grid-column: 1/-1; } }
-@media (max-width: 640px) { .aito-help__nav { padding: 13px 16px; }.aito-help__brand strong { font-size: .83rem; }.aito-help__back { font-size: 0; padding: 10px; }.aito-help__back .q-icon { font-size: 18px; }.aito-help__back > .q-icon:last-child { display: none; }.aito-help__content { padding: 0 17px; }.aito-help__hero { padding: 47px 0 42px; }.aito-help__hero > p { font-size: .85rem; }.aito-help__topics { gap: 7px; }.aito-help__topics button { padding: 9px 11px; font-size: .7rem; }.aito-help__tour-steps { grid-template-columns: 1fr; }.aito-help__tour-steps button { flex-direction: row; }.aito-help__tour-steps button > span { flex: 0 0 28px; }.aito-help__walkthrough, .aito-help__guides, .aito-help__models, .aito-help__faq { padding-bottom: 43px; }.aito-help__section-head { gap: 13px; }.aito-help__search { width: 100%; min-width: 0; }.aito-help__model-grid, .aito-help__family-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }.aito-help__model-grid article > div { padding: 11px; }.aito-help__model-grid h3 { font-size: .77rem; }.aito-help__family-grid article { padding: 17px; }.aito-help__accordion summary { padding: 18px 14px; font-size: .8rem; gap: 9px; }.aito-help__accordion details > div { padding: 0 17px 20px; font-size: .78rem; }.aito-help__example { grid-template-columns: 1fr; gap: 20px; padding: 21px; margin-bottom: 43px; }.aito-help__example-output { padding: 16px; }.aito-help__marketing-model { gap: 12px; padding: 20px; }.aito-help__marketing-model > .q-icon { font-size: 25px; }.aito-help__spotlight { width: 25px; height: 25px; font-size: .72rem; }.aito-help__footer { gap: 17px; } }
+@media (max-width: 640px) { .aito-help__nav { padding: 13px 16px; }.aito-help__brand strong { font-size: .83rem; }.aito-help__back { font-size: 0; padding: 10px; }.aito-help__back .q-icon { font-size: 18px; }.aito-help__back > .q-icon:last-child { display: none; }.aito-help__content { padding: 0 17px; }.aito-help__hero { padding: 47px 0 42px; }.aito-help__hero > p { font-size: .85rem; }.aito-help__topics { gap: 7px; }.aito-help__topics a { padding: 9px 11px; font-size: .7rem; }.aito-help__tour-steps { grid-template-columns: 1fr; }.aito-help__tour-steps button { flex-direction: row; }.aito-help__tour-steps button > span { flex: 0 0 28px; }.aito-help__walkthrough, .aito-help__guides, .aito-help__models, .aito-help__faq { padding-bottom: 43px; }.aito-help__section-head { gap: 13px; }.aito-help__search { width: 100%; min-width: 0; }.aito-help__model-grid, .aito-help__family-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }.aito-help__model-grid article > div { padding: 11px; }.aito-help__model-grid h3 { font-size: .77rem; }.aito-help__family-grid article { padding: 17px; }.aito-help__accordion summary { padding: 18px 14px; font-size: .8rem; gap: 9px; }.aito-help__accordion details > div { padding: 0 17px 20px; font-size: .78rem; }.aito-help__example { grid-template-columns: 1fr; gap: 20px; padding: 21px; margin-bottom: 43px; }.aito-help__example-output { padding: 16px; }.aito-help__marketing-model { gap: 12px; padding: 20px; }.aito-help__marketing-model > .q-icon { font-size: 25px; }.aito-help__spotlight { width: 25px; height: 25px; font-size: .72rem; }.aito-help__footer { gap: 17px; } }
 @media (prefers-reduced-motion: reduce) { .aito-help__spotlight { transition: none; } }
 </style>

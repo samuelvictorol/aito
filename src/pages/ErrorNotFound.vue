@@ -5,8 +5,8 @@
         404
       </div>
 
-      <div class="text-h2" style="opacity:.4">
-        Oops. Nothing here...
+      <div class="text-h2">
+        Página não encontrada
       </div>
 
       <q-btn
@@ -15,7 +15,7 @@
         text-color="blue"
         unelevated
         to="/"
-        label="Go Home"
+        label="Voltar para a Aito"
         no-caps
       />
     </div>
@@ -23,5 +23,10 @@
 </template>
 
 <script setup>
-//
+import { useMeta } from 'quasar'
+
+useMeta({
+  title: 'Página não encontrada | AitoSoftwares',
+  meta: { robots: { name: 'robots', content: 'noindex,follow' } },
+})
 </script>

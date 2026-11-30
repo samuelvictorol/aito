@@ -230,7 +230,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
         <AitoIAThemeToggle class="aito-studio__theme-toggle" />
         <router-link v-if="signedIn" :to="adminMode ? '/admin' : '/app'"><q-icon :name="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" size="19px" /> {{ adminMode ? 'Aito Admin' : 'Minha conta' }} <q-icon class="aito-studio__out" name="mdi-arrow-top-right" size="15px" /></router-link>
         <button v-else type="button" @click="showAuth('login')"><q-icon name="mdi-login" size="19px" /> Entrar</button>
-        <AitoAboutLink />
+        <AitoAboutLink help-path="/ajuda/chat" />
       </div>
     </aside>
 
@@ -283,6 +283,10 @@ onBeforeUnmount(() => videoSwitch?.abort())
         <nav class="aito-studio__related" aria-label="Produtos e serviços da AitoSoftwares">
           <router-link v-for="link in homeLinks" :key="link.path" :to="link.path">{{ link.label }}</router-link>
         </nav>
+        <details v-for="item in publicPages['/'].faq" :key="item.question" class="aito-studio__billing-help">
+          <summary>{{ item.question }}</summary>
+          <p>{{ item.answer }} <router-link to="/aitotokens">Ver recargas de AitoTokens</router-link></p>
+        </details>
       </section>
 
       <div class="aito-studio__bottom">
@@ -406,7 +410,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
 .aito-studio__balance, .aito-studio__signup { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 39px; padding: 5px 10px; border: 1px solid var(--aito-ai-gold-line); border-radius: 9px; color: var(--aito-ai-gold); background: var(--aito-ai-gold-soft); cursor: pointer; white-space: nowrap; font-size: .8rem !important; font-weight: 720 !important; }
 .aito-studio__signup { padding: 7px 12px; border-color: var(--aito-ai-accent); color: var(--aito-ai-ink); background: var(--aito-ai-gradient); }
 .aito-studio__signup:hover { filter: brightness(1.08); }
-.aito-studio__welcome { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; padding: 16px 20px; overflow: auto; text-align: center; }
+.aito-studio__welcome { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: safe center; padding: 16px 20px; overflow: auto; text-align: center; }
 .aito-studio__orb { display: grid; place-items: center; width: 86px; height: 86px; margin-bottom: 20px; border: 1px solid var(--aito-ai-line); border-radius: 26px; background: radial-gradient(circle at 68% 0%, var(--aito-ai-accent-soft), var(--aito-ai-panel) 75%); box-shadow: 0 0 48px var(--aito-ai-shadow), inset 0 1px 1px #ffffff24; }
 .aito-studio__orb img { width: 80px; height: 80px; filter: drop-shadow(0 4px 9px #111416b0); }
 .aito-studio__welcome h1 { margin: 0; color: var(--aito-ai-text); font-size: clamp(1.85rem, 4vw, 3rem); font-weight: 730; line-height: 1.15; letter-spacing: -.065em; }
@@ -418,6 +422,10 @@ onBeforeUnmount(() => videoSwitch?.abort())
 .aito-studio__ideas button .q-icon:last-child { opacity: .65; }
 .aito-studio__related { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; max-width: 34rem; margin-top: 14px; }
 .aito-studio__related a { display: inline-flex; align-items: center; min-height: 26px; color: var(--aito-ai-accent-strong); font-size: .76rem; text-underline-offset: 3px; }
+.aito-studio__billing-help { max-width: 32rem; margin-top: 8px; color: var(--aito-ai-muted); font-size: .8rem; }
+.aito-studio__billing-help summary { cursor: pointer; padding: 4px; }
+.aito-studio__billing-help p { max-width: 100%; font-size: inherit; }
+.aito-studio__billing-help a { color: var(--aito-ai-accent-strong); }
 .aito-studio__messages { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .aito-studio__message-list { display: flex; flex-direction: column; gap: 20px; width: min(760px, 100%); margin: 0 auto; padding: 19px 24px 28px; }
 .aito-studio__conversation-title { margin: 0; color: var(--aito-ai-muted); font-size: .75rem; overflow-wrap: anywhere; }

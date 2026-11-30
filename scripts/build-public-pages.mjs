@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
-import { publicPageAliases, publicPageSeo, publicPages } from '../src/data/publicPagesSeo.js'
+import { publicPageAliases, publicPageSeo, publicPages, siteOrigin } from '../src/data/publicPagesSeo.js'
+import { aitoLinks } from '../src/data/aitoLinks.js'
 
 const escapeHtml = value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
@@ -22,32 +23,53 @@ function fallbackBody(page) {
     `<dt>${escapeHtml(question)}</dt><dd>${escapeHtml(answer)}</dd>`).join('')}</dl>` : ''
   const links = page.links ? `<nav aria-label="Páginas relacionadas"><ul>${page.links.map(({ path, label }) =>
     `<li><a href="${escapeHtml(path)}">${escapeHtml(label)}</a></li>`).join('')}</ul></nav>` : ''
-  return `<noscript><main><h1>${escapeHtml(page.heading)}</h1><p>${escapeHtml(page.intro || page.description)}</p>${featureList(page.features)}${sections}${faq}${links}</main></noscript>`
+  const screenshot = page.images?.[0] && page.imageAlt
+    ? `<img src="${escapeHtml(page.images[0])}" alt="${escapeHtml(page.imageAlt)}" loading="lazy">` : ''
+  return `<main class="public-page-intro"><h1>${escapeHtml(page.heading)}</h1><p>${escapeHtml(page.intro || page.description)}</p>${featureList(page.features)}${screenshot}${sections}${faq}${links}</main>`
 }
 
 function renderPage(source, path) {
   const seo = publicPageSeo(path)
   const head = ['meta', 'link', 'script'].flatMap(name => Object.values(seo[name]).map(attributes => makeTag(name, attributes))).join('\n')
-  return source.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(seo.title)}</title>`)
-    .replace('</head>', `${head}\n</head>`)
-    .replace('</body>', `${fallbackBody(publicPages[path])}</body>`)
+  // Vue replaces the initial article when it mounts. A reader with slow or
+  // disabled JavaScript can already read the page and follow its links.
+  const mount = /(<div id=(?:"q-app"|'q-app'|q-app)>)<\/div>/
+  if (!mount.test(source)) throw new Error('Public HTML requires the empty Quasar mount point.')
+  return source.replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(seo.title)}</title>`)
+    .replace('</head>', () => `${head}\n<style data-public-seo>.public-page-intro{box-sizing:border-box;max-width:68rem;margin:auto;padding:2rem clamp(1rem,5vw,4rem);font:1rem/1.6 system-ui,sans-serif;color:#10382e;background:#fff}.public-page-intro h1,.public-page-intro h2{font:700 1.8em/1.2 system-ui,sans-serif;letter-spacing:normal}.public-page-intro h2{font-size:1.35em}.public-page-intro dt{font-weight:700}.public-page-intro dd{margin:0 0 1em}.public-page-intro a{color:#075d52}.public-page-intro img{max-width:100%;height:auto}</style>\n</head>`)
+    .replace(mount, (_, open) => `${open}${fallbackBody(publicPages[path])}</div>`)
 }
 
 const outputPath = path => path === '/' ? '/index.html' : `/seo-pages${path}.html`
 
 export async function buildPublicPages(dist, redirects) {
-  const source = await readFile(new URL('index.html', dist), 'utf8')
+  const index = await readFile(new URL('index.html', dist), 'utf8')
+  const shell = new URL('seo-pages/app.html', dist)
+  const source = index.includes('data-public-seo') ? await readFile(shell, 'utf8') : index
   const paths = Object.keys(publicPages)
-  const sitemap = paths.map(path => `  <url><loc>${escapeHtml(publicPageSeo(path).link.canonical.href)}</loc></url>`).join('\n')
-  const pageRoutes = { ...Object.fromEntries(paths.filter(path => path !== '/').map(path => [path, path])), ...publicPageAliases }
-  const rules = Object.entries(pageRoutes).map(([route, path]) => `${route} ${outputPath(path)} 200`)
+  const galleryImages = aitoLinks.flatMap(card => Array.from({ length: card.images }, (_, i) => `/links-studio/${card.id}-${i + 1}.webp`))
+  const sitemap = paths.map(path => {
+    const images = path === '/links' ? galleryImages : publicPages[path].images || []
+    const imageEntries = images.map(image => `<image:image><image:loc>${escapeHtml(new URL(image, siteOrigin).href)}</image:loc></image:image>`)
+    return `  <url><loc>${escapeHtml(publicPageSeo(path).link.canonical.href)}</loc>${imageEntries.join('')}</url>`
+  }).join('\n')
+  const publicPaths = paths.filter(path => path !== '/')
+  const rules = [
+    ...Object.entries(publicPageAliases).map(([alias, path]) => `${alias} ${path} 301`),
+    ...publicPaths.flatMap(path => [`${outputPath(path)} ${path} 301!`, `/seo-pages${path} ${path} 301!`]),
+    ...publicPaths.map(path => `${path} ${outputPath(path)} 200`),
+  ]
   const existingRules = redirects.trimEnd().replace(/(?:^|\r?\n)\/\* \/index\.html 200$/, '')
   await mkdir(new URL('seo-pages/', dist), { recursive: true })
   await Promise.all([
-    ...paths.map(path => writeFile(new URL(outputPath(path).slice(1), dist), renderPage(source, path))),
-    writeFile(new URL('seo-pages/app.html', dist), source),
+    ...paths.map(async path => {
+      const file = new URL(outputPath(path).slice(1), dist)
+      await mkdir(new URL('.', file), { recursive: true })
+      await writeFile(file, renderPage(source, path))
+    }),
+    writeFile(shell, source),
     writeFile(new URL('_redirects', dist), `${existingRules}\n${rules.join('\n')}\n/* /seo-pages/app.html 200\n`),
-    writeFile(new URL('sitemap.xml', dist), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemap}\n</urlset>\n`),
+    writeFile(new URL('sitemap.xml', dist), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${sitemap}\n</urlset>\n`),
   ])
 }
 

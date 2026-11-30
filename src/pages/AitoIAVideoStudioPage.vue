@@ -2475,7 +2475,7 @@ onBeforeUnmount(() => {
           <q-btn v-if="signedIn" flat no-caps align="left" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Meu perfil'"
             :to="adminMode ? '/admin' : { path: '/app', query: { tab: 'profile' } }" :disable="guarded" />
           <q-btn v-else flat no-caps align="left" icon="mdi-account-circle-outline" label="Meu perfil" @click="showAuth('login')" />
-          <AitoAboutLink />
+          <AitoAboutLink help-path="/ajuda/video" />
         </footer>
       </aside>
     </q-drawer>

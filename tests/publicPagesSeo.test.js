@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, sep } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { join, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { buildPublicPages } from '../scripts/build-public-pages.mjs'
 import { publicPageAliases, publicPageSeo, publicPages } from '../src/data/publicPagesSeo.js'
+import { aitoLinks } from '../src/data/aitoLinks.js'
 
 test('public URLs and aliases have a robot social preview and consistent canonicals', async () => {
   const titleSet = new Set()
@@ -27,6 +28,21 @@ test('public URLs and aliases have a robot social preview and consistent canonic
   assert.equal(robot.readUInt32BE(20), 512)
 })
 
+test('product identities, answers and destinations represent the same public page', () => {
+  const codex = publicPageSeo('/aitoia-codex')
+  const graph = JSON.parse(codex.script.siteIdentity.innerHTML)['@graph']
+  const app = graph.find(item => item['@type'] === 'SoftwareApplication')
+  assert.equal(app.name, 'AitoCodex')
+  assert.equal(app.alternateName, 'Aito Codex')
+  assert.equal(app.operatingSystem, 'Windows')
+  assert.equal(app.url, codex.link.canonical.href)
+  const tokens = JSON.parse(publicPageSeo('/aitotokens').script.siteIdentity.innerHTML)['@graph']
+  const faqSection = tokens.find(item => item['@type'] === 'WebPage').hasPart
+  assert.equal(faqSection['@type'], 'WebPageElement')
+  const answers = faqSection.hasPart
+  assert.deepEqual(answers.map(item => ({ question: item.name, answer: item.acceptedAnswer.text })), publicPages['/aitotokens'].faq)
+})
+
 test('static build publishes crawlable content, unique metadata, redirects and canonical sitemap', async () => {
   const temp = await mkdtemp(join(tmpdir(), 'aito-public-pages-'))
   const dist = pathToFileURL(temp + sep)
@@ -35,32 +51,54 @@ test('static build publishes crawlable content, unique metadata, redirects and c
     await writeFile(new URL('index.html', dist), fallback)
     await buildPublicPages(dist, '/comunicacao/app/* /comunicacao/app/index.html 200\r\n/* /index.html 200\r\n')
     const home = await readFile(new URL('index.html', dist), 'utf8')
-    assert.match(home, /<title>Aito IA \| Chat, Vídeo e Marketing com IA \| AitoSoftwares<\/title>/)
+    assert.ok(home.includes(`<title>${publicPages['/'].title}</title>`))
     assert.match(home, /<link rel="canonical" href="https:\/\/aitosoftwares.com\/"/)
     assert.match(home, /<meta property="og:image" content="https:\/\/aitosoftwares.com\/icons\/aitoia-512.png"/)
-    assert.match(home, /<a href="\/whatsapp-solucoes">Soluções para WhatsApp<\/a>/)
+    assert.match(home, /<a href="\/whatsapp-solucoes">[^<]+<\/a>/)
     assert.equal((home.match(/name="description"/g) || []).length, 1)
     const siteSchema = JSON.parse(home.match(/<script type="application\/ld\+json" data-public-seo>([^<]+)<\/script>/)[1])
-    assert.deepEqual(siteSchema['@graph'].map(item => item['@type']), ['Organization', 'WebSite'])
+    const graph = siteSchema['@graph']
+    const organization = graph.find(item => item['@type'] === 'Organization')
+    const app = graph.find(item => item['@type'] === 'WebApplication')
+    assert.equal(organization.alternateName, 'Aito Softwares')
+    assert.equal(app.publisher['@id'], organization['@id'])
+    assert.equal(app.name, 'Aito IA')
+    const homePage = graph.find(item => item['@id'].endsWith('#webpage'))
+    assert.equal(homePage['@type'], 'WebPage')
+    assert.equal(homePage.mainEntity['@id'], app['@id'])
+    assert.equal(homePage.isPartOf['@id'], graph.find(item => item['@type'] === 'WebSite')['@id'])
     const desktop = await readFile(new URL('seo-pages/whatsapp-solucoes.html', dist), 'utf8')
     assert.match(desktop, /Qual é a diferença entre WhatsApp oficial e WhatsApp Web\?/)
     assert.match(desktop, /"@type":"SoftwareApplication"/)
     const sitemap = await readFile(new URL('sitemap.xml', dist), 'utf8')
     assert.deepEqual(Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]), Object.keys(publicPages).map(path => publicPageSeo(path).link.canonical.href))
+    assert.equal((sitemap.match(/<image:loc>https:\/\/aitosoftwares\.com\/links-studio\//g) || []).length, aitoLinks.reduce((count, card) => count + card.images, 0))
+    for (const [, url] of sitemap.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)) {
+      assert.ok(await readFile(new URL('../public' + new URL(url).pathname, import.meta.url)), `Missing sitemap image ${url}`)
+    }
+    for (const [path, page] of Object.entries(publicPages).filter(([path]) => path.startsWith('/ajuda/'))) {
+      const loc = `<loc>${publicPageSeo(path).link.canonical.href}</loc>`
+      assert.ok(sitemap.includes(`${loc}<image:image><image:loc>https://aitosoftwares.com${page.images[0]}</image:loc>`))
+    }
     const redirects = await readFile(new URL('_redirects', dist), 'utf8')
     for (const path of Object.keys(publicPages).filter(path => path !== '/')) {
       assert.ok(redirects.split('\n').includes(`${path} /seo-pages${path}.html 200`), `${path} has its own public document regardless of catalog position`)
+      assert.ok(redirects.split('\n').includes(`/seo-pages${path}.html ${path} 301!`))
+      assert.ok(redirects.split('\n').includes(`/seo-pages${path} ${path} 301!`))
+      const html = await readFile(new URL('seo-pages' + path + '.html', dist), 'utf8')
+      assert.match(html, /<div id="q-app"><main class="public-page-intro"><h1>[^<]+<\/h1>/)
+      assert.doesNotMatch(html, /<noscript><main>/)
     }
     assert.ok(!redirects.split('\n').includes('/ /index.html 200'))
     assert.equal(redirects.trim().split('\n').at(-1), '/* /seo-pages/app.html 200')
     assert.doesNotMatch(redirects, /^\/\* \/index\.html/m)
-    for (const line of redirects.trim().split('\n').slice(1)) {
-      const [, target] = line.split(' ')
-      const targetUrl = new URL(target.slice(1), dist)
-      assert.ok(dirname(fileURLToPath(targetUrl)).startsWith(temp))
-      assert.ok(await readFile(targetUrl, 'utf8'))
+    for (const [alias, canonical] of Object.entries(publicPageAliases)) {
+      assert.ok(redirects.split('\n').includes(`${alias} ${canonical} 301`))
+      assert.ok(publicPages[canonical])
     }
     assert.equal(await readFile(new URL('seo-pages/app.html', dist), 'utf8'), fallback)
+    await buildPublicPages(dist, '/* /index.html 200\n')
+    assert.equal(await readFile(new URL('index.html', dist), 'utf8'), home)
   } finally {
     await rm(temp, { recursive: true, force: true })
   }

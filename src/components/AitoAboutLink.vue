@@ -1,3 +1,7 @@
+<script setup>
+defineProps({ helpPath: { type: String, default: '/ajuda' } })
+</script>
+
 <template>
   <div class="aito-about-links">
     <router-link to="/links" class="aito-about-link">
@@ -5,7 +9,7 @@
       <span>Sobre a Aito</span>
       <q-icon name="mdi-arrow-top-right" size="15px" />
     </router-link>
-    <router-link to="/ajuda" class="aito-about-link">
+    <router-link :to="helpPath" class="aito-about-link">
       <q-icon name="mdi-help-circle-outline" size="22px" />
       <span>Ajuda</span>
       <q-icon name="mdi-arrow-top-right" size="15px" />

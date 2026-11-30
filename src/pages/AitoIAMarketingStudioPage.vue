@@ -536,7 +536,7 @@ onBeforeUnmount(() => {
         <footer class="marketing__drawer-footer">
           <q-btn v-if="signedIn" flat no-caps class="full-width" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Meu perfil'" :to="adminMode ? '/admin' : { path: '/app', query: { tab: 'profile' } }" :disable="busy" />
           <q-btn v-else flat no-caps class="full-width" icon="mdi-account-circle-outline" label="Entrar para acessar o perfil" @click="showAuth()" />
-          <AitoAboutLink />
+          <AitoAboutLink help-path="/ajuda/marketing" />
         </footer>
       </aside>
     </q-drawer>
@@ -545,7 +545,7 @@ onBeforeUnmount(() => {
       <q-page tag="main" class="marketing__main" @paste="pasteReferences">
         <div class="marketing__intro">
           <h1>Estúdio de Marketing</h1>
-          <p>Crie imagens no formato de cada canal e reutilize os componentes da sua marca.</p>
+          <p>Crie posts, stories, capas de Reels e banners com o logo e as cores da sua marca.</p>
         </div>
         <p v-if="blockedExit" class="marketing__notice" role="status">Aguarde a conclusão antes de sair do estúdio.</p>
         <p v-if="catalogError" class="marketing__notice" role="status">Não foi possível carregar os formatos. <button type="button" @click="loadCatalog">Tentar novamente</button></p>

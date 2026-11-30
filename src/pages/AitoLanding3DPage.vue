@@ -190,13 +190,13 @@
       </p>
       <div v-if="introTextVisible" class="landing-3d__studio-links">
         <router-link class="landing-3d__aitoia-fixed" :to="{ name: 'aito-ia', query: { auth: 'register' } }">
-          <img src="/chatgpt-mark.svg" alt="" width="23" height="23" />
-          <span>AitoIA <small>GPT 6.1</small></span>
+          <img src="/ia.gif" alt="" width="23" height="23" />
+          <span>Chat Aito IA</span>
           <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
         </router-link>
         <router-link class="landing-3d__video-fixed" :to="{ name: 'aito-ia-video-studio' }">
           <q-icon name="mdi-movie-open-outline" size="18px" aria-hidden="true" />
-          AitoIA VideoStudio
+          Estúdio de Vídeo Aito IA
         </router-link>
       </div>
       <router-link class="landing-3d__whatsapp-fixed" :to="landing3dSections[0].secondaryCta.to">
@@ -295,8 +295,8 @@ const cachedIntro = hasCachedIntro()
 const { activeSection, prefersReducedMotion, scrollProgress, scrollToSection: scrollTo, sectionPosition } = useLandingScroll(landing3dSections.length)
 const operationCases = [
   { name: 'Soluções para WhatsApp', href: '/whatsapp-solucoes', imgUrl: '/brands/whatsapp.svg', product: true },
-  { name: 'AitoIA para Codex', href: '/aitoia-codex', imgUrl: '/codex-app-icon.png', product: true },
-  { name: 'AitoIA', href: '/aitoia', imgUrl: '/ia.gif', product: true },
+  { name: 'Aito Codex para Windows', href: '/aitoia-codex', imgUrl: '/codex-app-icon.png', product: true },
+  { name: 'Chat Aito IA', href: '/', imgUrl: '/ia.gif', product: true },
   { name: 'Soluções Whitelabel', href: '/whatsapp-solucoes-whitelabel', imgUrl: '/whatsapp-solutions/product-kit.webp', product: true },
   ...institutionalBrands,
 ]
