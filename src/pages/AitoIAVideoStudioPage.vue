@@ -11,7 +11,6 @@ import AitoIAThemeToggle from 'components/AitoIAThemeToggle.vue'
 import AitoStudioVideoRemake from 'components/AitoStudioVideoRemake.vue'
 import AitoVideoModelCarousel from 'components/AitoVideoModelCarousel.vue'
 import AitoVideoModelSelect from 'components/AitoVideoModelSelect.vue'
-import AitoVideoReferencesGallery from 'components/AitoVideoReferencesGallery.vue'
 import AitoProjectScenesPanel from 'components/AitoProjectScenesPanel.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
 import AitoVideoUpscale from 'components/AitoVideoUpscale.vue'
@@ -276,7 +275,7 @@ const voice = ref('')
 const videoModel = ref('')
 const referenceModelId = ref('')
 const videoOption = ref('')
-const generationMode = ref('gallery')
+const generationMode = ref('text')
 const reference = shallowRef(null)
 const referenceImages = shallowRef([])
 const transitionClips = shallowRef([null, null])
@@ -285,9 +284,11 @@ const referenceAnalysis = ref('')
 const videoQuote = shallowRef(null)
 const tokenCost = cents => aitoTokenCost(cents, status.value?.aitoTokensPerUsd ?? options.value?.aitoTokensPerUsd)
 const quoteCost = computed(() => tokenCost(videoQuote.value?.billedUsdCents))
+const referenceGalleryEnabled = false
+const AitoVideoReferencesGallery = defineAsyncComponent(() => import('components/AitoVideoReferencesGallery.vue'))
 const generationModes = [
-  { id: 'gallery', label: 'Referências', icon: 'mdi-play-box-multiple-outline' },
   { id: 'text', label: 'Criar por texto', icon: 'mdi-text-box-outline' },
+  ...(referenceGalleryEnabled ? [{ id: 'gallery', label: 'Referências', icon: 'mdi-play-box-multiple-outline' }] : []),
   { id: 'remake', label: 'Refazer vídeos', icon: 'mdi-movie-roll' },
   { id: 'upscale', label: 'Upscale Video', icon: 'mdi-arrow-expand-all' },
   { id: 'edit', label: 'Editar vídeo-base', icon: 'mdi-filmstrip-box-multiple' },
@@ -2252,7 +2253,7 @@ function resetProject() {
   projectColor.value = defaultProjectColor
   projectColorOpen.value = false
   formatId.value = videoFormats[0].id
-  generationMode.value = 'gallery'
+  generationMode.value = 'text'
   referenceModelId.value = ''
   const oldMedia = new Set([scenes.value, ...history.value].flatMap(list => list.map(scene => scene.media)))
   history.value = []
@@ -2284,7 +2285,7 @@ function snapshotProject() {
 }
 
 async function restoreProject(project, signal) {
-  const entryReferences = initialProjectPending && !draft.value
+  const openingStudio = initialProjectPending && !draft.value
   resetProject()
   title.value = project?.title || defaultProjectName
   setProjectColor(project?.projectColor)
@@ -2312,7 +2313,7 @@ async function restoreProject(project, signal) {
     sceneScripts.value = (project.sceneScripts || []).map(cleanSceneScript)
     scriptTarget.value = project.scriptTarget || null
     voiceReferenceId.value = project.voiceReferenceId || ''
-    generationMode.value = !entryReferences && generationModes.some(mode => mode.id === project.generationMode) ? project.generationMode : 'gallery'
+    generationMode.value = !openingStudio && generationModes.some(mode => mode.id === project.generationMode) ? project.generationMode : 'text'
     if (videoCatalog.some(model => model.id === project.videoModel)) videoModel.value = project.videoModel
     referenceModelId.value = project.referenceModelId || ''
     reference.value = project.reference ? { file: project.reference, url: URL.createObjectURL(project.reference) } : null

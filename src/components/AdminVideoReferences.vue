@@ -97,7 +97,7 @@ onBeforeUnmount(() => controller.abort())
 
 <template>
   <section id="video-references" class="admin-references" aria-labelledby="admin-references-title">
-    <header><div><span>ESTÚDIO DE VÍDEO</span><h2 id="admin-references-title">Galeria de referências</h2><p>Escolha quais vídeos os clientes podem assistir na galeria e em que ordem aparecem.</p></div>
+    <header><div><span>ESTÚDIO DE VÍDEO</span><h2 id="admin-references-title">Galeria de referências</h2><p>Organize os vídeos e a ordem de exibição da galeria.</p></div>
       <q-btn flat round icon="mdi-refresh" aria-label="Recarregar referências" :loading="busy" @click="reload" />
     </header>
     <q-card flat bordered dark class="admin-references__add">
@@ -124,7 +124,7 @@ onBeforeUnmount(() => controller.abort())
         </div>
       </q-card>
     </div>
-    <footer><span>{{ rows.length }} referência{{ rows.length === 1 ? '' : 's' }} · a ordem aparece no Estúdio</span><q-btn no-caps unelevated color="teal-7" icon="mdi-content-save-outline" label="Salvar galeria" :disable="!dirty || !valid || busy || !ready" :loading="busy" @click="save" /></footer>
+    <footer><span>{{ rows.length }} referência{{ rows.length === 1 ? '' : 's' }}</span><q-btn no-caps unelevated color="teal-7" icon="mdi-content-save-outline" label="Salvar galeria" :disable="!dirty || !valid || busy || !ready" :loading="busy" @click="save" /></footer>
     <q-dialog :model-value="Boolean(preview)" @update:model-value="!$event && (preview = null)"><q-card v-if="preview" dark class="admin-references__modal"><header><h3>{{ preview.title }}</h3><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar prévia" /></header><iframe v-if="preview.kind === 'youtube'" :src="source(preview)" :title="preview.title" allow="fullscreen; picture-in-picture" allowfullscreen /><video v-else :src="preview.url" controls playsinline /></q-card></q-dialog>
   </section>
 </template>

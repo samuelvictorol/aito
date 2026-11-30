@@ -1,6 +1,7 @@
 import { desktopSolutions, desktopSolutionsFaq, desktopSolutionsSeo } from './desktopSolutions.js'
 import { institutionalServices } from './landingInstitutional.js'
 import { notificationGeneratorSeo } from './notificationGeneratorSeo.js'
+import { aitoLinks } from './aitoLinks.js'
 
 export const siteOrigin = 'https://aitosoftwares.com'
 const siteName = 'AitoSoftwares'
@@ -86,9 +87,18 @@ export const publicPages = {
     links: [{ path: '/aitoia-video-studio', label: 'Estúdio de Vídeo com IA' }, { path: '/aitotokens', label: 'Como funcionam os AitoTokens' }],
   },
   '/aitotokens': {
-    title: 'AitoTokens | Créditos de IA para produtos e projetos',
-    heading: 'Créditos AitoTokens',
-    description: 'Recarregue em reais e acompanhe o consumo de IA no chat, nos estúdios e no Codex. Conecte projetos e produtos compatíveis usando sua AitoKey.',
+    title: 'AitoTokens | Créditos pré-pagos para usar IA sem mensalidade',
+    heading: 'AitoTokens',
+    description: 'Compare pacotes de AitoTokens com bônus e preço em reais. Use créditos pré-pagos no Chat Aito IA, nos estúdios de Vídeo e Marketing e no AitoCodex.',
+    faq: [
+      { question: 'Preciso de uma assinatura?', answer: 'A recarga é avulsa. Você usa os créditos disponíveis e escolhe quando comprar outro pacote. O pagamento não se repete automaticamente.' },
+      { question: 'Quanto entra na minha carteira?', answer: 'Você recebe o total de AitoTokens indicado no pacote. Ele já soma os créditos da recarga e a parcela de bônus. O preço em reais considera a cotação do dólar usada na compra.' },
+      { question: 'Quando posso começar a usar os créditos?', answer: 'O crédito entra quando a InfinitePay confirma o pagamento. Toque no saldo de AitoTokens para abrir a carteira e consultar o histórico. Se a recarga aparecer como pendente, você pode atualizar o saldo por ali.' },
+      { question: 'Quanto custa criar um vídeo?', answer: 'O custo varia de acordo com o modelo, a duração e as opções da cena. No Estúdio de Vídeo, use “Consultar preço” para ver o valor em AitoTokens antes de confirmar a geração.' },
+      { question: 'O que acontece se a geração do vídeo falhar?', answer: 'Abra a janela Gerações no Estúdio de Vídeo para acompanhar o pedido. Quando a falha é confirmada, a plataforma libera a reserva e mostra a situação do estorno.' },
+      { question: 'Os créditos têm validade?', answer: 'O saldo pode expirar após 60 dias sem consumo ou entrada de créditos. Recargas, bônus e estornos também contam como movimentação. Abrir o aplicativo, por si só, não reinicia esse prazo.' },
+      { question: 'Como recarrego um projeto que usa AitoKey?', answer: 'Use o link de recarga do próprio projeto para que os créditos entrem na carteira dele. A chave identifica o projeto. Se ela for substituída, o saldo e o histórico continuam na mesma carteira.' },
+    ],
     links: [{ path: '/', label: 'Abrir Aito IA' }, { path: '/aitoia-codex', label: 'Conhecer Aito IA para Codex' }],
   },
   '/aitoia-codex': {
@@ -104,10 +114,10 @@ export const publicPages = {
     links: [{ path: '/aitoia-codex', label: 'Conhecer Aito IA para Codex' }],
   },
   '/links': {
-    title: 'Links da AitoSoftwares | Aito IA, Codex, WhatsApp e Lembr.it',
-    heading: 'Links da AitoSoftwares',
-    description: 'Abrir o Aito IA, os estúdios de vídeo e marketing, o AitoCodex, as soluções de WhatsApp e os serviços da AitoSoftwares.',
-    links: [{ path: '/', label: 'Aito IA' }, { path: '/aitoia-codex', label: 'AitoCodex' }, ...homeLinks],
+    title: 'Produtos e soluções | Links da AitoSoftwares',
+    heading: 'Produtos e soluções da AitoSoftwares',
+    description: 'Explore o Chat Aito IA, os estúdios de vídeo e marketing, as soluções para WhatsApp e o AitoCodex. Conheça a AitoSoftwares e recarregue seus AitoTokens.',
+    links: aitoLinks.map(card => ({ path: card.path, label: card.category + ' · ' + card.title })),
   },
   '/generate-notifications': {
     title: notificationGeneratorSeo.title,

@@ -2,8 +2,8 @@
   <AitoIAMaintenance v-if="maintenance || checkingAvailability" :area="maintenance" :checking="checkingAvailability" @retry="refreshAvailability" />
   <router-view v-else v-slot="{ Component }">
     <component :is="Component">
-      <template v-if="canPromoteInstall && route.name === 'landing-3d'" #install-aitoia>
-        <div class="aito-install-button aito-install-button--landing"><button type="button" class="aito-install-action" @click="installOpen = true"><q-icon name="mdi-download-box-outline" size="18px" /> Instalar Aito IA</button><button type="button" class="aito-install-close" aria-label="Ocultar botão Instalar Aito IA" @click="installDismissed = true"><q-icon name="mdi-close" size="16px" /></button></div>
+      <template v-if="canPromoteInstall && inlineInstall" #install-aitoia>
+        <div class="aito-install-button aito-install-button--inline"><button type="button" class="aito-install-action" @click="installOpen = true"><q-icon name="mdi-download-box-outline" size="18px" /> Instalar Aito IA</button><button type="button" class="aito-install-close" aria-label="Ocultar botão Instalar Aito IA" @click="installDismissed = true"><q-icon name="mdi-close" size="16px" /></button></div>
       </template>
     </component>
   </router-view>
@@ -14,7 +14,7 @@
   <AitoGuestRecharge :enabled="Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
   <AdminProviderAlert v-if="route.meta.requiresAuth === 'admin'" />
   <AitoSupportShortcut v-if="showSupportShortcut" />
-  <div v-if="canPromoteInstall && route.name !== 'landing-3d'" class="aito-install-button" :class="{ 'aito-install-button--workspace': route.name?.startsWith('aito-ia') }"><button type="button" class="aito-install-action" @click="installOpen = true"><q-icon name="mdi-download-box-outline" size="18px" /> Instalar Aito IA</button><button type="button" class="aito-install-close" aria-label="Ocultar botão Instalar Aito IA" @click="installDismissed = true"><q-icon name="mdi-close" size="16px" /></button></div>
+  <div v-if="canPromoteInstall && !inlineInstall" class="aito-install-button" :class="{ 'aito-install-button--workspace': route.name?.startsWith('aito-ia') }"><button type="button" class="aito-install-action" @click="installOpen = true"><q-icon name="mdi-download-box-outline" size="18px" /> Instalar Aito IA</button><button type="button" class="aito-install-close" aria-label="Ocultar botão Instalar Aito IA" @click="installDismissed = true"><q-icon name="mdi-close" size="16px" /></button></div>
 </template>
 
 <script setup>
@@ -54,6 +54,7 @@ const installing = ref(false)
 const installed = ref(typeof window !== 'undefined' && isInstalledAito(window))
 const platform = typeof navigator === 'undefined' ? 'desktop' : installPlatform(navigator)
 const themePage = computed(() => route.name === 'aito-codex-theme')
+const inlineInstall = computed(() => route.name === 'landing-3d' || route.name === 'bio-links')
 const isAitoManifest = computed(() => siteManifest(route).url === '/aitoia.webmanifest')
 const hasInstallShortcut = computed(() => route.name === 'landing-3d' || offersAitoInstall(route) ||
   (route.name !== 'aito-ia-video-studio' && Boolean(installEvent.value)))
@@ -130,7 +131,7 @@ onBeforeUnmount(() => {
 .aito-install-action, .aito-install-close { display: flex; align-items: center; gap: .4rem; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .aito-install-action { padding: .45rem .65rem; }
 .aito-install-close { padding: 0 .45rem; border-left: 1px solid #5ead9e; }
-.aito-install-button--landing { position: static; pointer-events: auto; }
+.aito-install-button--inline { position: static; pointer-events: auto; }
 html[data-aito-ia-theme='light'] .aito-install-button { background: var(--aito-ai-panel); color: var(--aito-ai-accent); border-color: var(--aito-ai-line); }
 html[data-aito-ia-theme='light'] .aito-install-close { border-color: var(--aito-ai-line); }
 @media (max-width: 670px) {

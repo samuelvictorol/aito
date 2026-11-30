@@ -7,6 +7,7 @@ import AitoIAWallet from 'components/AitoIAWallet.vue'
 import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
 import { aitoTokens, brl, usd, useAitoIA } from 'src/composables/useAitoIA'
 import { aitoTokenPackagePresentation } from 'src/services/aitoTokenPackagePresentation'
+import { publicPages } from 'src/data/publicPagesSeo'
 import 'src/css/aitoia-theme.css'
 
 const contact = 'https://wa.me/5561982637685?text=Ol%C3%A1%21%20Quero%20conectar%20meu%20projeto%20ao%20AitoTokens.'
@@ -59,16 +60,11 @@ onMounted(() => {
   }, { immediate: true })
 })
 const steps = [
-  { icon: 'mdi-key-outline', title: 'Conecte seu projeto', text: 'A AitoSoftwares vincula uma AitoKey ao projeto. Sua aplicação usa essa chave no servidor para enviar solicitações de IA.' },
-  { icon: 'mdi-wallet-outline', title: 'Recarregue em reais', text: 'Escolha um pacote em dólares e confira o valor convertido antes de abrir o checkout. O saldo é liberado após a confirmação do pagamento.' },
-  { icon: 'mdi-chart-timeline-variant', title: 'Acompanhe o uso', text: 'O consumo é debitado do saldo conforme a quantidade de tokens e o modelo usado. Quando o saldo termina, a IA pausa até a próxima recarga.' },
+  { icon: 'mdi-wallet-outline', title: 'Escolha sua recarga', text: 'Compare os pacotes pelo total de AitoTokens e pelo preço em reais. O total já inclui o bônus indicado no card.' },
+  { icon: 'mdi-check-circle-outline', title: 'Confira o crédito', text: 'Após a confirmação do pagamento pela InfinitePay, abra a carteira para ver o saldo atualizado e o registro da recarga.' },
+  { icon: 'mdi-movie-open-outline', title: 'Use na sua próxima criação', text: 'Faça uma pergunta no Chat, gere uma peça no Estúdio de Marketing ou consulte o custo de uma cena no Estúdio de Vídeo.' },
 ]
-const questions = [
-  { title: 'Qual é a diferença entre AitoTokens e uma chave OpenAI?', text: 'AitoTokens são créditos de uso. A AitoKey identifica o projeto na plataforma. A AitoSoftwares opera a integração com a OpenAI e mede o consumo por projeto.' },
-  { title: 'Como o uso é cobrado?', text: 'O uso de IA é debitado do seu saldo AitoTokens e fica disponível no histórico de consumo.' },
-  { title: 'Quantos AitoTokens recebo em uma recarga?', text: 'O total indicado em cada pacote é o saldo creditado após a confirmação do pagamento. A parcela de bônus já está incluída nesse total.' },
-  { title: 'O saldo é perdido se eu trocar a AitoKey?', text: 'O saldo fica vinculado ao projeto. A AitoSoftwares pode substituir a chave, preservando os créditos e o histórico de uso.' },
-]
+const questions = publicPages['/aitotokens'].faq
 
 </script>
 
@@ -87,8 +83,8 @@ const questions = [
       <div class="tokens-landing__intro">
         <p class="tokens-landing__tag">Créditos de IA</p>
         <h1 id="aitotokens-title">Aito<span>Tokens</span></h1>
-        <p class="tokens-landing__lead">Converse, crie vídeos e conecte seus projetos com saldo pré-pago.</p>
-        <p>Recarregue em reais e use o mesmo saldo no chat, no Estúdio de vídeo e no Estúdio de Marketing. Pague pelo uso de IA, sem assinatura.</p>
+        <p class="tokens-landing__lead">Um saldo pré-pago para conversar, criar imagens e produzir vídeos com IA.</p>
+        <p>Use OpenAI e Higgsfield no Chat e nos estúdios da Aito. Você decide quando recarregar e paga em reais, sem mensalidade.</p>
         <div class="tokens-landing__actions">
           <a class="tokens-landing__button" href="#pacotes">Ver pacotes <q-icon name="mdi-arrow-down" /></a>
           <router-link class="tokens-landing__link" to="/aitoia">Abrir AitoIA <q-icon name="mdi-message-text-outline" /></router-link>
@@ -106,7 +102,6 @@ const questions = [
     <section id="pacotes" class="tokens-landing__section tokens-landing__packs" aria-labelledby="tokens-pack-title">
       <div>
         <h2 id="tokens-pack-title">Pacotes de recarga</h2>
-        <p>Escolha um pacote e entre na sua conta para pagar em reais pela InfinitePay.</p>
         <p v-if="offerError" role="status">Não foi possível consultar a cotação. <button class="tokens-landing__retry" type="button" @click="loadOffers">Tentar novamente</button></p>
         <p v-else-if="offers?.checkoutConfigured === false" role="status">O checkout de recargas está temporariamente indisponível.</p>
       </div>
@@ -118,7 +113,7 @@ const questions = [
             <span v-if="pack.bonusTokens" class="tokens-landing__bonus"><q-icon name="mdi-gift-outline" aria-hidden="true" /> {{ aitoTokens(pack.bonusTokens) }} AitoTokens de bônus</span>
             <p class="tokens-landing__total">{{ aitoTokens(pack.totalTokens) }} AitoTokens no total</p>
           </template>
-          <p v-else class="tokens-landing__total">Saldo disponível na cotação</p>
+          <p v-else class="tokens-landing__total">{{ offerError ? 'Total de créditos indisponível' : 'Consultando total de créditos…' }}</p>
           <p v-if="Number.isFinite(pack.brlCents)" class="tokens-landing__price">{{ brl(pack.brlCents) }}</p>
           <small class="tokens-landing__dollar">{{ usd(pack.usdCents) }} de recarga</small>
           <button type="button" class="tokens-landing__buy" @click="buy(pack)">Recarregar <q-icon name="mdi-arrow-top-right" /></button>
@@ -140,9 +135,9 @@ const questions = [
     <section class="tokens-landing__section tokens-landing__faq" aria-labelledby="tokens-faq-title">
       <h2 id="tokens-faq-title">Dúvidas frequentes</h2>
       <div>
-        <details v-for="question in questions" :key="question.title">
-          <summary>{{ question.title }}</summary>
-          <p>{{ question.text }}</p>
+        <details v-for="{ question, answer } in questions" :key="question">
+          <summary>{{ question }}</summary>
+          <p>{{ answer }}</p>
         </details>
       </div>
     </section>
