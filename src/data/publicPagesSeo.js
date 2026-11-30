@@ -114,8 +114,8 @@ export const publicPages = {
     links: [{ path: '/aitoia-codex', label: 'Conhecer Aito IA para Codex' }],
   },
   '/links': {
-    title: 'Produtos e soluções | Links da AitoSoftwares',
-    heading: 'Produtos e soluções da AitoSoftwares',
+    title: 'Links da AitoSoftwares | Aito IA, AitoTokens e WhatsApp',
+    heading: 'Links da AitoSoftwares',
     description: 'Explore o Chat Aito IA, os estúdios de vídeo e marketing, as soluções para WhatsApp e o AitoCodex. Conheça a AitoSoftwares e recarregue seus AitoTokens.',
     links: aitoLinks.map(card => ({ path: card.path, label: card.category + ' · ' + card.title })),
   },

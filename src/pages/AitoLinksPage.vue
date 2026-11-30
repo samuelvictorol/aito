@@ -60,26 +60,25 @@ function leaveCard(event, id) {
 <template>
   <main class="links-page" @keydown.esc="closeHelp" @pointerdown="!$event.target.closest('.link-cell__help') && closeHelp()">
     <header class="links-bar">
-      <router-link class="links-brand" to="/sobre" aria-label="Conheça a AitoSoftwares">
-        <img src="/aito-logo-restored.png" width="39" height="39" alt="">
-        <span>Aito<strong>Softwares</strong></span>
-      </router-link>
-      <router-link class="links-register" :to="{ name: 'aito-ia-video-studio', query: { auth: 'register' } }">
-        Criar conta <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
-      </router-link>
-    </header>
-
-    <section class="links-content" aria-labelledby="links-title">
-      <div class="links-heading">
-        <h1 id="links-title">Produtos <em>e soluções</em></h1>
+      <h1 class="links-identity">
+        <router-link class="links-brand" to="/sobre" aria-label="Conheça a AitoSoftwares">
+          <img src="/aito-logo-restored.png" width="39" height="39" alt="">
+          <span>Aito<strong>Softwares</strong></span>
+        </router-link>
+      </h1>
+      <div class="links-actions">
         <button class="links-motion" type="button" :aria-label="paused ? 'Reproduzir prévias' : 'Pausar prévias'"
           @click="paused = !paused">
           <q-icon :name="paused ? 'mdi-play' : 'mdi-pause'" aria-hidden="true" />
           <span>{{ paused ? 'Reproduzir prévias' : 'Pausar prévias' }}</span>
         </button>
+        <router-link class="links-register" :to="{ name: 'aito-ia-video-studio', query: { auth: 'register' } }">
+          Criar conta <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
+        </router-link>
       </div>
+    </header>
 
-      <nav class="links-hive" aria-label="Produtos e soluções da AitoSoftwares">
+      <nav class="links-hive" aria-label="Links da AitoSoftwares">
         <article v-for="card in aitoLinks" :key="card.id" class="link-cell" :data-tone="card.tone"
           :class="{ 'link-cell--help': help === card.id }"
           @pointerenter="hoveredCard = $event.pointerType === 'mouse' ? card.id : ''"
@@ -115,7 +114,6 @@ function leaveCard(event, id) {
           </div>
         </article>
       </nav>
-    </section>
 
     <footer class="links-footer">
       <slot name="install-aitoia" />
@@ -139,17 +137,16 @@ function leaveCard(event, id) {
   font-family: 'Montserrat', system-ui, sans-serif;
   color-scheme: light;
 }
-.links-bar, .links-content, .links-footer { width: 100%; max-width: 1420px; margin-inline: auto; }
+.links-bar, .links-hive, .links-footer { width: 100%; max-width: 1420px; margin-inline: auto; }
 .links-bar { display: flex; align-items: center; justify-content: space-between; min-height: 78px; border-bottom: 1px solid var(--line); }
+.links-identity { margin: 0; font: inherit; line-height: 1; }
+.links-actions { display: flex; align-items: center; gap: clamp(6px, 1.2vw, 16px); }
 .links-brand, .links-register, .links-footer a { display: inline-flex; align-items: center; text-decoration: none; color: var(--ink); }
 .links-brand { gap: 9px; font-size: 21px; font-weight: 800; letter-spacing: -.075em; }
 .links-brand strong { color: #16775d; font-weight: 700; }
 .links-brand img, .links-footer img { object-fit: contain; }
 .links-register { gap: 8px; min-height: 38px; border: 1px solid #91c6af; border-radius: 30px; padding-inline: 17px; font-size: 13px; font-weight: 700; background: #ffffff75; }
 .links-register:hover { background: #fff; }
-.links-heading { display: flex; align-items: end; justify-content: space-between; gap: 18px; padding-block: clamp(26px, 4vh, 52px) 12px; }
-.links-heading h1 { margin: 0; font-size: clamp(31px, 4.6vw, 68px); font-weight: 720; letter-spacing: -.07em; line-height: 1.03; color: var(--ink); }
-.links-heading h1 em { font-weight: 500; font-style: normal; color: #17745c; }
 .links-motion { display: inline-flex; flex-shrink: 0; align-items: center; gap: 7px; padding: 7px 10px; background: #ffffff85; border: 1px solid var(--line); border-radius: 24px; color: #245a48; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
 .links-motion i { font-size: 18px; }
 .links-register:focus-visible, .links-motion:focus-visible, .links-brand:focus-visible, .links-footer a:focus-visible { outline: 3px solid #0c735d; outline-offset: 3px; }
@@ -159,7 +156,7 @@ function leaveCard(event, id) {
   padding-block: clamp(14px, 2vw, 24px) clamp(20px, 3vw, 42px);
 }
 .link-cell {
-  --cell-stroke: #98c7b7; --top: #d6eadd; --paper: #fbfff9; --accent: #25634b;
+  --glint: #fff; --media-glow: #ffffffb0; --action-ink: #fff;
   --hex: polygon(50% 0%, 100% 17%, 100% 83%, 50% 100%, 0 83%, 0 17%);
   grid-column: span 2; min-width: 0; aspect-ratio: 1.05;
   position: relative; isolation: isolate;
@@ -167,27 +164,41 @@ function leaveCard(event, id) {
 }
 .link-cell:nth-child(5) { grid-column: 2 / span 2; }
 .link-cell:nth-child(n+5) { margin-top: -13%; }
-.link-cell[data-tone="aqua"] { --top: #c9e8e6; --paper: #f6fdfc; --accent: #195a5e; }
-.link-cell[data-tone="lilac"] { --top: #e4e2ee; --paper: #fcfaff; --accent: #59486f; }
-.link-cell[data-tone="mint"] { --top: #c5ebdc; --paper: #f7fffb; --accent: #176750; }
-.link-cell[data-tone="gold"] { --top: #f4e6c6; --paper: #fffdf5; --accent: #775723; }
+.link-cell[data-tone="forest"] {
+  --top: #093b35; --paper: #072622; --glint: #113e34; --media-glow: #196353;
+  --ink: #f2fffa; --accent: #a5ead3; --cell-stroke: #3f8374; --action-ink: #082a23;
+}
+.link-cell[data-tone="blue"] {
+  --top: #97c6ef; --paper: #e0efff; --glint: #f2f8ff;
+  --ink: #102f50; --accent: #214e79; --cell-stroke: #81abcf;
+}
+.link-cell[data-tone="purple"] {
+  --top: #b395ed; --paper: #e6d9fb; --glint: #f6f0ff;
+  --ink: #30194f; --accent: #503068; --cell-stroke: #a48ac4;
+}
+.link-cell[data-tone="green"] {
+  --top: #9ce1b7; --paper: #e1f8e7; --glint: #f3fff4;
+  --ink: #103d26; --accent: #20583a; --cell-stroke: #77b68b;
+}
+.link-cell[data-tone="gold"] { --top: #f4e6c6; --paper: #fffdf5; --accent: #775723; --cell-stroke: #bda572; }
 .link-cell--help, .link-cell:focus-within { z-index: 2; }
 .link-cell__link, .link-cell__surface { position: absolute; inset: 0; display: block; clip-path: var(--hex); }
 .link-cell__link { background: var(--cell-stroke); color: var(--ink); text-decoration: none; }
-.link-cell__surface { inset: 1px; background: linear-gradient(140deg, #fff, var(--paper) 66%, var(--top)); }
-.link-cell__link:hover, .link-cell__link:focus-visible { background: #27775b; }
+.link-cell__surface { inset: 1px; background: linear-gradient(140deg, var(--glint), var(--paper) 66%, var(--top)); }
+.link-cell__link:hover, .link-cell__link:focus-visible { background: var(--accent); }
 .link-cell__link:focus-visible { outline: 0; }
 .link-cell__link:focus-visible .link-cell__surface { inset: 4px; }
-.link-cell__media { position: absolute; inset: 0 0 46%; overflow: hidden; border-bottom: 1px solid #163d2a20; background: radial-gradient(ellipse at 50% 75%, #ffffffb0, transparent 64%), var(--top); }
+.link-cell__media { position: absolute; inset: 0 0 46%; overflow: hidden; border-bottom: 1px solid #163d2a20; background: radial-gradient(ellipse at 50% 75%, var(--media-glow), transparent 64%), var(--top); }
 .link-cell__media img { position: absolute; left: 9%; top: 20%; width: 82%; height: 80%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 3px 5px #0b382735); opacity: 0; transition: opacity 450ms ease; }
 .link-cell__media img.is-current { opacity: 1; }
 .link-cell__caption { position: absolute; inset: 54% 4% 15%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; }
 .link-cell__category { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--accent); font-size: clamp(10px, 1.05vw, 14px); line-height: 1.1; font-weight: 650; }
 .link-cell__category i { font-size: 1.2em; }
 .link-cell__category img { height: 1.45em; width: 1.45em; object-fit: contain; }
-.link-cell__caption h2 { margin: 0; font-size: clamp(17px, 1.72vw, 27px); line-height: 1.08; font-weight: 750; letter-spacing: -.055em; color: #0e3229; text-wrap: balance; }
-.link-cell__arrow { display: grid; place-items: center; position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); border: 1px solid #729b83; border-radius: 50%; height: clamp(20px, 1.8vw, 28px); aspect-ratio: 1; color: var(--ink); font-size: clamp(12px, 1.1vw, 17px); transition: background-color .2s, color .2s; }
-.link-cell__link:hover .link-cell__arrow, .link-cell__link:focus-visible .link-cell__arrow { color: #fff; background: #165e48; border-color: #165e48; }
+.link-cell[data-tone="blue"] .link-cell__category img { width: 1.85em; height: 1.85em; transform: scale(1.22); }
+.link-cell__caption h2 { margin: 0; font-size: clamp(17px, 1.72vw, 27px); line-height: 1.08; font-weight: 750; letter-spacing: -.055em; color: var(--ink); text-wrap: balance; }
+.link-cell__arrow { display: grid; place-items: center; position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); border: 1px solid var(--accent); border-radius: 50%; height: clamp(20px, 1.8vw, 28px); aspect-ratio: 1; color: var(--ink); font-size: clamp(12px, 1.1vw, 17px); transition: background-color .2s, color .2s; }
+.link-cell__link:hover .link-cell__arrow, .link-cell__link:focus-visible .link-cell__arrow { color: var(--action-ink); background: var(--accent); border-color: var(--accent); }
 .link-cell__help { position: absolute; top: 19%; right: 5%; }
 .link-cell__help button { display: grid; place-items: center; padding: 0; width: clamp(26px, 2vw, 32px); aspect-ratio: 1; color: #184738; border-radius: 50%; border: 1px solid #8cb5a1; background: #fefffc; box-shadow: 0 2px 8px #103c2926; cursor: pointer; font-size: 15px; }
 .link-cell__help button:hover, .link-cell__help button:focus-visible, .link-cell__help button[aria-expanded="true"] { color: #fff; background: #205e49; outline-offset: 2px; }
@@ -207,7 +218,7 @@ function leaveCard(event, id) {
 @media (max-width: 640px) {
   .links-page { padding-inline: clamp(10px, 3.5vw, 21px); }
   .links-bar { min-height: 64px; }
-  .links-heading { align-items: center; padding-block: 25px 8px; }
+  .links-register { padding-inline: 10px; }
   .links-motion { width: 38px; height: 38px; justify-content: center; }
   .links-motion span { display: none; }
   .links-hive { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 5px; }
@@ -221,6 +232,11 @@ function leaveCard(event, id) {
 }
 @media (prefers-reduced-motion: reduce) {
   .link-cell__media img, .link-cell__arrow { transition: none; }
+}
+@media (max-width: 360px) {
+  .links-brand { gap: 5px; font-size: 18px; }
+  .links-brand img { width: 31px; height: 31px; }
+  .links-register { gap: 4px; padding-inline: 8px; }
 }
 @media (pointer: coarse) {
   .link-cell__help button::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
