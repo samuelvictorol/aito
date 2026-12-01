@@ -3,7 +3,7 @@
 
 import { defineConfig } from '#q-app/wrappers'
 import localizationPlugin from './build/localization-plugin.mjs'
-import { codexPluginFilename, codexPluginZipPath } from './src/services/aitoCodexInstall.js'
+import { codexInstallerFilename, codexInstallerPath, codexInstallerVersion } from './src/services/aitoCodexInstall.js'
 
 export default defineConfig((/* ctx */) => {
   return {
@@ -67,7 +67,17 @@ export default defineConfig((/* ctx */) => {
           generateBundle () {
             this.emitFile({
               type: 'asset', fileName: '_headers',
-              source: `${codexPluginZipPath}\n  Cache-Control: public, no-cache\n  Content-Disposition: attachment; filename="${codexPluginFilename}"\n`,
+              source: [
+                codexInstallerPath,
+                '  Cache-Control: public, no-cache',
+                `  Content-Disposition: attachment; filename="${codexInstallerFilename}"`,
+                '/downloads/aitoia-codex.zip',
+                '  Cache-Control: public, no-cache',
+                `  Content-Disposition: attachment; filename="PluginCodex-${codexInstallerVersion}.zip"`,
+                '/downloads/aitoia-codex.json',
+                '  Cache-Control: public, no-cache',
+                '',
+              ].join('\n'),
             })
           },
         })

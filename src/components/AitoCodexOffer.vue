@@ -7,8 +7,9 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from 'boot/axios'
 import { usd } from 'src/composables/useAitoIA'
-import { codexOfferDelay, codexOfferInterval, codexOfficialUrl, codexProductPath, offersCodex } from 'src/services/aitoCodexInstall'
+import { codexOfferDelay, codexOfferInterval, codexProductPath, offersCodex } from 'src/services/aitoCodexInstall'
 import AuthDialog from 'components/AuthDialog.vue'
+import AitoCodexDownloads from './AitoCodexDownloads.vue'
 import AitoCodexInstallDialog from './AitoCodexInstallDialog.vue'
 import AitoCodexInstallVideo from './AitoCodexInstallVideo.vue'
 
@@ -97,10 +98,8 @@ onBeforeUnmount(() => {
       </header>
       <h2>Codex com AitoTokens</h2>
       <p>Use o app oficial do Codex para Windows com o saldo da sua conta AitoSoftwares e pague conforme o uso.</p>
-      <div class="codex-offer__actions">
-        <q-btn unelevated no-caps icon="mdi-download" label="Baixar plugin e guia" class="codex-offer__primary" @click="openInstallGuide" />
-        <a :href="codexOfficialUrl" target="_blank" rel="noopener noreferrer">Baixar Codex oficial <q-icon name="mdi-arrow-top-right" /></a>
-      </div>
+      <AitoCodexDownloads />
+      <q-btn flat dense no-caps icon="mdi-help-circle-outline" label="Como instalar" @click="openInstallGuide" />
       <AitoCodexInstallVideo class="codex-offer__tutorial" />
       <div class="codex-offer__footer">
         <q-btn flat no-caps icon="mdi-key-outline" label="Obter minha AitoKey" @click="openProfile" />
@@ -121,9 +120,6 @@ onBeforeUnmount(() => {
 .codex-offer h2 { margin: 9px 0 7px; font-size: clamp(1.35rem, 5vw, 1.95rem); font-weight: 760; line-height: 1.15; }
 .codex-offer p { margin: 0 0 14px; color: #bdd3cb; }
 .codex-offer a { color: #f7d890; }
-.codex-offer__actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.codex-offer__actions a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 7px 10px; border: 1px solid #cdaa6666; border-radius: 9px; text-decoration: none; font: inherit; font-weight: 700; }
-.codex-offer .codex-offer__primary { min-height: 42px; border-radius: 9px; color: #271a04; background: linear-gradient(125deg, #ffe9a9, #dba653); font-weight: 700; }
 .codex-offer__tutorial { margin: 1rem auto .75rem; }
 .codex-offer__footer { display: flex; flex-wrap: wrap; align-items: center; column-gap: 9px; margin-top: 9px; color: #f7d890; }
 .codex-offer__footer .q-btn { padding-inline: 0; }

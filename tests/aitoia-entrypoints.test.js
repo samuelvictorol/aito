@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import routes from '../src/router/routes.js'
 import { siteManifest } from '../src/services/siteManifest.js'
 import { installPlatform, isInstalledAito, offersAitoInstall } from '../src/services/aitoInstall.js'
-import { codexOfferDelay, codexOfferInterval, offersCodex } from '../src/services/aitoCodexInstall.js'
+import { codexInstallerFilename, codexInstallerPath, codexInstallerUrl, codexInstallerVersion, codexOfficialUrl, codexOfferDelay, codexOfferInterval, offersCodex } from '../src/services/aitoCodexInstall.js'
 import { requestsVideoGeneration, readVideoDraft, saveVideoDraft, clearVideoDraft } from '../src/services/aitoiaVideoDraft.js'
 import { loadMarketingReferenceUrl } from '../src/services/aitoiaMarketingLocal.js'
 
@@ -46,6 +46,22 @@ test('the app installation offer adapts to the current device', () => {
   assert.equal(offersAitoInstall({ name: 'aito-ia' }), true)
   assert.equal(offersAitoInstall({ name: 'user-app', query: { tab: 'profile' } }), false)
   assert.equal(offersAitoInstall({ name: 'communication-admin' }), false)
+})
+
+test('all Windows installation entry points offer the official app and the native installer', async () => {
+  assert.equal(codexOfficialUrl, 'https://apps.microsoft.com/detail/9plm9xgg6vks')
+  assert.equal(codexInstallerPath, '/downloads/AitoCodex-Setup.exe')
+  assert.equal(codexInstallerFilename, 'AitoCodex-Setup.exe')
+  assert.equal(codexInstallerUrl, codexInstallerPath + '?v=' + codexInstallerVersion)
+  const read = name => readFile(new URL('../src/' + name + '.vue', import.meta.url), 'utf8')
+  const downloads = await read('components/AitoCodexDownloads')
+  assert.match(downloads, /:href="codexOfficialUrl"/)
+  assert.match(downloads, /:href="codexInstallerUrl"[^>]*:download="codexInstallerFilename"/)
+  for (const path of ['components/UserProductsPanel', 'components/AitoCodexOffer', 'components/AitoCodexInstallDialog', 'pages/AitoCodexLandingPage']) {
+    const source = await read(path)
+    assert.match(source, /<AitoCodexDownloads\b/, path)
+    assert.doesNotMatch(source, /copiar prompt|codex-install-prompt|auto-download/i, path)
+  }
 })
 
 test('the Codex offer is limited to the customer app at fifteen-minute intervals', () => {

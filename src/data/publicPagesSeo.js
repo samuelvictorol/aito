@@ -2,6 +2,7 @@ import { desktopSolutions, desktopSolutionsFaq, desktopSolutionsSeo } from './de
 import { institutionalFounders, institutionalServices } from './landingInstitutional.js'
 import { notificationGeneratorSeo } from './notificationGeneratorSeo.js'
 import { aitoLinks } from './aitoLinks.js'
+import { codexInstallSteps } from '../services/aitoCodexInstall.js'
 import { helpFaq, helpIndex, helpTopics } from './aitoHelp.js'
 
 export const siteOrigin = 'https://aitosoftwares.com'
@@ -104,14 +105,11 @@ export const publicPages = {
   '/aitoia-codex': {
     title: 'Aito Codex | Use o Codex sem assinatura no Windows',
     heading: 'Use o Codex sem assinatura no Windows',
-    description: 'Conecte o Codex para Windows à sua carteira de AitoTokens com o plugin AitoCodex. Revise código, edite arquivos e rode testes com créditos pré-pagos.',
-    intro: 'O AitoCodex é o plugin da AitoSoftwares que conecta sua carteira de AitoTokens ao aplicativo Codex da OpenAI. Abra seu projeto e peça para revisar uma alteração, editar arquivos ou rodar os testes.',
-    features: [
-      { icon: 'mdi-download-outline', title: 'Instale o Codex e o plugin no Windows', text: 'Instale o aplicativo Codex da OpenAI e o Node.js 20 ou superior. Extraia o ZIP do plugin e abra Iniciar AitoIA.exe para criar os atalhos de configuração e uso.' },
-      { icon: 'mdi-key-outline', title: 'Conecte sua AitoKey', text: 'Entre na conta AitoSoftwares e gere uma AitoKey em Meus dados. Na primeira abertura do plugin, insira a chave na janela de configuração. O Windows a guarda para as próximas sessões.' },
-      { icon: 'mdi-console', title: 'Abra um repositório', text: 'Escolha a pasta do projeto no Codex. Experimente pedir uma revisão das alterações e indicar os testes que devem rodar. Você define as permissões do aplicativo.' },
-    ],
+    description: 'Baixe o instalador AitoCodex para Windows e conecte o Codex oficial à sua carteira com a AitoKey. Revise código, edite arquivos e rode testes com AitoTokens.',
+    intro: 'O AitoCodex conecta o aplicativo Codex da OpenAI à sua carteira de AitoTokens. Instale no Windows, cadastre a AitoKey e abra seu projeto para revisar código, editar arquivos ou rodar testes.',
+    features: codexInstallSteps,
     faq: [
+      { question: 'Preciso entrar no Codex da OpenAI para instalar o AitoCodex?', answer: 'Basta ter o aplicativo oficial instalado no Windows. O instalador faz a configuração local, sem login na OpenAI e sem consumir tokens. Sua AitoKey identifica a carteira quando você abre o Codex pelo atalho AitoCodex.' },
       { question: 'O que pago para usar o Codex com a AitoKey?', answer: 'O uso dos modelos é cobrado em AitoTokens da carteira vinculada à chave. Você escolhe quando recarregar e pode consultar o saldo pelo próprio Codex. As assinaturas do ChatGPT são oferecidas separadamente pela OpenAI.' },
       { question: 'Posso usar a Aito IA sem instalar o Codex?', answer: 'Sim. Para conversar sobre um arquivo ou um trecho de código, abra o Chat Aito IA no navegador. Para trabalhar diretamente nas pastas do seu computador com o plugin, use o aplicativo Codex para Windows.' },
     ],

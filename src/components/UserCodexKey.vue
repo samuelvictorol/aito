@@ -104,7 +104,7 @@ onBeforeUnmount(() => { abort.abort(); closeKey() })
           :loading="saving" :disable="!selectedAvailable || !status.available" @click="confirmRotation = true" />
         <q-btn v-else unelevated no-caps color="teal-7" icon="mdi-key-plus" label="Gerar AitoKey"
           :loading="saving" :disable="!selectedAvailable || !status.available" @click="change('issue')" />
-        <q-btn flat no-caps icon="mdi-download" label="Baixar plugin e guia" class="codex-key__guide" @click="installGuide = true" />
+        <q-btn flat no-caps icon="mdi-download" label="Instalar AitoCodex" class="codex-key__guide" @click="installGuide = true" />
       </div>
     </template>
 
@@ -123,8 +123,8 @@ onBeforeUnmount(() => { abort.abort(); closeKey() })
     <q-dialog :model-value="Boolean(newKey)" persistent @hide="closeKey">
       <q-card dark class="codex-key__dialog">
         <q-card-section><h3>Sua nova AitoKey</h3><p>Guarde esta chave em local seguro. Ela é exibida uma única vez.</p>
-          <p>Abra <strong>AitoIA - Codex</strong> e cole a chave na janela protegida da primeira configuração.</p>
-          <p>Regenerou a chave? Abra <strong>Configurar AitoCodex Key</strong> no Windows e salve a nova chave.</p>
+          <p>Cole a chave na janela protegida ao final da instalação. Para cadastrá-la depois ou trocá-la, abra o atalho <strong>Configurar AitoKey</strong>.</p>
+          <p>Depois de salvar, inicie o Codex pelo atalho <strong>AitoCodex</strong> para usar a carteira selecionada.</p>
           <q-input :model-value="newKey" readonly dark outlined dense label="AitoKey" :type="keyVisible ? 'text' : 'password'">
             <template #append><q-btn flat round dense :icon="keyVisible ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
               :aria-label="keyVisible ? 'Ocultar chave' : 'Mostrar chave'" @click="keyVisible = !keyVisible" /></template>

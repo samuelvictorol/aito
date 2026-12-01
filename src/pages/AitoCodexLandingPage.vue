@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import AitoCodexInstallDialog from 'components/AitoCodexInstallDialog.vue'
+import AitoCodexDownloads from 'components/AitoCodexDownloads.vue'
 import AitoCodexInstallVideo from 'components/AitoCodexInstallVideo.vue'
 import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
 import { api } from 'boot/axios'
@@ -25,7 +26,7 @@ onMounted(async () => {
 onBeforeUnmount(() => offersRequest.abort())
 const actions = [
   { icon: 'mdi-wallet-outline', title: 'Ver saldo e consumo', prompt: '@AitoIA consulte meu saldo', text: 'Confira seus créditos em dólar, real e AitoTokens.' },
-  { icon: 'mdi-key-variant', title: 'Trocar a AitoKey', prompt: '@AitoIA Abra Configurar AitoCodex Key', text: 'Se regenerar a chave no painel, atualize-a na janela protegida. Você também pode usar o atalho com a chave verde na Área de Trabalho.' },
+  { icon: 'mdi-key-variant', title: 'Trocar a AitoKey', prompt: 'Configurar AitoKey', text: 'Se regenerar a chave no painel, abra esse atalho na Área de Trabalho e salve a nova chave na janela protegida.' },
   { icon: 'mdi-tune-variant', title: 'Escolher modelo e esforço', prompt: 'Seletor de modelos do Codex', text: 'Ajuste o modelo GPT e o nível de esforço conforme as opções disponíveis no app.' },
   { icon: 'mdi-update', title: 'Atualizar o plugin', prompt: '@AitoIA abra o atualizador', text: 'Confira a nova versão e confirme o download. A AitoKey continua salva no Windows.' },
 ]
@@ -43,10 +44,8 @@ const actions = [
         <div class="codex-identity"><img src="/codex-app-icon.png" alt="" width="25" height="25" /> Aito Codex</div>
         <h1>{{ product.heading }}</h1>
         <p>{{ product.intro }}</p>
-        <div class="codex-actions">
-          <button type="button" class="codex-primary" @click="guide = true"><q-icon name="mdi-download" /> Baixar plugin e guia</button>
-          <a :href="codexOfficialUrl" target="_blank" rel="noopener noreferrer">Codex oficial para Windows <q-icon name="mdi-arrow-top-right" /></a>
-        </div>
+        <AitoCodexDownloads />
+        <q-btn flat dense no-caps icon="mdi-help-circle-outline" label="Como instalar" @click="guide = true" />
         <router-link :to="registration" class="codex-bonus">
           <img src="/aitotokens.svg" alt="" width="37" height="37" />
           <span><strong>Comece com 25.000 AitoTokens</strong><small>Cadastre-se com o Google. Mais 25.000 após 3 dias seguidos.</small></span>
@@ -81,8 +80,8 @@ const actions = [
 
 <style scoped>
 .codex-landing{min-height:100vh;background:radial-gradient(ellipse at 85% 15%,#143d39 0%,transparent 43%),#071313;color:#effcf8;font-family:'DM Sans',Inter,system-ui,sans-serif;padding-inline:clamp(20px,6vw,110px)}
-.codex-top,.codex-hero,.codex-setup{width:min(1320px,100%);margin-inline:auto}.codex-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-block:23px;border-bottom:1px solid #254742}.codex-top a,.codex-actions a,.codex-wallet a{color:#a9e9d8;text-decoration:none;font-weight:650}.codex-brand{display:inline-flex;align-items:center;gap:8px}.codex-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center;gap:clamp(25px,5vw,74px);padding-block:clamp(56px,9vw,138px)}
-.codex-identity,.codex-actions{display:flex;align-items:center;flex-wrap:wrap;gap:14px}.codex-identity{font-size:.9rem;font-weight:700;color:#97ddcd}.codex-hero h1{font-size:clamp(2.3rem,5.2vw,5rem);line-height:1.06;letter-spacing:-.055em;font-weight:780;margin:18px 0}.codex-copy p,.codex-setup p{font-size:1rem;color:#b5ceca;line-height:1.6}.codex-copy p{max-width:44ch;margin:0 0 25px}.codex-primary{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:10px 15px;border:0;border-radius:9px;background:#8debd1;color:#092823;font:inherit;font-weight:750;cursor:pointer}.codex-landing :is(a,button):focus-visible{outline:2px solid #b0ffe9;outline-offset:5px}.codex-setup{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}.codex-setup h2{font-size:clamp(1.5rem,3vw,2.5rem);line-height:1.1;letter-spacing:-.03em;font-weight:750;margin:0 0 22px}.codex-setup ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;list-style:none;margin:0;padding:0}.codex-setup li,.codex-wallet{display:grid;align-content:start;gap:10px;padding:19px;border:1px solid #2e5550;border-radius:13px;background:#102524}.codex-setup li .q-icon{color:#89edcf}.codex-setup p{margin:0;font-size:.91rem}.codex-wallet{grid-template-columns:auto 1fr auto;align-items:center;margin-top:18px}.codex-wallet a{justify-self:start}
+.codex-top,.codex-hero,.codex-setup{width:min(1320px,100%);margin-inline:auto}.codex-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-block:23px;border-bottom:1px solid #254742}.codex-top a,.codex-wallet a{color:#a9e9d8;text-decoration:none;font-weight:650}.codex-brand{display:inline-flex;align-items:center;gap:8px}.codex-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center;gap:clamp(25px,5vw,74px);padding-block:clamp(56px,9vw,138px)}
+.codex-identity{display:flex;align-items:center;flex-wrap:wrap;gap:14px}.codex-identity{font-size:.9rem;font-weight:700;color:#97ddcd}.codex-hero h1{font-size:clamp(2.3rem,5.2vw,5rem);line-height:1.06;letter-spacing:-.055em;font-weight:780;margin:18px 0}.codex-copy p,.codex-setup p{font-size:1rem;color:#b5ceca;line-height:1.6}.codex-copy p{max-width:44ch;margin:0 0 25px}.codex-landing :is(a,button):focus-visible{outline:2px solid #b0ffe9;outline-offset:5px}.codex-setup{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}.codex-setup h2{font-size:clamp(1.5rem,3vw,2.5rem);line-height:1.1;letter-spacing:-.03em;font-weight:750;margin:0 0 22px}.codex-setup ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;list-style:none;margin:0;padding:0}.codex-setup li,.codex-wallet{display:grid;align-content:start;gap:10px;padding:19px;border:1px solid #2e5550;border-radius:13px;background:#102524}.codex-setup li .q-icon{color:#89edcf}.codex-setup p{margin:0;font-size:.91rem}.codex-wallet{grid-template-columns:auto 1fr auto;align-items:center;margin-top:18px}.codex-wallet a{justify-self:start}
 @media(max-width:790px){.codex-hero{grid-template-columns:minmax(0,1fr)}.codex-hero h1{max-width:17ch}.codex-setup ol{grid-template-columns:1fr}.codex-wallet{grid-template-columns:auto 1fr}.codex-wallet a{grid-column:2}}@media(prefers-reduced-motion:reduce){.codex-landing *{scroll-behavior:auto}}
 .codex-actions-title{padding-top:34px}.codex-command-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;list-style:none;margin:0;padding:0}.codex-command-list li{background:#13232d;border-color:#3b5660}.codex-command-list code{overflow-wrap:anywhere;color:#a6e2ef;font-size:.85rem}
 .codex-setup__tutorial{width:min(32rem, 100%);margin:0 auto 1.25rem}
