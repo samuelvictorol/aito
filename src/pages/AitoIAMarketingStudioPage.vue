@@ -542,7 +542,7 @@ onBeforeUnmount(() => {
       </aside>
     </q-drawer>
 
-    <q-page-container :inert="mobileDrawer && drawerOpen">
+    <q-page-container class="marketing__content" :inert="mobileDrawer && drawerOpen">
       <q-page tag="main" class="marketing__main" @paste="pasteReferences">
         <div class="marketing__intro">
           <h1>Estúdio de Marketing</h1>
@@ -755,6 +755,8 @@ html[data-aito-ia-theme='light'] .marketing__formats label:nth-child(2n) { backg
 html[data-aito-ia-theme='light'] .marketing__formats label:has(:checked) { background: var(--aito-ai-accent-soft); border-color: var(--aito-ai-accent-strong); }
 html[data-aito-ia-theme='light'] .marketing__formats label:nth-child(2n):has(:checked) { background: var(--aito-ai-purple-soft); border-color: var(--aito-ai-purple-line); color: var(--aito-ai-purple); }
 @media (max-width: 900px) {
+  /* The mobile drawer overlays the page, including during a viewport resize. */
+  .marketing__content { padding-inline: 0 !important; }
   .marketing__drawer-content { padding-top: calc(16px + env(safe-area-inset-top)); }
 }
 @media (max-width: 760px) {
