@@ -756,7 +756,7 @@ html[data-aito-ia-theme='light'] .marketing__formats label:has(:checked) { backg
 html[data-aito-ia-theme='light'] .marketing__formats label:nth-child(2n):has(:checked) { background: var(--aito-ai-purple-soft); border-color: var(--aito-ai-purple-line); color: var(--aito-ai-purple); }
 @media (max-width: 900px) {
   /* The mobile drawer overlays the page, including during a viewport resize. */
-  .marketing__content { padding-inline: 0 !important; }
+  .marketing .marketing__content { padding-inline: 0 !important; transition-property: padding-top, padding-bottom !important; }
   .marketing__drawer-content { padding-top: calc(16px + env(safe-area-inset-top)); }
 }
 @media (max-width: 760px) {
