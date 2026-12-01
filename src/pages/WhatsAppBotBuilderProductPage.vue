@@ -11,7 +11,7 @@ import KitSystemRequirements from 'components/KitSystemRequirements.vue'
 import KitTeamSection from 'components/KitTeamSection.vue'
 import SolutionMediaFrame from 'components/SolutionMediaFrame.vue'
 import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
-import { defaultProductCatalog, productTermLabel, useProductCart } from 'src/services/product-cart'
+import { defaultProductCatalog, useProductCart } from 'src/services/product-cart'
 import { solutionsMedia, solutionDemos } from 'src/data/whatsappSolutionsMedia'
 import { botBuilderHeroVideo, desktopSolutionVideos } from 'src/data/landingHeroVideo'
 import { desktopSolutions, desktopSolutionsFaq, desktopSolutionsSeo } from 'src/data/desktopSolutions'
@@ -27,7 +27,6 @@ const productsPath = '/app?tab=products'
 const prototypeUrl = '/whatsapp-solucoes/teste-gratis'
 
 const offer = computed(() => catalog.value.desktop)
-const cloudTerm = computed(() => productTermLabel(catalog.value.cloud))
 const productVideo = computed(() => ({
   src: offer.value.media?.heroVideo || botBuilderHeroVideo.src,
   poster: offer.value.media?.heroPoster || botBuilderHeroVideo.poster,
@@ -50,11 +49,6 @@ function money(cents) {
 
 function buy(months) {
   if (Number.isInteger(months)) planCart.setDesktopMonths(months)
-  checkout.value?.openCart('desktop')
-}
-
-function buyBoth() {
-  checkout.value?.openCart('cloud')
   checkout.value?.openCart('desktop')
 }
 
@@ -214,21 +208,6 @@ function scrollToProductSection(event) {
             </article>
           </div>
           <p class="plans-footnote">Tarifas da Meta, créditos de IA e serviços externos seguem os valores de cada provedor.</p>
-        </section>
-
-        <section class="product-upsell" aria-labelledby="source-upsell">
-          <div>
-            <span class="eyebrow">CÓDIGO-FONTE WHITELABEL</span>
-            <h2 id="source-upsell">Quer publicar <em>na sua nuvem?</em></h2>
-            <p>O Whitelabel é vendido separadamente. Receba o código-fonte para editar, integrar e publicar sua própria versão.</p>
-            <div class="product-upsell__facts"><span><q-icon name="mdi-code-braces" /> Código editável</span><span><q-icon name="mdi-cloud-key-outline" /> Token Cloud {{ cloudTerm }}</span></div>
-          </div>
-          <div class="product-upsell__actions">
-            <small>Produto Código-fonte Whitelabel</small><strong>{{ money(catalog.cloud.priceCents) }}</strong>
-            <q-btn unelevated no-caps color="teal-7" label="Levar Desktop + código-fonte" icon="mdi-cart-plus"
-              :disable="!offer.available || !catalog.cloud.available" @click="buyBoth" />
-            <router-link to="/whatsapp-solucoes-whitelabel">Conhecer a versão Whitelabel <q-icon name="mdi-arrow-right" /></router-link>
-          </div>
         </section>
 
         <section class="guide" aria-labelledby="desktop-faq">

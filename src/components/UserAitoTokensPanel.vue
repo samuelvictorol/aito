@@ -1,9 +1,24 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api } from 'boot/axios'
 import { financeHeaders, purchaseMoney } from 'src/services/purchase-history'
+import AitoIAWallet from './AitoIAWallet.vue'
+import { aitoTokenCost, useAitoIA } from 'src/composables/useAitoIA'
+import 'src/css/aitoia-theme.css'
 import AitoTokenHistory from './AitoTokenHistory.vue'
 
+const wallet = useAitoIA({ chatHistory: false })
+const rechargeOpen = ref(false)
+const personalBalance = computed(() => {
+  const status = wallet.status.value
+  const personal = status?.wallets?.find(item => item.id === 'web')
+  return aitoTokenCost(personal?.balanceUsdCents, status?.aitoTokensPerUsd)
+})
+function openRecharge() {
+  rechargeOpen.value = true
+  if (wallet.walletId.value !== 'web') void wallet.selectWallet('web')
+  else { void wallet.refreshStatus(); void wallet.loadHistory() }
+}
 const wallets = ref([])
 const loading = ref(false)
 const error = ref('')
@@ -28,16 +43,21 @@ onMounted(load)
 <template>
   <section class="token-account" aria-labelledby="token-account-title">
     <header class="token-account__head">
-      <div><h2 id="token-account-title">AitoTokens</h2><p>Saldo e histórico de pagamentos por licença.</p></div>
+      <div><h2 id="token-account-title">AitoTokens</h2><p>Recarregue sua conta e acompanhe os pagamentos.</p></div>
       <q-btn flat round icon="mdi-refresh" aria-label="Atualizar AitoTokens" :loading="loading" @click="load" />
     </header>
+    <div class="token-account__wallet"><div class="token-account__balance"><img src="/aitotokens.svg" alt="" width="48" height="48" />
+      <div><h3>Carteira pessoal</h3><strong>{{ personalBalance || 'AitoTokens da conta' }}</strong></div></div>
+      <q-btn color="teal-7" unelevated no-caps icon="mdi-wallet-plus-outline" label="Recarregar AitoTokens" :disable="wallet.sessionLoading.value" @click="openRecharge" />
+    </div>
+    <AitoIAWallet v-if="rechargeOpen" v-model="rechargeOpen" :state="wallet" @update:model-value="open => { if (!open) load() }" />
     <q-banner v-if="error" rounded class="bg-red-10 text-white" role="alert">{{ error }}</q-banner>
-    <q-banner v-else-if="!loading && !wallets.length" rounded class="token-account__empty">Nenhuma licença vinculada a esta conta.</q-banner>
+    <q-banner v-else-if="!loading && !wallets.length" rounded class="token-account__empty">O histórico de licenças Desktop aparece aqui quando você ativa uma licença.</q-banner>
     <article v-for="wallet in wallets" :key="wallet.licenseId" class="token-account__wallet">
       <div class="token-account__balance">
         <img src="/aitotokens.svg" alt="" width="56" height="56" />
         <div>
-          <h3>{{ wallet.productType === 'cloud' ? 'Whitelabel' : wallet.productType === 'desktop' ? 'Desktop' : 'Licença' }} · {{ wallet.licenseId }}</h3>
+          <h3>{{ wallet.productType === 'cloud' ? 'Licença anterior' : wallet.productType === 'desktop' ? 'Desktop' : 'Licença' }} · {{ wallet.licenseId }}</h3>
           <strong>{{ purchaseMoney(wallet.balanceUsdCents, 'USD') }}</strong>
           <small v-if="Number.isFinite(wallet.approximateTokens)">Cerca de {{ numbers.format(wallet.approximateTokens) }} tokens</small>
         </div>

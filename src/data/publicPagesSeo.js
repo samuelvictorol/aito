@@ -67,13 +67,7 @@ export const publicPages = {
     intro: desktopSolutions.intro,
     sections: [desktopSolutions.notifications, desktopSolutions.bot, desktopSolutions.agent],
     faq: desktopSolutionsFaq,
-    links: [{ path: '/whatsapp-solucoes-whitelabel', label: 'Versão Whitelabel com código-fonte' }],
-  },
-  '/whatsapp-solucoes-whitelabel': {
-    title: 'Software Whitelabel para WhatsApp, Chatbot e Notificações | AitoSoftwares',
-    heading: 'Soluções para WhatsApp Whitelabel',
-    description: 'Adapte e hospede o código-fonte do Bot Builder e do AitoNotify com sua marca. Inclui fluxos, agentes de IA e notificações por WhatsApp, Telegram e e-mail.',
-    links: [{ path: '/whatsapp-solucoes', label: 'Conhecer a versão Desktop para Windows' }],
+    links: [{ path: '/whatsapp-solucoes/teste-gratis', label: 'Experimentar a demonstração' }],
   },
   '/aitoia-video-studio': {
     title: 'Estúdio de Vídeo Aito IA | Criar vídeos com Higgsfield',
@@ -121,13 +115,7 @@ export const publicPages = {
       { question: 'O que pago para usar o Codex com a AitoKey?', answer: 'O uso dos modelos é cobrado em AitoTokens da carteira vinculada à chave. Você escolhe quando recarregar e pode consultar o saldo pelo próprio Codex. As assinaturas do ChatGPT são oferecidas separadamente pela OpenAI.' },
       { question: 'Posso usar a Aito IA sem instalar o Codex?', answer: 'Sim. Para conversar sobre um arquivo ou um trecho de código, abra o Chat Aito IA no navegador. Para trabalhar diretamente nas pastas do seu computador com o plugin, use o aplicativo Codex para Windows.' },
     ],
-    links: [{ path: '/', label: 'Abrir o Chat Aito IA' }, { path: '/aitoia-video-studio', label: 'Estúdio de vídeo' }, { path: '/aitocodex-theme', label: 'Instalar o tema Aito IA no Codex' }, { path: '/aitotokens', label: 'Ver recargas de AitoTokens' }],
-  },
-  '/aitocodex-theme': {
-    title: 'Tema Aito IA para Codex | Cores, Ícones e Mascote',
-    heading: 'Tema Aito IA para Codex',
-    description: 'Baixe os arquivos e veja como instalar as cores, os ícones e o mascote Aito IA no Codex.',
-    links: [{ path: '/aitoia-codex', label: 'Conhecer Aito IA para Codex' }],
+    links: [{ path: '/', label: 'Abrir o Chat Aito IA' }, { path: '/aitoia-video-studio', label: 'Estúdio de vídeo' }, { path: '/aitotokens', label: 'Ver recargas de AitoTokens' }],
   },
   '/links': {
     title: 'Links da AitoSoftwares | Aito IA, AitoTokens e WhatsApp',

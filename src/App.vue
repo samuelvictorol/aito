@@ -53,15 +53,14 @@ const installDismissed = ref(false)
 const installing = ref(false)
 const installed = ref(typeof window !== 'undefined' && isInstalledAito(window))
 const platform = typeof navigator === 'undefined' ? 'desktop' : installPlatform(navigator)
-const themePage = computed(() => route.name === 'aito-codex-theme')
 const inlineInstall = computed(() => route.name === 'landing-3d' || route.name === 'bio-links')
 const isAitoManifest = computed(() => siteManifest(route).url === '/aitoia.webmanifest')
 const hasInstallShortcut = computed(() => route.name === 'landing-3d' || offersAitoInstall(route) ||
   (route.name !== 'aito-ia-video-studio' && Boolean(installEvent.value)))
 const floatingActionsAllowed = computed(() => route.name !== 'landing-3d' || landingEdgeActionsVisible.value)
-const canPromoteInstall = computed(() => floatingActionsAllowed.value && !installDismissed.value && !themePage.value && isAitoManifest.value && !installed.value && !screenLoading.value && !maintenance.value && !checkingAvailability.value && hasInstallShortcut.value)
+const canPromoteInstall = computed(() => floatingActionsAllowed.value && !installDismissed.value && isAitoManifest.value && !installed.value && !screenLoading.value && !maintenance.value && !checkingAvailability.value && hasInstallShortcut.value)
 const customerSession = ref(false)
-const showSupportShortcut = computed(() => floatingActionsAllowed.value && !themePage.value && customerSession.value && !screenLoading.value &&
+const showSupportShortcut = computed(() => floatingActionsAllowed.value && customerSession.value && !screenLoading.value &&
   route.meta.requiresAuth !== 'admin' && route.meta.requiresAuth !== 'affiliate' &&
   route.name !== 'admin-login' && route.name !== 'affiliate-login')
 

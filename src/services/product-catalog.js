@@ -6,7 +6,7 @@ export function licenseProductType(license = {}) {
   return 'legacy'
 }
 export function productLabel(type) {
-  return ({ desktop: 'Desktop · executável', cloud: 'Whitelabel · código-fonte / Cloud', legacy: 'Licença da compra anterior' })[type] || 'Produto'
+  return ({ desktop: 'Desktop · executável', cloud: 'Licença da compra anterior', legacy: 'Licença da compra anterior' })[type] || 'Produto'
 }
 export function licensePackages(license) {
   const type = licenseProductType(license)

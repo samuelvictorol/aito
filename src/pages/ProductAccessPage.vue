@@ -12,13 +12,13 @@ const busy = ref(false), downloading = ref(''), product = ref(null), message = r
 const termsOpen = ref(false)
 const portalLicense = computed(() => product.value?.license ? { ...product.value.license, productType: product.value.license.productType || product.value.productType, allowedPackages: product.value.license.allowedPackages || product.value.allowedPackages } : null)
 const productType = computed(() => licenseProductType(portalLicense.value || {}))
-const landingLink = computed(() => productType.value === 'cloud' ? '/whatsapp-solucoes-whitelabel' : '/whatsapp-solucoes')
+const landingLink = computed(() => productType.value === 'desktop' ? '/whatsapp-solucoes' : '/app?tab=products')
 const packages = computed(() => portalLicense.value ? licensePackages(portalLicense.value) : [])
 const terms = computed(() => portalLicense.value?.termsSnapshot || product.value?.terms || null)
 const hasValidity = computed(() => typeof portalLicense.value?.permanent === 'boolean' || Boolean(portalLicense.value?.expiresAt))
 const licenseActive = computed(() => Boolean(portalLicense.value && licenseValidity(portalLicense.value, now.value).effectiveActive))
 const packageInfo = type => product.value?.[type] || null
-const packageLabel = type => type === 'desktop' ? 'Instalador Desktop Windows' : 'Código-fonte Whitelabel / Cloud'
+const packageLabel = type => type === 'desktop' ? 'Instalador Desktop Windows' : 'Arquivo da compra anterior'
 const packageIcon = type => type === 'desktop' ? 'mdi-microsoft-windows' : 'mdi-source-repository'
 let clock
 const accessToken = () => sessionStorage.getItem('aito.productClaim') || ''
@@ -28,7 +28,7 @@ async function load() {
   try {
     if (!grant()) { const response = await api.post('/products/aitonotify/access/consume', { accessToken: accessToken() }); sessionStorage.setItem('aito.purchaseGrant', response.data.data.productGrant) }
     product.value = (await api.post('/products/aitonotify/access/view', { productGrant: grant() })).data.data
-    message.value = productType.value === 'desktop' ? 'Seu executável Desktop está pronto. Use o token desta compra no assistente de instalação.' : productType.value === 'cloud' ? 'Seu código-fonte Whitelabel está pronto. Use o token desta compra para ativar sua instalação Cloud.' : 'Seu acesso à compra anterior está pronto. Confira os arquivos autorizados e a validade desta licença.'
+    message.value = productType.value === 'desktop' ? 'Seu executável Desktop está pronto. Use o token desta compra no assistente de instalação.' : productType.value === 'cloud' ? 'Seu arquivo está pronto. Use a chave desta compra para ativar sua instalação.' : 'Seu acesso à compra anterior está pronto. Confira os arquivos autorizados e a validade desta licença.'
   } catch (error) { message.value = error.response?.data?.message || 'Não foi possível abrir a compra. Use o link enviado pelo WhatsApp ou entre na sua conta.' }
   finally { busy.value = false }
 }
@@ -78,15 +78,15 @@ onBeforeUnmount(() => clearInterval(clock))
           <q-icon :name="packageIcon(productType)" size="39px" color="teal"/>
           <span class="card-label">ARQUIVOS DESTA COMPRA</span>
           <h2>{{productLabel(productType)}}</h2>
-          <p v-if="productType==='desktop'">Executável pronto para instalar, sem código-fonte. Configure sua licença e seu administrador no primeiro acesso. O produto Whitelabel / Cloud é vendido separadamente.</p>
-          <p v-else-if="productType==='cloud'">Código-fonte editável e pacote para sua instalação Cloud. O executável Desktop é vendido separadamente.</p>
+          <p v-if="productType==='desktop'">Configure sua licença e seu administrador no primeiro acesso ao aplicativo Desktop.</p>
+          <p v-else-if="productType==='cloud'">Baixe os arquivos vinculados à sua licença.</p>
           <p v-else>As condições da compra anterior foram preservadas. Os arquivos abaixo correspondem à autorização desta licença.</p>
           <section v-for="type in packages" :key="type" class="authorized-package" :data-package="type">
             <h3><q-icon :name="packageIcon(type)"/> {{packageLabel(type)}}</h3>
             <p v-if="packageInfo(type)">Versão {{packageInfo(type).version}} · {{(packageInfo(type).size/1024/1024).toFixed(1)}} MB<br/>{{packageInfo(type).filename}}</p>
             <p v-if="packageInfo(type)?.notes">{{packageInfo(type).notes}}</p>
             <p v-else-if="!packageInfo(type)">Pacote em preparação.</p>
-            <q-btn unelevated color="teal-8" no-caps icon="mdi-download" :label="packageInfo(type) ? (type==='desktop'?'Baixar Desktop':'Baixar código-fonte / Cloud') : 'Em breve'" :disable="!packageInfo(type) || !licenseActive || Boolean(downloading)" :loading="downloading===type" @click="download(type)"/>
+            <q-btn unelevated color="teal-8" no-caps icon="mdi-download" :label="packageInfo(type) ? (type==='desktop'?'Baixar Desktop':'Baixar pacote') : 'Em breve'" :disable="!packageInfo(type) || !licenseActive || Boolean(downloading)" :loading="downloading===type" @click="download(type)"/>
           </section>
           <p v-if="!packages.length">Não há arquivos autorizados nesta compra. Vincule sua conta para consultar o atendimento.</p>
           <q-banner v-if="!licenseActive" rounded class="expiry-notice">Esta licença está inativa ou seu prazo terminou. Entre na conta para consultar a validade e o atendimento.</q-banner>

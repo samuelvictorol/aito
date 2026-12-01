@@ -2,7 +2,6 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import AitoCodexInstallDialog from 'components/AitoCodexInstallDialog.vue'
 import AitoCodexInstallVideo from 'components/AitoCodexInstallVideo.vue'
-import AitoCodexThemeShortcut from 'components/AitoCodexThemeShortcut.vue'
 import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
 import { api } from 'boot/axios'
 import { codexOfficialUrl } from 'src/services/aitoCodexInstall'
@@ -77,7 +76,6 @@ const actions = [
       <div class="codex-wallet"><img src="/aito-logo-restored.png" alt="" width="44" height="44" /><div><strong>Recarregue quando precisar</strong><p>A AitoKey usa o saldo da carteira que você escolheu no painel.</p></div><router-link to="/aitotokens">Ver recargas <q-icon name="mdi-arrow-top-right" /></router-link></div>
     </section>
     <AitoCodexInstallDialog v-model="guide" />
-    <AitoCodexThemeShortcut />
   </main>
 </template>
 

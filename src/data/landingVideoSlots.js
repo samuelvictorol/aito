@@ -20,9 +20,6 @@ export const landingVideoPages = [
     { id: 'desktop-botbuilder', section: 'Conheça o WhatsApp Bot Builder', anchor: 'chatbots' },
     { id: 'desktop-installation', section: 'Passo a passo de instalação', anchor: 'instalacao' },
   ] },
-  { title: 'AitoIA Whitelabel', path: '/whatsapp-solucoes-whitelabel', slots: [
-    { id: 'whitelabel-presentation', section: 'Da primeira mensagem ao próximo passo', anchor: 'apresentacao' },
-  ] },
   { title: 'AitoTokens', path: '/aitotokens', slots: [
     { id: 'aitotokens-presentation', section: 'Um saldo para criar com IA', anchor: 'apresentacao' },
   ] },

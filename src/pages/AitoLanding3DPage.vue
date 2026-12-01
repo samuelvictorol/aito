@@ -297,7 +297,6 @@ const operationCases = [
   { name: 'Soluções para WhatsApp', href: '/whatsapp-solucoes', imgUrl: '/brands/whatsapp.svg', product: true },
   { name: 'Aito Codex para Windows', href: '/aitoia-codex', imgUrl: '/codex-app-icon.png', product: true },
   { name: 'Chat Aito IA', href: '/', imgUrl: '/ia.gif', product: true },
-  { name: 'Soluções Whitelabel', href: '/whatsapp-solucoes-whitelabel', imgUrl: '/whatsapp-solutions/product-kit.webp', product: true },
   ...institutionalBrands,
 ]
 

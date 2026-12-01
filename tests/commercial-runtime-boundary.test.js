@@ -39,7 +39,7 @@ test('site sources do not import a local WhatsApp runtime or visual editor depen
     assert.match(source, /purchase\.updated/)
   }
   assert.match(read('src/pages/WhatsAppBotBuilderProductPage.vue'), /KitProductCart/)
-  assert.match(read('src/pages/WhatsAppWhitelabelProductPage.vue'), /KitProductCart/)
+  assert.doesNotMatch(read('src/router/routes.js'), /WhatsAppWhitelabelProductPage|AitoCodexThemePage/)
 })
 
 test('customer license controls use commercial admin contracts without a WhatsApp contact', async () => {

@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizeProductTypes, normalizeProductCatalog, productSubtotal, productLicenseTerm, productTermLabel } from '../src/services/product-cart.js'
 
-test('a cart contains only the two independent products once, without accepting arbitrary SKU keys', () => {
-  assert.deepEqual(normalizeProductTypes(['cloud', 'desktop', 'desktop', '__proto__', 'free']), ['desktop', 'cloud'])
+test('a cart contains only the Desktop product once, without accepting arbitrary SKU keys', () => {
+  assert.deepEqual(normalizeProductTypes(['cloud', 'desktop', 'desktop', '__proto__', 'free']), ['desktop'])
   assert.deepEqual(normalizeProductTypes('desktop'), [])
   assert.deepEqual(normalizeProductTypes([]), [])
 })
@@ -16,7 +16,7 @@ test('catalog keeps product-specific price and term data with object and array A
     assert.equal(catalog.desktop.licenseDays, 365)
     assert.equal(catalog.desktop.permanent, false)
     assert.equal(catalog.cloud.permanent, true)
-    assert.equal(productSubtotal(['desktop', 'cloud', 'desktop'], catalog), 241700)
+    assert.equal(productSubtotal(['desktop', 'cloud', 'desktop'], catalog), 42000)
   }
 })
 
@@ -24,7 +24,7 @@ test('legacy combined-product API cannot authorize either new product checkout',
   const catalog = normalizeProductCatalog({ priceCents: 39700, available: true })
   assert.equal(catalog.desktop.available, false)
   assert.equal(catalog.cloud.available, false)
-  assert.equal(productSubtotal(['cloud', 'not-a-product'], catalog), 199700)
+  assert.equal(productSubtotal(['cloud', 'not-a-product'], catalog), 0)
 })
 
 test('term labels follow admin-defined duration and never present a timed token as lifetime', () => {

@@ -7,7 +7,7 @@ import KitProductCart from './KitProductCart.vue'
 import LicenseValidity from './LicenseValidity.vue'
 import DesktopTrialOffer from './DesktopTrialOffer.vue'
 import { licenseValidity } from 'src/services/license-validity'
-import { defaultProductCatalog, productTermLabel, useProductCart } from 'src/services/product-cart'
+import { defaultProductCatalog, useProductCart } from 'src/services/product-cart'
 import { PRODUCT_TYPES, licenseProductType, licensePackages, productLabel, normalizeCatalog } from 'src/services/product-catalog'
 import { codexOfficialUrl, codexProductPath } from 'src/services/aitoCodexInstall'
 import AitoCodexInstallDialog from './AitoCodexInstallDialog.vue'
@@ -33,14 +33,17 @@ const replacementOpen = ref(false)
 const replacementVisible = ref(false)
 const replacementSteps = {
   desktop: 'Quando o Desktop pedir a reativação, cole a chave na tela de licença e clique em Ativar chave.',
-  cloud: 'Entre como administrador na sua instalação Whitelabel. Abra Sistema e atualize a chave da licença.',
+  cloud: 'Entre como administrador na instalação vinculada à compra. Abra Sistema e atualize a chave da licença.',
   legacy: 'Abra a configuração de licença da instalação onde você usa esta chave e cole a nova chave.',
 }
 const headers=()=>({headers:{Authorization:'Bearer '+(localStorage.getItem('aito_user_token')||'')}})
 const date=value=>value?new Date(value).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'—'
 const money=cents=>(Number(cents||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 const desktopProductImage = '/whatsapp-solutions/product-kit.webp'
-const definitions={desktop:{icon:'mdi-microsoft-windows',title:'Desktop · executável',tag:'PRONTO PARA USAR',description:'Instalador para Windows 10 e 11 de 64 bits, sem código-fonte.',link:'/whatsapp-solucoes'},cloud:{icon:'mdi-source-repository',title:'Whitelabel · código-fonte / Cloud',tag:'PRONTO PARA PERSONALIZAR',description:'Código-fonte editável e pacote para Cloud. Produto independente do executável Desktop.',link:'/whatsapp-solucoes-whitelabel'}}
+const definitions = {
+  desktop: { icon: 'mdi-microsoft-windows', title: 'WhatsApp Desktop' },
+  cloud: { icon: 'mdi-package-variant-closed', title: 'Pacote da compra anterior' },
+}
 const licenses=computed(()=>data.value?.licenses||[])
 const licenseGroups = computed(() => [...PRODUCT_TYPES, 'legacy'].map(type => ({
   type,
@@ -63,18 +66,6 @@ watch(desktopPlan, plan => {
   if (plan && plan.months !== desktopMonths.value) setDesktopMonths(plan.months)
 }, { immediate: true })
 
-function displayedOffer(type) {
-  const offer = offerFor(type)
-  if (type !== 'desktop') return offer
-  const plan = desktopPlan.value
-  return {
-    ...offer,
-    available: offer.available !== false && Boolean(plan),
-    priceCents: plan?.priceCents,
-    originalPriceCents: plan?.priceCents,
-    durationMonths: plan?.months,
-  }
-}
 
 let loadSequence = 0
 async function load({ silent = false } = {}) {
@@ -216,7 +207,50 @@ onBeforeUnmount(() => {
     </q-card>
   </q-dialog>
   <KitProductCart ref="cart" @catalog="applyCatalog" @purchased="load"/>
-  <header class="products__top"><div><h1>Meus produtos</h1><p>Encontre os downloads e a chave de cada produto.</p></div><q-btn flat round icon="mdi-refresh" aria-label="Atualizar produtos" :loading="busy" @click="load"/></header>
+  <header class="products__top"><div><h1>Meus produtos</h1><p>Baixe seus aplicativos, ative uma licença ou consulte suas compras.</p></div><q-btn flat round icon="mdi-refresh" aria-label="Atualizar produtos" :loading="busy" @click="load"/></header>
+  <nav aria-label="Acesso rápido aos produtos" class="products__shortcuts">
+    <a href="#products-whatsapp-title"><q-icon name="mdi-microsoft-windows" /> WhatsApp Desktop</a>
+    <a href="#products-codex-title"><q-icon name="mdi-console" /> AitoCodex</a>
+    <router-link to="/app?tab=aito-tokens"><q-icon name="mdi-wallet-plus-outline" /> Recarregar AitoTokens</router-link>
+  </nav>
+  <section class="products__group" aria-labelledby="products-whatsapp-title">
+  <h2 id="products-whatsapp-title">Soluções para WhatsApp</h2>
+  <p class="products__group-help">Acesse seu instalador, consulte a validade e gerencie a chave de ativação.</p>
+  <q-skeleton v-if="busy&&!data" dark height="220px"/>
+  <div v-if="licenses.length" class="products__licenses">
+    <section v-for="group in licenseGroups" :key="group.type" class="products__license-group">
+    <h3>{{ group.type === 'desktop' ? 'Minhas licenças Desktop' : 'Licenças anteriores' }}</h3>
+    <article v-for="license in group.licenses" :key="license._id" class="license-card">
+      <header><img v-if="group.type === 'desktop'" :src="desktopProductImage" class="product-card__image" alt="" width="38" height="54" /><q-icon v-else :name="definitions[group.type]?.icon||'mdi-license'" size="30px"/><div><small>AITOIA + KIT AITONOTIFY E WHATSAPP BOT BUILDER</small><h2>{{productLabel(group.type)}}</h2></div><LicenseValidity :license="license"/></header>
+      <div v-if="canRenew(license)" class="license-card__renewal">
+        <q-badge v-if="license.sourceId?.startsWith('desktop-trial:') && !license.renewedAt" color="amber-4" text-color="dark" label="Teste de 7 dias" />
+        <p>Ao renovar antes do vencimento, o novo prazo é somado à validade atual. Se já venceu, ele começa na confirmação do pagamento.</p>
+        <q-btn unelevated no-caps color="teal-7" icon="mdi-calendar-plus" label="Renovar Desktop" :loading="renewing === license._id" @click="renew(license)" />
+      </div>
+      <q-banner v-if="!licenseValidity(license,now).effectiveActive" rounded class="license-card__notice">{{licenseValidity(license,now).status==='expired'?'O prazo desta licença terminou. Solicite a renovação para continuar utilizando este produto.':'O acesso desta licença está suspenso. Abra um chamado para revisar sua situação.'}}</q-banner>
+      <p v-if="licenseProductType(license)==='legacy'" class="license-card__legacy">Condições da compra anterior preservadas. Confira os arquivos autorizados e a validade desta licença.</p>
+      <div class="license-card__body">
+        <section><h3><q-icon name="mdi-key-outline"/> Sua chave de ativação</h3><p>{{licenseProductType(license)==='desktop'?'Use esta chave somente no aplicativo Desktop.':licenseProductType(license)==='cloud'?'Use esta chave na instalação vinculada à sua compra.':'Use conforme as condições da sua compra anterior.'}}</p><div class="license-token"><code>{{visible[license._id]?license.token:'••••••••••••••••••••••••'}}</code><q-btn flat round dense :icon="visible[license._id]?'mdi-eye-off-outline':'mdi-eye-outline'" :aria-label="visible[license._id]?'Ocultar token':'Mostrar token'" @click="visible[license._id]=!visible[license._id]"/><q-btn flat round dense icon="mdi-content-copy" aria-label="Copiar token" @click="copy(license.token)"/></div><small>Uma instalação ativa por token. Mantenha a chave em segurança.</small><q-btn flat dense no-caps color="orange-3" icon="mdi-key-change" label="Substituir chave em caso de vazamento" :disable="!licenseValidity(license,now).effectiveActive" @click="rotate(license)"/></section>
+        <section><h3><q-icon name="mdi-download-outline"/> Arquivos autorizados</h3><div v-for="type in licensePackages(license)" :key="type" class="download-card"><q-icon :name="definitions[type].icon" size="29px"/><div><strong>{{type==='desktop'?'Instalador Desktop Windows':'Pacote da compra anterior'}}</strong><small v-if="packageFor(type)">v{{packageFor(type).version}} · {{(packageFor(type).size/1024/1024).toFixed(1)}} MB</small><small v-else>Pacote em preparação</small></div><q-btn no-caps color="teal-7" unelevated icon="mdi-download" :label="packageFor(type)?'Baixar':'Em breve'" :disable="!packageFor(type)||!licenseValidity(license,now).effectiveActive" :loading="downloading===license._id+type" @click="download(license,type)"/></div><q-btn flat no-caps dense icon="mdi-file-document-outline" label="Termos desta licença" @click="openTerms(licenseProductType(license),license)"/></section>
+      </div>
+      <q-expansion-item dense icon="mdi-information-outline" label="Detalhes da licença e versões" class="license-card__details"><div><p>Emissão: {{date(license.issuedAt||license.createdAt)}} · {{license.ownerType==='whatsapp'?'Compra pelo WhatsApp':'Portal AitoSoftwares'}}</p><p v-for="type in licensePackages(license)" :key="type">{{definitions[type].title}}: {{packageFor(type)?.notes||'Consulte o arquivo help-me incluído no pacote.'}}</p></div></q-expansion-item>
+    </article>
+    </section>
+  </div>
+  <q-banner v-else-if="data" rounded class="products__empty">Você ainda não tem uma licença. Conheça as opções para começar.</q-banner>
+  <template v-if="data && !hasProduct('desktop')">
+    <DesktopTrialOffer v-if="!hasActiveLicense" @claimed="load" />
+    <article class="products__desktop-offer">
+      <img :src="desktopProductImage" alt="" width="84" />
+      <div><h3>WhatsApp Desktop para Windows</h3>
+        <p>Organize conversas, campanhas e atendimento em equipe no Windows 10 ou 11 de 64 bits.</p>
+        <q-select v-if="desktopPlanOptions.length" dark outlined dense emit-value map-options :model-value="desktopPlan?.months" :options="desktopPlanOptions" label="Duração da licença" @update:model-value="setDesktopMonths" />
+        <div class="product-card__actions"><q-btn unelevated no-caps color="teal-7" icon="mdi-cart-outline" :label="desktopPlan ? 'Comprar por ' + money(desktopPlan.priceCents) : 'Plano indisponível'" :disable="!desktopPlan || !offerFor('desktop').available" @click="cart?.openCart('desktop')" />
+        <router-link to="/whatsapp-solucoes">Conhecer o Desktop</router-link></div>
+      </div>
+    </article>
+  </template>
+  </section>
   <section class="products__group products__codex" aria-labelledby="products-codex-title">
     <img src="/codex-app-icon.png" alt="" width="42" height="42" />
     <div>
@@ -230,53 +264,6 @@ onBeforeUnmount(() => {
         <router-link :to="codexProductPath">Conhecer o plugin ↗</router-link>
       </div>
     </div>
-  </section>
-  <section class="products__group" aria-labelledby="products-whatsapp-title">
-  <h2 id="products-whatsapp-title">Soluções para WhatsApp</h2>
-  <p class="products__group-help">Desktop e Whitelabel têm licenças de ativação independentes. Use a chave indicada em cada instalação.</p>
-  <DesktopTrialOffer v-if="data && !hasActiveLicense" @claimed="load" />
-  <div class="products__catalog">
-    <article v-for="type in PRODUCT_TYPES" :key="type" :class="['product-card','product-card--'+type]">
-      <img v-if="type === 'desktop'" :src="desktopProductImage" class="product-card__image" alt="" width="56" height="80" />
-      <q-icon v-else :name="definitions[type].icon" size="34px"/>
-      <q-badge :color="hasProduct(type)?'teal-7':'grey-8'" :label="hasProduct(type)?'Na sua biblioteca':'Compra separada'"/>
-      <small>{{definitions[type].tag}}</small><h2>{{definitions[type].title}}</h2><p>{{definitions[type].description}} <template v-if="displayedOffer(type).priceCents != null"> Token {{ productTermLabel(displayedOffer(type)) }}.</template></p>
-      <q-select
-        v-if="type === 'desktop' && desktopPlanOptions.length"
-        class="product-card__plan" dark dense outlined emit-value map-options
-        :model-value="desktopPlan?.months" :options="desktopPlanOptions"
-        label="Período do plano Desktop" @update:model-value="setDesktopMonths"
-      />
-      <div v-if="displayedOffer(type).priceCents != null" class="product-card__price" aria-live="polite">
-        <s v-if="displayedOffer(type).originalPriceCents > displayedOffer(type).priceCents">{{ money(displayedOffer(type).originalPriceCents) }}</s>
-        <strong>{{ money(displayedOffer(type).priceCents) }}</strong>
-      </div>
-      <div class="product-card__actions"><q-btn v-if="!hasProduct(type)" unelevated color="teal-7" no-caps icon="mdi-cart-outline" label="Adicionar ao carrinho" :disable="displayedOffer(type).available === false" @click="cart?.openCart(type)"/><q-btn flat no-caps icon="mdi-file-document-check-outline" label="Termos" @click="openTerms(type)"/><a :href="definitions[type].link">Conhecer o produto ↗</a></div>
-    </article>
-  </div>
-  <div class="products__privacy"><q-icon name="mdi-shield-lock-outline"/> Seus downloads são privados. Ative cada produto com o token correspondente. <a href="/politica-privacidade" target="_blank" rel="noopener">Privacidade ↗</a></div>
-  <q-skeleton v-if="busy&&!data" dark height="220px"/>
-  <div v-if="licenses.length" class="products__licenses">
-    <section v-for="group in licenseGroups" :key="group.type" class="products__license-group">
-    <h3>{{ group.type === 'legacy' ? 'Licenças anteriores' : `Licenças ${group.type === 'desktop' ? 'Desktop' : 'Whitelabel'}` }}</h3>
-    <article v-for="license in group.licenses" :key="license._id" class="license-card">
-      <header><img v-if="group.type === 'desktop'" :src="desktopProductImage" class="product-card__image" alt="" width="38" height="54" /><q-icon v-else :name="definitions[group.type]?.icon||'mdi-license'" size="30px"/><div><small>AITOIA + KIT AITONOTIFY E WHATSAPP BOT BUILDER</small><h2>{{productLabel(group.type)}}</h2></div><LicenseValidity :license="license"/></header>
-      <div v-if="canRenew(license)" class="license-card__renewal">
-        <q-badge v-if="license.sourceId?.startsWith('desktop-trial:') && !license.renewedAt" color="amber-4" text-color="dark" label="Teste de 7 dias" />
-        <p>Ao renovar antes do vencimento, o novo prazo é somado à validade atual. Se já venceu, ele começa na confirmação do pagamento.</p>
-        <q-btn unelevated no-caps color="teal-7" icon="mdi-calendar-plus" label="Renovar Desktop" :loading="renewing === license._id" @click="renew(license)" />
-      </div>
-      <q-banner v-if="!licenseValidity(license,now).effectiveActive" rounded class="license-card__notice">{{licenseValidity(license,now).status==='expired'?'O prazo desta licença terminou. Solicite a renovação para continuar utilizando este produto.':'O acesso desta licença está suspenso. Abra um chamado para revisar sua situação.'}}</q-banner>
-      <p v-if="licenseProductType(license)==='legacy'" class="license-card__legacy">Condições da compra anterior preservadas. Confira os arquivos autorizados e a validade desta licença.</p>
-      <div class="license-card__body">
-        <section><h3><q-icon name="mdi-key-outline"/> Sua chave de ativação</h3><p>{{licenseProductType(license)==='desktop'?'Use esta chave somente no aplicativo Desktop.':licenseProductType(license)==='cloud'?'Use esta chave na sua instalação do produto Whitelabel / Cloud.':'Use conforme as condições da sua compra anterior.'}}</p><div class="license-token"><code>{{visible[license._id]?license.token:'••••••••••••••••••••••••'}}</code><q-btn flat round dense :icon="visible[license._id]?'mdi-eye-off-outline':'mdi-eye-outline'" :aria-label="visible[license._id]?'Ocultar token':'Mostrar token'" @click="visible[license._id]=!visible[license._id]"/><q-btn flat round dense icon="mdi-content-copy" aria-label="Copiar token" @click="copy(license.token)"/></div><small>Uma instalação ativa por token. Mantenha a chave em segurança.</small><q-btn flat dense no-caps color="orange-3" icon="mdi-key-change" label="Substituir chave em caso de vazamento" :disable="!licenseValidity(license,now).effectiveActive" @click="rotate(license)"/></section>
-        <section><h3><q-icon name="mdi-download-outline"/> Arquivos autorizados</h3><div v-for="type in licensePackages(license)" :key="type" class="download-card"><q-icon :name="definitions[type].icon" size="29px"/><div><strong>{{type==='desktop'?'Instalador Desktop Windows':'Código-fonte Whitelabel / Cloud'}}</strong><small v-if="packageFor(type)">v{{packageFor(type).version}} · {{(packageFor(type).size/1024/1024).toFixed(1)}} MB</small><small v-else>Pacote em preparação</small></div><q-btn no-caps color="teal-7" unelevated icon="mdi-download" :label="packageFor(type)?'Baixar':'Em breve'" :disable="!packageFor(type)||!licenseValidity(license,now).effectiveActive" :loading="downloading===license._id+type" @click="download(license,type)"/></div><small v-if="licenseProductType(license)==='desktop'">Este produto inclui apenas o executável. Código-fonte e Cloud exigem a compra do Whitelabel.</small><q-btn flat no-caps dense icon="mdi-file-document-outline" label="Termos desta licença" @click="openTerms(licenseProductType(license),license)"/></section>
-      </div>
-      <q-expansion-item dense icon="mdi-information-outline" label="Detalhes da licença e versões" class="license-card__details"><div><p>Emissão: {{date(license.issuedAt||license.createdAt)}} · {{license.ownerType==='whatsapp'?'Compra pelo WhatsApp':'Portal AitoSoftwares'}}</p><p v-for="type in licensePackages(license)" :key="type">{{definitions[type].title}}: {{packageFor(type)?.notes||'Consulte o arquivo help-me incluído no pacote.'}}</p></div></q-expansion-item>
-    </article>
-    </section>
-  </div>
-  <q-banner v-else-if="data" rounded class="products__empty">Seus produtos aparecem aqui após resgatar um teste ou confirmar uma compra.</q-banner>
   </section>
   <AitoCodexInstallDialog v-model="codexGuide" :auto-download="codexAutoDownload" />
   <q-dialog v-model="replacementOpen" @hide="replacement = null; replacementVisible = false">
@@ -303,11 +290,20 @@ onBeforeUnmount(() => {
       <UserCodexKey />
     </q-card>
   </q-dialog>
-  <q-expansion-item v-if="data?.orders?.length" icon="mdi-receipt-text-clock-outline" label="Histórico de compras" class="products__orders"><div v-for="order in data.orders" :key="order._id||order.orderNsu" class="order"><div><strong>{{money(order.amountCents)}}</strong><small>{{date(order.paidAt||order.createdAt)}}</small><small>{{order.items?.map(item=>productLabel(item.productType)).join(' + ')||order.product}}</small></div><q-badge :color="order.status==='paid'?'teal-7':'orange-9'" :label="order.status==='paid'?'Confirmado':'Em análise'"/><a v-if="order.receiptUrl" :href="order.receiptUrl" target="_blank" rel="noopener noreferrer">Comprovante ↗</a></div></q-expansion-item>
+  <q-expansion-item v-if="data?.orders?.length" icon="mdi-receipt-text-clock-outline" label="Histórico de compras" class="products__orders"><div v-for="order in data.orders" :key="order._id||order.orderNsu" class="order"><div><strong>{{money(order.amountCents)}}</strong><small>{{date(order.paidAt||order.createdAt)}}</small><small>{{order.items?.map(item=>productLabel(item.productType)).join(' + ')||'Compra anterior'}}</small></div><q-badge :color="order.status==='paid'?'teal-7':'orange-9'" :label="order.status==='paid'?'Confirmado':'Em análise'"/><a v-if="order.receiptUrl" :href="order.receiptUrl" target="_blank" rel="noopener noreferrer">Comprovante ↗</a></div></q-expansion-item>
   <q-dialog v-model="termsOpen"><q-card class="products-terms"><q-card-section class="row items-start"><div class="col"><small>VERSÃO {{selectedTerms?.version}}</small><h2>{{selectedTerms?.title}}</h2></div><q-btn flat round dense icon="mdi-close" aria-label="Fechar termos" v-close-popup/></q-card-section><q-separator dark/><q-card-section class="products-terms__body">{{selectedTerms?.content}}</q-card-section><q-card-actions align="right"><q-btn flat no-caps label="Fechar" v-close-popup/></q-card-actions></q-card></q-dialog>
 </section>
 </template>
 <style scoped>
+.products__shortcuts {display:flex; flex-wrap:wrap; gap:.6rem; margin:1rem 0}
+.products__shortcuts a {display:inline-flex; align-items:center; gap:.5rem; padding:.6rem .9rem; border:1px solid #43716d; border-radius:.75rem; color:#d6fff2; text-decoration:none}
+.products__shortcuts a:hover,.products__shortcuts a:focus-visible {background:#193c38}
+
+.products__desktop-offer { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:clamp(14px,3vw,28px); padding:clamp(16px,3vw,30px); background:#112d2f; border:1px solid #365956; border-radius:16px; margin-top:16px }
+.products__desktop-offer h3 { font-size:1.25rem; line-height:1.3; margin:0; color:#f4fffc }
+.products__desktop-offer .product-card__actions { margin-top:16px }
+@media(max-width:540px){.products__desktop-offer {grid-template-columns:minmax(0,1fr)}.products__desktop-offer img{width:52px}}
+
 .products{color:#edfff8}.products a{color:#a2ffe0}.products__top{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:28px}.products__top>div{flex:1;min-width:0}.products__box{object-fit:contain;align-self:flex-start}.products__top span{font-size:10px;letter-spacing:.14em;color:#a8ffdf}.products__top h1{font-size:clamp(27px,4vw,40px);line-height:1.25;margin:10px 0!important;max-width:none!important;background:none!important;-webkit-text-fill-color:#effff7!important}.products__top p{font-size:13px;line-height:1.8;color:#c2ddd2;max-width:none!important}.products__catalog{display:grid;grid-template-columns:1fr 1fr;gap:20px}.product-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:13px;padding:26px;border:1px solid #397c68;border-radius:21px;background:radial-gradient(ellipse at 0 0,#17694a55,transparent 75%),#082423}.product-card--cloud{border-color:#73639b;background:radial-gradient(ellipse at 0 0,#514c8955,transparent 75%),#141d2b}.product-card>.q-badge{position:absolute;right:18px;top:22px}.product-card>small{font-size:9px;letter-spacing:.12em;color:#b2e1cd}.product-card h2{font-size:23px;line-height:1.35;margin:0;color:white}.product-card p{font-size:13px;line-height:1.9;color:#d0e8dd!important;margin:0;max-width:none!important}.product-card__price{display:flex;gap:13px;align-items:center}.product-card__price s{font-size:13px;color:#b9cfc5}.product-card__price strong{font-size:26px;color:#bcffe6}.product-card__actions{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;margin-top:auto}.product-card__actions>a{font-size:11px}.product-card__actions>.q-btn{font-size:12px}.products__privacy{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:24px 0;font-size:11px;line-height:1.8;color:#b5d5c7}.products__licenses{display:grid;gap:25px}.license-card{border:1px solid #346756;border-radius:20px;background:#061e20;overflow:hidden}.license-card>header{display:flex;gap:15px;align-items:center;padding:24px;background:#10382e;border-bottom:1px solid #39634e;flex-wrap:wrap}.license-card>header>div:nth-child(2){flex:1}.license-card small{display:block;font-size:10px;line-height:1.8;color:#b7d8c9}.license-card h2{font-size:23px;line-height:1.4;margin:4px 0;color:white}.license-card__body{display:grid;grid-template-columns:1fr 1fr;gap:26px;padding:25px}.license-card__body section{min-width:0}.license-card h3{font-size:15px;line-height:1.5;margin:0 0 14px;display:flex;gap:8px;align-items:center;color:#ecfff6}.license-card__body p,.license-card__legacy{font-size:12px;line-height:1.8;color:#c5e0d3!important;max-width:none!important}.license-token{display:flex;align-items:center;gap:3px;background:#020f10;border:1px solid #4f7d69;border-radius:10px;padding:9px;margin:12px 0}.license-token code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#b9ffe4;font-size:12px}.license-token .q-btn{color:#c0ffe7}.license-card__body>section>.q-btn{margin-top:14px;font-size:11px}.download-card{display:flex;align-items:center;gap:12px;padding:15px 12px;background:#10342d;border:1px solid #507365;border-radius:12px;margin-bottom:12px}.download-card>div{flex:1;min-width:0}.download-card strong{font-size:13px;line-height:1.7}.download-card .q-btn{font-size:11px;min-height:38px}.license-card__details{border-top:1px solid #31554a;font-size:12px;color:#c3dfd0}.license-card__details :deep(.q-expansion-item__content)>div{padding:8px 24px;font-size:12px;line-height:1.9}.license-card__notice{background:#433f21;color:#fff0bb;margin:18px 24px;font-size:12px;line-height:1.8}.license-card__legacy{margin:16px 24px}.products__empty{background:#14372d;color:#e0f8eb;font-size:13px;line-height:1.9}.products__orders{margin-top:25px;border:1px solid #4e7364;border-radius:14px;color:#ddf7e9;overflow:hidden}.order{display:flex;align-items:center;gap:18px;padding:20px;border-top:1px solid #365749;flex-wrap:wrap}.order>div{flex:1;min-width:0}.order small{display:block;color:#c4dbcd;font-size:11px;line-height:1.9}.order a{font-size:12px}.products-terms{display:flex;flex-direction:column;width:790px;max-width:calc(100vw - 24px);max-height:90dvh;border:1px solid #528673;border-radius:19px;background:#08282a;color:#f1fff8}.products-terms h2{font-size:23px;line-height:1.4;overflow-wrap:anywhere;margin:9px 0 0}.products-terms small{font-size:10px;color:#c0ebda}.products-terms__body{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;font-size:14px;color:#dfefe4}@media(max-width:850px){.products__catalog,.license-card__body{grid-template-columns:1fr}.license-card__body>section+section{padding-top:22px;border-top:1px solid #355749}}@media(max-width:500px){.product-card{padding:22px 18px}.product-card h2{font-size:21px}.license-card>header{padding:20px}.license-card>header :deep(.license-validity){width:100%}.license-card__body{padding:20px}.download-card{flex-wrap:wrap}.download-card>.q-btn{width:100%}.product-card__actions>.q-btn:first-child{width:100%}}
 .product-card__plan{width:min(100%,260px)}
 .product-card__image{flex-shrink:0;object-fit:contain}

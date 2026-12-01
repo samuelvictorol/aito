@@ -46,9 +46,7 @@ async function loadCatalogSources() {
   if (import.meta.env.VITE_AITOLEARN_VIDEO_URL) inherited.value['aitolearn-preview'] = import.meta.env.VITE_AITOLEARN_VIDEO_URL
   try {
     const { data } = await api.get('/products/aitonotify/catalog', { ...options(), headers: {}, withCredentials: false })
-    for (const [type, id] of [['desktop', 'desktop-presentation'], ['cloud', 'whitelabel-presentation']]) {
-      inherited.value[id] = data?.data?.products?.[type]?.media?.heroVideo
-    }
+    inherited.value['desktop-presentation'] = data?.data?.products?.desktop?.media?.heroVideo
   } catch { /* Compiled fallbacks remain available if the catalog is offline. */ }
 }
 

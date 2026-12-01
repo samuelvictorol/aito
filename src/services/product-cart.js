@@ -3,7 +3,7 @@ import { ref } from 'vue'
 export const PRODUCT_TYPES = Object.freeze(['desktop', 'cloud'])
 export const CART_KEY = 'aito.products.cart.v1'
 export function normalizeProductTypes(value) {
-  return PRODUCT_TYPES.filter(type => Array.isArray(value) && value.includes(type))
+  return Array.isArray(value) && value.includes('desktop') ? ['desktop'] : []
 }
 export function defaultProductCatalog() {
   return {

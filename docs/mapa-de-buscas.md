@@ -140,16 +140,16 @@ Página de destino das buscas 74–85: [Soluções para WhatsApp](https://aitoso
 | 84 | chatbot de WhatsApp com catálogo de produtos | Apresentar os produtos durante a conversa. |
 | 85 | usar IA para montar uma campanha de WhatsApp | Preparar o conteúdo e revisar o envio com o agente. |
 
-### Oferecer a solução com marca própria
+### Instalar o Desktop para WhatsApp
 
-Página de destino das buscas 86–89: [WhatsApp Whitelabel](https://aitosoftwares.com/whatsapp-solucoes-whitelabel).
+Página de destino das buscas 86–89: [WhatsApp Desktop](https://aitosoftwares.com/whatsapp-solucoes).
 
 | Nº | Consulta | O que a pessoa quer fazer |
 | ---: | --- | --- |
-| 86 | chatbot WhatsApp com código-fonte para empresa | Avaliar o acesso ao código do produto. |
-| 87 | plataforma de atendimento WhatsApp com a minha marca | Conhecer as possibilidades de personalização. |
-| 88 | hospedar um chatbot WhatsApp na minha infraestrutura | Avaliar o modelo de hospedagem própria. |
-| 89 | sistema whitelabel de notificações multicanal | Conhecer o AitoNotify na oferta com código-fonte. |
+| 86 | baixar o instalador do AitoNotify para Windows | Encontrar o executável do Desktop. |
+| 87 | ativar a licença WhatsApp Desktop da Aito | Começar a usar a instalação. |
+| 88 | como testar o WhatsApp Bot Builder no Windows | Conhecer o teste do aplicativo. |
+| 89 | renovar a licença Desktop do AitoNotify | Continuar usando o aplicativo instalado. |
 
 ### Aprender a usar o chat e os estúdios
 
@@ -178,5 +178,5 @@ Página de destino das buscas 93–96: [Sobre a AitoSoftwares](https://aitosoftw
 | ---: | --- | --- | --- |
 | 97 | testar notificação personalizada no iPhone | Ver uma notificação no próprio aparelho compatível. | [Aito Notification Lab](https://aitosoftwares.com/generate-notifications) |
 | 98 | criar modelo de notificação com imagem no Android | Preparar e guardar um modelo para repetir o teste. | [Aito Notification Lab](https://aitosoftwares.com/generate-notifications) |
-| 99 | instalar o mascote Aito IA no Codex | Baixar os arquivos de personalização. | [Tema Aito IA](https://aitosoftwares.com/aitocodex-theme) |
+| 99 | baixar o plugin AitoCodex para Windows | Encontrar o instalador e o guia. | [AitoCodex](https://aitosoftwares.com/aitoia-codex) |
 | 100 | links oficiais da AitoSoftwares | Escolher entre o chat, os estúdios, o Codex e as soluções de WhatsApp. | [Links da AitoSoftwares](https://aitosoftwares.com/links) |

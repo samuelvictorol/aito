@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SHOWROOM_STEPS, TOUR_HELP_URL, SOURCE_SOLUTIONS_URL, restoreTour, storeTour, tourIndexForPath, spotlightRect, spotlightCardPosition } from '../src/services/prototype-tour.js'
+import { SHOWROOM_STEPS, TOUR_HELP_URL, restoreTour, storeTour, tourIndexForPath, spotlightRect, spotlightCardPosition } from '../src/services/prototype-tour.js'
 import { prototypeSection } from '../src/services/prototype-data.js'
 
 describe('curated prototype showroom',()=>{
@@ -11,7 +11,6 @@ describe('curated prototype showroom',()=>{
   expect(SHOWROOM_STEPS.find(step=>step.id==='flow').description).toContain('QR Code')
   expect(SHOWROOM_STEPS.map(step=>step.key)).toEqual(expect.arrayContaining(['telegram','email','collaborators']))
   expect(new URL(TOUR_HELP_URL).pathname).toBe('/5561982637865')
-  expect(new URL(SOURCE_SOLUTIONS_URL).pathname).toBe('/whatsapp-solucoes-whitelabel')
  })
  it('restores only valid checkpoint IDs and supports repeated app-mobile checkpoints without jumping back to the beginning',()=>{
   expect(restoreTour(null)).toEqual({index:0,started:false,completed:false})

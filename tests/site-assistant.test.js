@@ -95,14 +95,14 @@ test('resetting during contact submission cancels identification and ignores the
   assert.equal(chat.messages.value.length, 1)
 })
 
-test('offers separate Desktop and Whitelabel products with independent tokens', () => {
+test('offers only Desktop for WhatsApp, including former source requests', () => {
   assert.equal(helpers.initialSuggestions.length, 4)
   const comparison = guidedAssistantReply('Soluções para WhatsApp')
-  assert.deepEqual(comparison.suggestions.slice(0, 2), ['Comprar executável Desktop', 'Comprar código-fonte Whitelabel'])
+  assert.deepEqual(comparison.suggestions.slice(0, 2), ['Comprar executável Desktop', 'Conhecer o BotBuilder'])
   assert.match(comparison.ia_replies.join(' '), /API oficial da Meta/)
   const source = guidedAssistantReply('Comprar código-fonte')
-  assert.equal(source.link.url, '/whatsapp-solucoes-whitelabel')
-  assert.match(source.ia_replies.join(' '), /token é vitalício/)
+  assert.equal(source.link.url, '/whatsapp-solucoes')
+  assert.match(source.ia_replies.join(' '), /Desktop/)
   const monthly = guidedAssistantReply('Usar mensal')
   const url = new URL(monthly.link.url)
   assert.equal(url.pathname, '/5561982637685')

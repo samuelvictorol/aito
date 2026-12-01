@@ -1,3 +1,7 @@
+/aitocodex-theme /indisponivel.html 404!
+/whatsapp-solucoes-whitelabel /indisponivel.html 404!
+/seo-pages/aitocodex-theme /indisponivel.html 404!
+/seo-pages/whatsapp-solucoes-whitelabel /indisponivel.html 404!
 /comunicacao/session https://api.aitosoftwares.com/comunicacao/session 200!
 /comunicacao/status https://api.aitosoftwares.com/comunicacao/status 200!
 /comunicacao/api/* https://api.aitosoftwares.com/comunicacao/api/:splat 200!

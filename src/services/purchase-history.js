@@ -1,13 +1,13 @@
 export const purchaseKinds = [
   { value: 'desktop', label: 'Desktop' },
-  { value: 'cloud', label: 'Whitelabel' },
+  { value: 'cloud', label: 'Licença anterior' },
   { value: 'renewal', label: 'Renovação Desktop' },
   { value: 'course', label: 'Curso' },
   { value: 'other', label: 'Outros produtos e serviços' },
 ]
 
 export function purchaseKind(kind) {
-  if (kind === 'bundle') return 'Desktop e Whitelabel'
+  if (kind === 'bundle') return 'Pacote anterior'
   return purchaseKinds.find(option => option.value === kind)?.label || 'Compra'
 }
 

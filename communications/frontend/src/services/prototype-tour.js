@@ -1,6 +1,5 @@
 // Curated public showroom. All routes stay inside the isolated prototype.
 export const TOUR_STORAGE_KEY = 'aito.communication.prototype.showroom.v2'
-export const SOURCE_SOLUTIONS_URL = 'https://aitosoftwares.com/whatsapp-solucoes-whitelabel'
 export const TOUR_HELP_URL = 'https://wa.me/5561982637865?text=' + encodeURIComponent('Olá! Conheci a demonstração do AitoNotify + WhatsApp BotBuilder e quero ajuda para escolher ou configurar a solução.')
 export const SHOWROOM_STEPS = [
   {id:'welcome',key:'app-mobile',path:'/prototype/app-mobile',chapter:'Sua operação',title:'Quatro canais. Uma entrada para sua equipe.',icon:'devices',tone:'mint',target:'.mobile-channel-picker',description:'O kit reúne duas soluções diferentes de WhatsApp e também Gmail e Telegram. Vamos mostrar onde cada uma resolve melhor o seu dia a dia.',benefit:'Pense em uma operação: atendimento, automações e comunicação organizados no mesmo produto.',action:'Quero conhecer as soluções',activity:'Veja os quatro canais e depois siga a visita.'},
