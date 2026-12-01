@@ -154,6 +154,33 @@ export async function splitRemakeVideo(file, { splitDuration, signal, onProgress
   }
 }
 
+export async function cutReelExcerpt(file, { start, end, signal, onProgress }) {
+  signal?.throwIfAborted()
+  if (!file?.size || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
+    throw new Error('Escolha o início e o fim do trecho.')
+  }
+  const media = await import('mediabunny')
+  const input = mediaInput(media, file)
+  try {
+    const source = await videoInfo(input)
+    const stop = Math.min(end, source.duration)
+    const seconds = stop - start
+    if (seconds <= 0) throw new Error('O trecho está fora da duração do Reel.')
+    if (source.audioTrack) await ensureAac(media)
+    const size = outputSize(source.width, source.height, 1920, 1080)
+    // Budget for AAC and MP4 overhead under the studio's existing 60 MB asset limit.
+    const byteLimit = 60 * 1024 * 1024
+    const bitrate = Math.max(130000, Math.min(5_000_000, 8 * file.size / source.duration,
+      byteLimit * 7.4 / seconds - (source.audioTrack ? aacOptions.bitrate : 0)))
+    const buffer = await executeConversion(media, input, new media.Mp4OutputFormat({ fastStart: 'in-memory' }), {
+      trim: { start: source.start + start, end: source.start + stop }, tracks: 'primary', tags: {}, copy: false,
+      video: clipVideoOptions(size, Math.round(bitrate), seconds, seconds), audio: aacUntil(seconds),
+    }, { signal, onProgress, requireVideo: source.videoTrack, requireAudio: source.audioTrack })
+    if (buffer.byteLength > byteLimit) throw new Error('O trecho ultrapassou 60 MB. Selecione um intervalo menor.')
+    return new File([buffer], `reel-${Math.round(start * 1000)}-${Math.round(stop * 1000)}.mp4`, { type: 'video/mp4' })
+  } finally { input.dispose() }
+}
+
 export async function prepareRemakeVideoReference(file, { signal } = {}) {
   signal?.throwIfAborted()
   const media = await import('mediabunny')

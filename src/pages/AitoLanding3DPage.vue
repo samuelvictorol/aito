@@ -36,9 +36,9 @@
       </button>
 
       <div class="landing-3d__header-actions">
-        <button class="landing-3d__account-link" type="button" aria-label="Abrir acesso" @click="openAccessChooser">
+        <button class="landing-3d__account-link" type="button" @click="openAuth('login')">
           <q-icon name="mdi-account-outline" aria-hidden="true" />
-          <span class="landing-3d__account-label">{{ accountLabel }}</span>
+          <span class="landing-3d__account-label">{{ accountPath ? 'Minha conta' : 'Entrar' }}</span>
         </button>
         <a
           class="landing-3d__instagram-link"
@@ -88,7 +88,7 @@
           <div class="landing-3d__copy" :style="sectionCopyStyle(index)">
             <p v-if="section.eyebrow" :id="`${section.id}-eyebrow`" class="landing-3d__eyebrow">{{ section.eyebrow }}</p>
             <article v-if="section.id.startsWith('founder-')" class="landing-3d__founder-profile">
-              <div class="landing-3d__founder-heading"><img :src="founderForSection(section.id).image" :alt="founderForSection(section.id).name" /><div><span>{{ founderForSection(section.id).role }}</span><h2 :id="`${section.id}-title`">{{ founderForSection(section.id).name }}</h2></div></div>
+              <div class="landing-3d__founder-heading"><RevealImage :src="founderForSection(section.id).image" :alt="founderForSection(section.id).name" /><div><span>{{ founderForSection(section.id).role }}</span><h2 :id="`${section.id}-title`">{{ founderForSection(section.id).name }}</h2></div></div>
               <p>{{ founderForSection(section.id).summary }}</p>
               <div class="landing-3d__founder-skills" :aria-label="`Competências de ${founderForSection(section.id).name}`"><span v-for="skill in founderForSection(section.id).skills" :key="skill">{{ skill }}</span></div>
               <div class="landing-3d__founder-socials"><a :href="founderForSection(section.id).instagram" target="_blank" rel="noopener noreferrer" :aria-label="`Instagram de ${founderForSection(section.id).name}`"><q-icon name="mdi-instagram" /></a><a :href="founderForSection(section.id).portfolio" target="_blank" rel="noopener noreferrer" :aria-label="`Portfólio de ${founderForSection(section.id).name}`"><q-icon name="mdi-web" /></a></div>
@@ -113,8 +113,8 @@
 
             <div v-if="section.id === 'contato'" class="landing-3d__contact-copy">
               <button type="button" class="landing-3d__text-link" @click="openAuth('register', 'user')">
-                <q-icon name="mdi-account-plus-outline" aria-hidden="true" />
-                Criar acesso para acompanhar o projeto
+                <q-icon :name="accountPath ? 'mdi-account-outline' : 'mdi-account-plus-outline'" aria-hidden="true" />
+                {{ accountPath ? 'Minha conta' : 'Criar acesso para acompanhar o projeto' }}
               </button>
             </div>
           </div>
@@ -189,7 +189,7 @@
         <span>{{ String(activeSection + 1).padStart(2, '0') }}</span><i></i><span>{{ String(landing3dSections.length).padStart(2, '0') }}</span>
       </p>
       <div v-if="introTextVisible" class="landing-3d__studio-links">
-        <router-link class="landing-3d__aitoia-fixed" :to="{ name: 'aito-ia', query: { auth: 'register' } }">
+        <router-link class="landing-3d__aitoia-fixed" :to="{ name: 'aito-ia', query: accountPath ? {} : { auth: 'register' } }">
           <img src="/ia.gif" alt="" width="23" height="23" />
           <span>Chat Aito IA</span>
           <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
@@ -253,10 +253,12 @@
 </template>
 
 <script setup>
+import RevealImage from 'components/RevealImage.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from 'boot/axios'
+import { usePublicAccount } from 'src/composables/usePublicAccount'
 import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
 import AitoLoadingGate from 'components/landing3d/AitoLoadingGate.vue'
 import AitoThreeScene from 'components/landing3d/AitoThreeScene.vue'
@@ -278,7 +280,7 @@ const isMobile = computed(() => window.innerWidth < 768)
 const $q = useQuasar()
 const router = useRouter()
 const route = useRoute()
-const USER_TOKEN_KEY = 'aito_user_token'
+const accountPath = usePublicAccount()
 const LANDING_SCENE_WATCHDOG_MS = 9000
 const LANDING_INTRO_CACHE_KEY = 'aito_landing_intro_seen_v1'
 
@@ -295,7 +297,7 @@ const cachedIntro = hasCachedIntro()
 const { activeSection, prefersReducedMotion, scrollProgress, scrollToSection: scrollTo, sectionPosition } = useLandingScroll(landing3dSections.length)
 const operationCases = [
   { name: 'Soluções para WhatsApp', href: '/whatsapp-solucoes', imgUrl: '/brands/whatsapp.svg', product: true },
-  { name: 'Aito Codex para Windows', href: '/aitoia-codex', imgUrl: '/codex-app-icon.png', product: true },
+  { name: 'Aito Codex para Windows', href: '/aito-codex', imgUrl: '/codex-app-icon.png', product: true },
   { name: 'Chat Aito IA', href: '/', imgUrl: '/ia.gif', product: true },
   ...institutionalBrands,
 ]
@@ -313,11 +315,9 @@ const selectedBrand = ref(null)
 const authDialogOpen = ref(false)
 const authMode = ref('login')
 const authAudience = ref('user')
-const accessDialogOpen = ref(false)
 const referralDialogOpen = ref(false)
 const iaChat = ref(false)
 const coursePromptOpen = ref(false)
-const sessionVersion = ref(0)
 let introTextTimer
 let sceneReadyWatchdog
 let coursePromptTimer
@@ -328,12 +328,6 @@ const referral = reactive({ name: '', phone: '', leadName: '', notes: '' })
 
 const landingPageStyle = computed(() => ({ minHeight: `${landing3dSections.length * 100}vh` }))
 const requiredRule = (value) => Boolean(String(value || '').trim()) || 'Preencha este campo.'
-
-const accountLabel = computed(() => {
-  sessionVersion.value
-  const session = getStoredSession()
-  return session?.name ? String(session.name).trim().split(/\s+/)[0] : 'Entrar'
-})
 
 function founderForSection(sectionId) {
   return institutionalFounders.find((founder) => sectionId.endsWith(founder.id)) || institutionalFounders[0]
@@ -378,28 +372,15 @@ function handleBrandSelect(brand) {
 }
 
 function openAuth(mode = 'login', audience = 'user') {
-  const session = getStoredSession()
-  if (session?.role === 'admin') return router.push('/admin')
-  if (session?.role === 'customer') return router.push('/customer')
-  if (session?.role === 'user') return router.push('/app')
-  if (session?.role === 'affiliate') return router.push('/affiliate')
-  accessDialogOpen.value = false
+  if (accountPath.value) return router.push(accountPath.value)
   authMode.value = mode
   authAudience.value = audience
   authDialogOpen.value = true
 }
 
-function openAccessChooser() {
-  const session = getStoredSession()
-  if (session?.role === 'admin') return router.push('/admin')
-  if (session?.role === 'customer') return router.push('/customer')
-  if (session?.role === 'affiliate') return router.push('/affiliate')
-  if (session?.role === 'user') return router.push('/app')
-  openAuth('login')
-}
-
 function openAuthFromQuery() {
   if (route.query.auth !== 'login') return
+  if (accountPath.value) return router.replace(accountPath.value)
   authMode.value = 'login'
   authAudience.value = 'user'
   authDialogOpen.value = true
@@ -409,7 +390,6 @@ function openAuthFromQuery() {
 }
 
 function handleAuthSuccess(data) {
-  sessionVersion.value += 1
   router.push(data.user?.role === 'admin' ? '/admin' : data.user?.role === 'affiliate' ? '/affiliate' : '/app')
 }
 
@@ -425,7 +405,7 @@ async function sendLead() {
     console.warn('[Landing 3D] Nao foi possivel registrar o lead na API.', error)
   }
   window.open(buildWhatsappUrl(message), '_blank', 'noopener,noreferrer')
-  if (!localStorage.getItem(USER_TOKEN_KEY)) openAuth('register')
+  if (!accountPath.value) openAuth('register')
 }
 
 function sendReferral() {
@@ -442,37 +422,13 @@ function sendReferral() {
   referralDialogOpen.value = false
 }
 
-function getStoredSession() {
-  const sessions = [
-    { tokenKey: 'aito_admin_token', userKey: 'aito_admin_user', fallbackRole: 'admin' },
-    { tokenKey: 'aito_user_token', userKey: 'aito_user', fallbackRole: 'user' },
-    { tokenKey: 'aito_affiliate_token', userKey: 'aito_affiliate_user', fallbackRole: 'affiliate' },
-  ]
-
-  for (const session of sessions) {
-    if (!localStorage.getItem(session.tokenKey)) continue
-    try {
-      const data = JSON.parse(localStorage.getItem(session.userKey) || '{}')
-      return { ...data, role: data.role || session.fallbackRole }
-    } catch (error) {
-      return { role: session.fallbackRole }
-    }
-  }
-
-  return null
-}
-
-function hasAnySession() {
-  return Boolean(getStoredSession())
-}
-
 function scheduleCoursePrompt() {
   window.clearTimeout(coursePromptTimer)
   window.clearInterval(coursePromptInterval)
   coursePromptTimer = window.setTimeout(() => {
-    if (!hasAnySession()) coursePromptOpen.value = true
+    if (!accountPath.value) coursePromptOpen.value = true
     coursePromptInterval = window.setInterval(() => {
-      if (hasAnySession()) {
+      if (accountPath.value) {
         window.clearInterval(coursePromptInterval)
         coursePromptOpen.value = false
         return
@@ -840,7 +796,7 @@ onBeforeUnmount(() => {
   .landing-3d__header { padding: 1rem 0.9rem; }
   .landing-3d__install { right: max(.9rem, env(safe-area-inset-right)); }
   .landing-3d:has(.landing-3d__install) .landing-3d__section--inicio { padding-top: 9rem; }
-  .landing-3d__account-label { display: inline; max-width: 7ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .landing-3d__account-label { white-space: nowrap; }
   .landing-3d__account-link { padding: 0.25rem 0.62rem; }
   .landing-3d__progress { display: none; }
   .landing-3d__section { padding: 5.7rem 0.9rem 4.6rem; align-items: flex-start; }

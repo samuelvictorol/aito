@@ -4,7 +4,7 @@ import { useQuasar } from 'quasar'
 import { api } from 'boot/axios'
 import { financeHeaders } from 'src/services/purchase-history'
 import { landingVideoDefaults, landingVideoPages } from 'src/data/landingVideoSlots'
-import { youtubeEmbedUrl, youtubeVideoId } from 'src/services/landingVideoSources'
+import { isCodexVideoUpload, youtubeEmbedUrl, youtubeVideoId } from 'src/services/landingVideoSources'
 import AdminVideoReferences from 'src/components/AdminVideoReferences.vue'
 
 const $q = useQuasar()
@@ -16,6 +16,9 @@ const saving = ref(false)
 const loaded = ref(false)
 const error = ref('')
 const preview = ref(null)
+const recording = ref(null)
+const publishing = ref(false)
+const codexSlot = 'codex-presentation'
 const inherited = ref({})
 const controller = new AbortController()
 const slots = landingVideoPages.flatMap(page => page.slots)
@@ -29,18 +32,50 @@ const options = () => ({ ...financeHeaders(true), signal: controller.signal, tim
 function apply({ videos, revision: nextRevision }) {
   revision.value = nextRevision
   baseline.value = videos
-  draft.value = Object.fromEntries(slots.map(({ id }) => [id, { mode: !Object.hasOwn(videos, id) ? 'default' :
-    videos[id] === null ? 'hidden' : 'youtube', url: videos[id] || '' }]))
+  draft.value = Object.fromEntries(slots.map(({ id }) => {
+    const value = videos[id]
+    if (isCodexVideoUpload(value)) return [id, { mode: 'file', url: '' }]
+    return [id, { mode: value === undefined ? 'default' : value === null ? 'hidden' : 'youtube', url: value || '' }]
+  }))
 }
 const updates = computed(() => Object.fromEntries(slots.flatMap(({ id }) => {
   const row = draft.value[id]
   if (!row || row.mode === 'default') return []
+  if (row.mode === 'file') return [[id, baseline.value[id]]]
   return [[id, row.mode === 'hidden' ? null : row.url.trim()]]
 })))
 const dirty = computed(() => slots.some(({ id }) => baseline.value[id] !== updates.value[id]))
-const valid = computed(() => Object.values(updates.value).every(value => value === null || youtubeVideoId(value)))
+const valid = computed(() => Object.entries(updates.value).every(([id, value]) =>
+  value === null || youtubeVideoId(value) || (id === codexSlot && draft.value[id].mode === 'file' && isCodexVideoUpload(value))))
 const defaultSource = id => inherited.value[id] || landingVideoDefaults[id] || ''
-const previewSource = id => youtubeEmbedUrl(draft.value[id]?.mode === 'default' ? defaultSource(id) : draft.value[id]?.url)
+const slotModes = id => isCodexVideoUpload(baseline.value[id]) ? [...modes, { label: 'Gravação publicada', value: 'file' }] : modes
+function previewSource(id) {
+  const row = draft.value[id]
+  if (!row || row.mode === 'hidden') return ''
+  if (row.mode === 'file') return api.getUri({ url: baseline.value[id] })
+  return youtubeEmbedUrl(row.mode === 'default' ? defaultSource(id) : row.url)
+}
+async function publishRecording() {
+  const file = recording.value
+  if (!file || publishing.value || saving.value || loading.value) return
+  publishing.value = true
+  error.value = ''
+  try {
+    const pending = slots.filter(({ id }) => id !== codexSlot && baseline.value[id] !== updates.value[id])
+      .map(({ id }) => [id, { ...draft.value[id] }])
+    const config = options()
+    const { data } = await api.post('/admin/landing-videos/codex-presentation/upload', file, {
+      ...config, params: { revision: revision.value }, timeout: 180000,
+      headers: { ...config.headers, 'Content-Type': file.type },
+    })
+    apply(data.data)
+    Object.assign(draft.value, Object.fromEntries(pending))
+    recording.value = null
+    $q.notify({ type: 'positive', message: 'Gravação publicada na página e nas janelas do AitoCodex.' })
+  } catch (cause) {
+    if (!controller.signal.aborted) error.value = cause.response?.data?.message || 'Não foi possível publicar a gravação.'
+  } finally { publishing.value = false }
+}
 
 async function loadCatalogSources() {
   if (import.meta.env.VITE_AITOLEARN_VIDEO_URL) inherited.value['aitolearn-preview'] = import.meta.env.VITE_AITOLEARN_VIDEO_URL
@@ -62,7 +97,7 @@ async function load() {
   } finally { loading.value = false }
 }
 async function save() {
-  if (saving.value || loading.value || !dirty.value || !valid.value) return
+  if (saving.value || loading.value || publishing.value || !dirty.value || !valid.value) return
   saving.value = true
   error.value = ''
   try {
@@ -87,8 +122,8 @@ onBeforeUnmount(() => controller.abort())
 <template>
   <section class="site-videos" aria-labelledby="site-videos-title">
     <header class="site-videos__header">
-      <div><h2 id="site-videos-title">Vídeos das landing pages</h2><p>Escolha o vídeo de cada monitor. Cole o link do YouTube para gerar a incorporação automaticamente.</p></div>
-      <q-btn flat round icon="mdi-refresh" aria-label="Recarregar vídeos" :loading="loading" :disable="saving" @click="reload" />
+      <div><h2 id="site-videos-title">Vídeos das landing pages</h2><p>Escolha o vídeo de cada monitor. A demonstração do AitoCodex aceita um link do YouTube ou uma gravação sua.</p></div>
+      <q-btn flat round icon="mdi-refresh" aria-label="Recarregar vídeos" :loading="loading" :disable="saving || publishing" @click="reload" />
     </header>
     <q-banner v-if="error" rounded class="site-videos__error" role="alert">{{ error }}</q-banner>
     <q-form v-if="loaded" class="site-videos__form" @submit.prevent="save">
@@ -100,29 +135,36 @@ onBeforeUnmount(() => controller.abort())
             <a :href="page.path + '#' + slot.anchor" target="_blank" rel="noopener">Abrir seção <q-icon name="mdi-arrow-top-right" /></a>
           </div>
           <div class="site-videos__fields">
-            <q-select v-model="draft[slot.id].mode" dark outlined dense emit-value map-options :options="modes" label="Exibição" :disable="saving || loading" />
+            <q-select v-model="draft[slot.id].mode" dark outlined dense emit-value map-options :options="slotModes(slot.id)" label="Exibição" :disable="saving || loading || publishing" />
             <template v-if="draft[slot.id].mode === 'youtube'">
               <q-input v-model.trim="draft[slot.id].url" dark outlined dense maxlength="2048" label="Link do YouTube" :aria-label="'Link do YouTube · ' + slot.section"
-                inputmode="url" lazy-rules :rules="[value => Boolean(youtubeVideoId(value)) || 'Cole um link de vídeo válido do YouTube.']" :disable="saving || loading" />
+                inputmode="url" lazy-rules :rules="[value => Boolean(youtubeVideoId(value)) || 'Cole um link de vídeo válido do YouTube.']" :disable="saving || loading || publishing" />
             </template>
             <small v-else-if="draft[slot.id].mode === 'default'" class="site-videos__source">
               {{ defaultSource(slot.id) || 'Capa sem vídeo' }}
             </small>
             <q-btn v-if="draft[slot.id].mode === 'youtube' || previewSource(slot.id)" flat no-caps icon="mdi-play-box-outline" label="Prévia" :aria-label="'Prévia · ' + slot.section" :disable="!previewSource(slot.id)"
-              @click="preview = { title: slot.section, src: previewSource(slot.id) }" />
+              @click="preview = { title: slot.section, src: previewSource(slot.id), file: draft[slot.id].mode === 'file' }" />
+          </div>
+          <div v-if="slot.id === codexSlot" class="site-videos__upload">
+            <q-file v-model="recording" clearable dark outlined dense accept="video/mp4,video/webm" :max-file-size="60 * 1024 * 1024"
+              label="Gravação em MP4 ou WebM · até 60 MB" :disable="publishing || saving || loading"
+              @rejected="error = 'Escolha um arquivo MP4 ou WebM de até 60 MB.'" />
+            <q-btn no-caps outline icon="mdi-upload" label="Publicar gravação" :disable="!recording || saving || loading" :loading="publishing" @click="publishRecording" />
           </div>
         </q-card-section>
       </q-card>
       <div class="site-videos__actions">
         <q-btn unelevated no-caps type="submit" color="teal-8" icon="mdi-content-save-outline" label="Salvar vídeos"
-          :loading="saving" :disable="loading || !dirty || !valid" />
+          :loading="saving" :disable="loading || publishing || !dirty || !valid" />
       </div>
     </q-form>
     <q-linear-progress v-else-if="loading" indeterminate color="teal-4" aria-label="Carregando vídeos" />
     <q-dialog :model-value="Boolean(preview)" @update:model-value="!$event && (preview = null)">
       <q-card v-if="preview" dark class="site-videos__preview">
         <q-card-section class="site-videos__slot-head"><h3>{{ preview.title }}</h3><q-btn flat round dense icon="mdi-close" aria-label="Fechar prévia" @click="preview = null" /></q-card-section>
-        <iframe :src="preview.src" :title="preview.title" allow="fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" />
+        <video v-if="preview.file" :src="preview.src" :aria-label="preview.title" controls playsinline preload="metadata" />
+        <iframe v-else :src="preview.src" :title="preview.title" allow="fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" />
       </q-card>
     </q-dialog>
   </section>
@@ -148,6 +190,8 @@ onBeforeUnmount(() => controller.abort())
 .site-videos__actions { display: flex; justify-content: flex-end; }
 .site-videos__error { color: #ffdadd; background: #50212c; }
 .site-videos__preview { width: min(42rem, 94vw); max-width: 94vw; }
-.site-videos__preview iframe { display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; border: none; }
+.site-videos__upload { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.site-videos__upload .q-field { flex: 1 1 18rem; }
+.site-videos__preview iframe,.site-videos__preview video { display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; border: none; }
 @media (max-width: 720px) { .site-videos__fields { grid-template-columns: minmax(0, 1fr); } .site-videos__fields .q-btn { justify-self: start; } }
 </style>

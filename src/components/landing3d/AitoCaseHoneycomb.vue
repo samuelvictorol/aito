@@ -1,4 +1,5 @@
 <script setup>
+import RevealImage from 'components/RevealImage.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 
@@ -192,7 +193,7 @@ onBeforeUnmount(() => {
           class="case-hive__cell"
           @click="!item.product && !item.direct && emit('select', item)"
         >
-          <span class="case-hive__label"><img :src="'/' + item.imgUrl.replace(/^\//, '')" alt="" loading="lazy" width="48" height="48" /><strong>{{ item.name }}</strong></span>
+          <span class="case-hive__label"><RevealImage :src="'/' + item.imgUrl.replace(/^\//, '')" alt="" width="48" height="48" /><strong>{{ item.name }}</strong></span>
         </component>
       </li>
     </ul>

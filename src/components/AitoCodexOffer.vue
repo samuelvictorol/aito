@@ -97,10 +97,9 @@ onBeforeUnmount(() => {
         <q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar oferta" />
       </header>
       <h2>Codex com AitoTokens</h2>
-      <p>Use o app oficial do Codex para Windows com o saldo da sua conta AitoSoftwares e pague conforme o uso.</p>
+      <AitoCodexInstallVideo class="codex-offer__tutorial" />
       <AitoCodexDownloads />
       <q-btn flat dense no-caps icon="mdi-help-circle-outline" label="Como instalar" @click="openInstallGuide" />
-      <AitoCodexInstallVideo class="codex-offer__tutorial" />
       <div class="codex-offer__footer">
         <q-btn flat no-caps icon="mdi-key-outline" label="Obter minha AitoKey" @click="openProfile" />
         <router-link v-close-popup :to="codexProductPath" class="codex-offer__packs">Conhecer o plugin</router-link>

@@ -16,11 +16,11 @@ const titleId = useId()
         <h2 :id="titleId">Instalar AitoCodex no Windows</h2>
         <q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar guia de instalação" />
       </header>
+      <AitoCodexInstallVideo />
       <AitoCodexDownloads />
       <ol>
         <li v-for="step in codexInstallSteps" :key="step.title"><strong>{{ step.title }}</strong><p>{{ step.text }}</p></li>
       </ol>
-      <AitoCodexInstallVideo collapsible />
     </q-card>
   </q-dialog>
 </template>

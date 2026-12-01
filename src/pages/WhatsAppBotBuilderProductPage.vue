@@ -1,7 +1,9 @@
 <script setup>
+import RevealImage from 'components/RevealImage.vue'
 import 'src/css/solutions-polish.css'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { usePublicAccount } from 'src/composables/usePublicAccount'
 import { useMeta } from 'quasar'
 import AuthDialog from 'components/AuthDialog.vue'
 import DesktopSolutionFeatures from 'components/DesktopSolutionFeatures.vue'
@@ -17,6 +19,7 @@ import { botBuilderHeroVideo, desktopSolutionVideos } from 'src/data/landingHero
 import { desktopSolutions, desktopSolutionsFaq, desktopSolutionsSeo } from 'src/data/desktopSolutions'
 
 const router = useRouter()
+const accountPath = usePublicAccount()
 const assistantOpen = ref(false)
 const trialAuthOpen = ref(false)
 const checkout = ref(null)
@@ -58,7 +61,8 @@ function openProducts() {
 }
 
 function startTrial() {
-  if (localStorage.getItem('aito_user_token')) return openProducts()
+  if (accountPath.value === '/app') return openProducts()
+  if (accountPath.value) return router.push(accountPath.value)
   trialAuthOpen.value = true
 }
 
@@ -86,7 +90,7 @@ function scrollToProductSection(event) {
             <a href="#requisitos">Requisitos</a>
             <a href="#planos">Planos</a>
             <a href="#simulador-chatbot" class="nav-simulator">Testar o bot</a>
-            <button type="button" class="customer-login" @click="checkout?.openLogin()"><q-icon name="mdi-account-outline" /> Área do cliente</button>
+            <button type="button" class="customer-login" @click="accountPath ? router.push(accountPath) : checkout?.openLogin()"><q-icon name="mdi-account-outline" /> {{ accountPath ? 'Minha conta' : 'Área do cliente' }}</button>
             <a class="nav-trial" href="#teste-desktop">7 dias grátis <q-icon name="mdi-arrow-down" /></a>
           </nav>
         </header>
@@ -181,11 +185,11 @@ function scrollToProductSection(event) {
           <div>
             <span class="eyebrow"><q-icon name="mdi-gift-outline" /> KIT DESKTOP COMPLETO</span>
             <h2 id="desktop-trial-title">7 dias grátis no seu Windows.</h2>
-            <p>Crie sua primeira conta, confirme o cadastro e resgate o teste em Meus produtos. Baixe o instalador e use todos os módulos com a licença de teste.</p>
+            <p>{{ accountPath ? 'Consulte a disponibilidade do teste em Meus produtos.' : 'Crie sua primeira conta, confirme o cadastro e resgate o teste em Meus produtos.' }} Baixe o instalador e use todos os módulos com a licença de teste.</p>
             <button class="trial-cta" type="button" @click="startTrial"><q-icon name="mdi-download-outline" /> Começar meu teste</button>
             <small>Sem cartão. Uma oferta por novo cliente elegível, sem licença ativa. Os 7 dias começam quando você resgata.</small>
           </div>
-          <img src="/whatsapp-solutions/product-kit.webp" alt="AitoIA + Kit AitoNotify e WhatsApp Bot Builder" width="128" height="192" loading="lazy" />
+          <RevealImage src="/whatsapp-solutions/product-kit.webp" alt="AitoIA + Kit AitoNotify e WhatsApp Bot Builder" width="128" height="192" />
         </section>
 
         <section id="planos" class="solution-plans">
@@ -197,7 +201,7 @@ function scrollToProductSection(event) {
           <div class="plans-grid">
             <article v-for="plan in (offer.desktopPlans || [])" :key="plan.months" class="plan-card plan-card--source">
               <div class="kit-plan-identity">
-                <img src="/whatsapp-solutions/product-kit.webp" alt="" width="128" height="192" loading="lazy" />
+                <RevealImage src="/whatsapp-solutions/product-kit.webp" alt="" width="128" height="192" />
                 <div><span class="plan-chip">KIT DESKTOP</span><h3>{{ plan.label }}</h3><span class="kit-plan-platform"><q-icon name="mdi-microsoft-windows" /> Windows 10 e 11</span></div>
               </div>
               <div class="price"><strong>{{ money(plan.priceCents) }}</strong><span>{{ plan.months === 1 ? '1 mês' : plan.months + ' meses' }} · Uma instalação ativa</span></div>

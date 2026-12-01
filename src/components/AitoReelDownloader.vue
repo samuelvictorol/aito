@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { instagramLink, reelDate, reelIsPending, reelStatus, reelTokens } from 'src/services/instagramReel'
+import { useRouter } from 'vue-router'
+import { fetchReelFile, instagramLink, reelDate, reelIsPending, reelStatus, reelTokens, stageReel, takeStagedReel } from 'src/services/instagramReel'
 
 const props = defineProps({
   url: { type: String, default: '' },
@@ -13,7 +14,8 @@ const props = defineProps({
   walletId: { type: String, default: 'web' },
   accountId: { type: String, default: '' },
 })
-const emit = defineEmits(['preview', 'job', 'dismiss', 'balance', 'login', 'wallet'])
+const emit = defineEmits(['preview', 'job', 'dismiss', 'balance', 'login', 'wallet', 'edit-reel'])
+const router = useRouter()
 const base = '/aitoia/reels'
 const input = ref(''), inputField = ref(null), preview = shallowRef(null), job = shallowRef(null), recent = shallowRef([])
 const busy = ref(''), error = ref(''), insufficient = ref(false), canceled = ref(false)
@@ -162,21 +164,31 @@ function pasteNative(event) {
   const value = instagramLink(event.clipboardData?.getData('text/plain'))
   if (value) { event.preventDefault(); input.value = value }
 }
-async function loadFile(download) {
-  if (busy.value || !job.value || job.value.status !== 'ready' || needsLogin()) return
+async function loadFile(action) {
+  if (busy.value || !job.value || (!videoFile.value && job.value.status !== 'ready') || needsLogin()) return
   const signal = controller.signal
-  busy.value = 'download'
+  const id = job.value.id
+  const owner = props.accountId
+  busy.value = action
   error.value = ''
   try {
     if (!videoFile.value) {
-      const { data: blob } = await session.get(base + '/jobs/' + encodeURIComponent(job.value.id) + '/video',
-        { ...options(120000), responseType: 'blob' })
-      if (!current(signal)) return
-      if (!blob?.size || blob.type?.split(';')[0] !== 'video/mp4') throw Error('Arquivo incompleto.')
-      videoFile.value = new File([blob], 'reel-' + job.value.id + '.mp4', { type: 'video/mp4' })
+      const file = await fetchReelFile(session, id, signal)
+      if (!current(signal) || id !== job.value?.id) return
+      videoFile.value = file
       videoUrl.value = URL.createObjectURL(videoFile.value)
     }
-    if (download) {
+    if (action === 'edit') {
+      const reel = { file: videoFile.value, title: job.value.title || 'Reel' }
+      if (isStudio.value) emit('edit-reel', reel)
+      else {
+        stageReel(owner, id, reel)
+        try {
+          const failure = await router.push({ name: 'aito-ia-video-studio', query: { recortarReel: id } })
+          if (failure) takeStagedReel(owner, id)
+        } catch (cause) { takeStagedReel(owner, id); throw cause }
+      }
+    } else if (action === 'download') {
       const anchor = document.createElement('a')
       anchor.href = videoUrl.value; anchor.download = videoFile.value.name
       document.body.appendChild(anchor); anchor.click(); anchor.remove()
@@ -255,9 +267,10 @@ onBeforeUnmount(stop)
       <small v-if="job.status === 'ready' && job.expiresAt">Disponível até {{ reelDate(job.expiresAt) }}</small>
       <video v-if="videoUrl" controls playsinline preload="metadata" :src="videoUrl" />
       <div class="reel-tool__actions">
-        <template v-if="job.status === 'ready'">
-          <button type="button" class="reel-tool__primary" :disabled="Boolean(busy)" @click="loadFile(true)"><q-spinner v-if="busy === 'download'" size="17px" /><q-icon v-else name="mdi-download" /> Baixar MP4</button>
-          <button v-if="!videoUrl" type="button" :disabled="Boolean(busy)" @click="loadFile(false)">Ver vídeo</button>
+        <template v-if="job.status === 'ready' || videoFile">
+          <button type="button" class="reel-tool__primary" :disabled="Boolean(busy)" @click="loadFile('download')"><q-spinner v-if="busy === 'download'" size="17px" /><q-icon v-else name="mdi-download" /> Baixar MP4</button>
+          <button type="button" :disabled="Boolean(busy)" @click="loadFile('edit')"><q-spinner v-if="busy === 'edit'" size="17px" /><q-icon v-else name="mdi-content-cut" /> Recortar no Estúdio</button>
+          <button v-if="!videoUrl" type="button" :disabled="Boolean(busy)" @click="loadFile('view')">Ver vídeo</button>
           <button v-if="canShare" type="button" @click="shareFile">Salvar no Fotos / compartilhar</button>
         </template>
         <button v-if="isStudio" type="button" :disabled="Boolean(busy)" @click="resetSelection">Outro Reel</button>

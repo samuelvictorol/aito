@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
         <button v-for="plan in plans" :key="plan.usdCents" type="button" :aria-pressed="selected === plan.usdCents" @click="selected = plan.usdCents">
           <span>{{ plan.display.usage }}<q-icon :name="selected === plan.usdCents ? 'mdi-check-circle' : 'mdi-circle-outline'" /></span>
           <strong>{{ aitoTokens(plan.display.totalTokens || plan.approximateTokens) }}<small>AitoTokens no total</small></strong>
-          <b v-if="Number.isFinite(plan.brlCents)">{{ brl(plan.brlCents) }}</b><small>{{ usd(plan.usdCents) }}</small>
+          <b v-if="Number.isFinite(plan.brlCents)"><small>Total a pagar</small>{{ brl(plan.brlCents) }}</b><small>{{ usd(plan.usdCents) }}</small>
           <em v-if="plan.display.bonusTokens">{{ aitoTokens(plan.display.bonusTokens) }} de bônus incluídos</em>
         </button>
       </div>
@@ -118,7 +118,8 @@ onBeforeUnmount(() => {
 .guest-recharge__plans button > span { display: flex; justify-content: space-between; font-size: .73rem; color: #6d641f; }
 .guest-recharge__plans strong { font-size: clamp(1.05rem, 2.8vw, 1.4rem); letter-spacing: -.03em; }
 .guest-recharge__plans strong small { display: block; font-size: .69rem; font-weight: 500; letter-spacing: 0; margin-top: 2px; }
-.guest-recharge__plans b { font-size: 1rem; }
+.guest-recharge__plans b { display: grid; font-size: 1.25rem; }
+.guest-recharge__plans b small { font-weight: 500; }
 .guest-recharge__plans small { font-size: .7rem; }
 .guest-recharge__plans em { font-size: .62rem; font-style: normal; color: #7a5b0d; }
 .guest-recharge__continue { display: flex; justify-content: center; align-items: center; gap: 8px; width: 100%; margin-top: 20px; padding: 13px 16px; border: 0; border-radius: 11px; color: #342406; background: linear-gradient(110deg, #f2d88b, #e5b94f); font: inherit; font-weight: 750; cursor: pointer; }

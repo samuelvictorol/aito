@@ -23,9 +23,14 @@ export function youtubeEmbedUrl(value) {
   return id ? `https://www.youtube-nocookie.com/embed/${id}?playsinline=1&rel=0` : ''
 }
 
+export function isCodexVideoUpload(value) {
+  return typeof value === 'string' && /^\/public\/landing-videos\/codex-presentation\/file\/[a-f0-9]{24}$/.test(value)
+}
+
 export function landingVideoSource(overrides, slot, fallback = '') {
   if (!slot || !Object.hasOwn(overrides, slot)) return fallback
   const video = overrides[slot]
   if (video === null) return ''
+  if (slot === 'codex-presentation' && isCodexVideoUpload(video)) return video
   return youtubeVideoId(video) ? video : fallback
 }

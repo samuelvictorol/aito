@@ -5,7 +5,7 @@
         <div class="course-store__shell">
           <header class="course-store__header">
             <router-link to="/" class="course-store__brand"><img src="/aito-logo-restored.png" alt=""><span>AITO<span>LEARN</span></span></router-link>
-            <div class="course-store__actions"><router-link to="/app" class="course-store__link">{{ isUser ? 'Minha area' : 'Entrar' }}</router-link></div>
+            <div class="course-store__actions"><router-link :to="accountPath || '/app'" class="course-store__link">{{ accountPath ? 'Minha conta' : 'Entrar' }}</router-link></div>
           </header>
 
           <section class="course-store__hero"><div><p class="course-store__eyebrow">AITOLEARN / CURSOS</p><h1>Cursos que levam para o proximo nivel</h1></div><q-icon name="mdi-school-outline" size="84px" /></section>
@@ -19,8 +19,8 @@
             <article v-for="index in 3" :key="index" class="course-card course-card--skeleton"><div class="course-card__skeleton-media"></div><div class="course-card__body"><div class="course-card__skeleton-line is-short"></div><div class="course-card__skeleton-line"></div><div class="course-card__skeleton-line is-muted"></div><div class="course-card__skeleton-button"></div></div></article>
           </div>
           <div v-else class="course-store__grid">
-            <article v-for="(course, index) in courses" :key="course._id" class="course-card">
-              <div class="course-card__media"><img v-if="course.banner" :src="course.banner.url" :alt="course.title" :loading="index < 3 ? 'eager' : 'lazy'" decoding="async" :fetchpriority="index < 2 ? 'high' : 'auto'" @error="handleImageError(course)"><div v-else class="course-card__placeholder"><q-icon name="mdi-school-outline" size="40px" /></div><span>{{ course.hours || 0 }}h</span></div>
+            <article v-for="course in courses" :key="course._id" class="course-card">
+              <div class="course-card__media"><RevealImage v-if="course.banner" :src="course.banner.url" :alt="course.title" @error="handleImageError(course)" /><div v-else class="course-card__placeholder"><q-icon name="mdi-school-outline" size="40px" /></div><span>{{ course.hours || 0 }}h</span></div>
               <div class="course-card__body"><p class="course-store__eyebrow">AITOLEARN</p><h2>{{ course.title }}</h2><p>{{ preview(course.description) }}</p><div class="course-card__meta"><strong>{{ money(course.price) }}</strong><span>{{ course.topicCount || 0 }} aulas</span></div><q-btn unelevated no-caps class="course-store__button full-width" icon="mdi-arrow-right" label="Ver curso" @click="router.push(`/cursos/${course.slug}`)" /></div>
             </article>
             <div v-if="!courses.length && !loading" class="course-store__empty"><q-icon name="mdi-book-search-outline" size="42px" /><strong>Nenhum curso encontrado</strong><span>Em breve novos cursos estarao disponiveis.</span></div>
@@ -32,19 +32,20 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import RevealImage from 'components/RevealImage.vue'
+import { onMounted, ref } from 'vue'
 import { api } from 'boot/axios'
 import { useRouter } from 'vue-router'
+import { usePublicAccount } from 'src/composables/usePublicAccount'
 
 const router = useRouter()
 const courses = ref([])
 const search = ref('')
 const loading = ref(true)
-const isUser = computed(() => Boolean(localStorage.getItem('aito_user_token')))
+const accountPath = usePublicAccount()
 
 function money(value) { return Number(value || 0) ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value)) : 'Gratuito' }
 function preview(value) { const text = String(value || '').trim(); return text.length > 120 ? `${text.slice(0, 120)}...` : text || 'Curso AitoLearn.' }
-function preloadCourseImages(list) { list.slice(0, 3).forEach((course) => { const url = course.banner?.url || course.logo?.url; if (!url) return; const image = new Image(); image.decoding = 'async'; image.src = url }) }
 function handleImageError(course) { if (course.logo?.url && course.banner?.url !== course.logo.url) course.banner = course.logo; else course.banner = null }
 
 async function load() {
@@ -53,7 +54,6 @@ async function load() {
     const response = await api.get('/courses', { params: { q: search.value } })
     const nextCourses = response.data.data || []
     courses.value = nextCourses
-    preloadCourseImages(nextCourses)
     if (search.value.trim()) api.post('/courses/interest', { kind: 'search', query: search.value }).catch(() => null)
   } catch (error) {
     if (!courses.value.length) courses.value = []

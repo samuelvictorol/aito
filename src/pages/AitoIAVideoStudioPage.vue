@@ -35,6 +35,7 @@ import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { createVideoProjectLinks, isVideoGenerationId } from 'src/services/aitoiaVideoProjectLinks'
 import { AITOIA_RETENTION_MS } from 'src/services/aitoiaLocal'
 import { clearVideoDraft, readVideoDraft } from 'src/services/aitoiaVideoDraft'
+import { fetchReelFile, takeStagedReel } from 'src/services/instagramReel'
 import { createVideoReleaseMonitor, mergeVideoGeneration, releasedVideoMessage, releasePendingMessage, videoReleasePending } from 'src/services/aitoiaVideoRelease'
 import { scheduleInitialMasterCollapse } from 'src/services/aitoiaStudioPanel'
 import { removedGeneration } from 'src/services/aitoiaGenerationActivity'
@@ -48,6 +49,7 @@ import 'src/css/aitoia-theme.css'
 const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'))
 const AitoIAWallet = defineAsyncComponent(() => import('components/AitoIAWallet.vue'))
 const AitoReelDownloader = defineAsyncComponent(() => import('components/AitoReelDownloader.vue'))
+const AitoReelCutter = defineAsyncComponent(() => import('components/AitoReelCutter.vue'))
 const AitoStudioCodeRender = defineAsyncComponent(() => import('components/AitoStudioCodeRender.vue'))
 const wallet = useAitoIA({ chatHistory: false, allowAdmin: true })
 const { isDark } = useAitoIATheme()
@@ -67,6 +69,8 @@ const authOpen = ref(false)
 const authMode = ref('register')
 const walletOpen = ref(false)
 const reelsOpen = ref(false)
+const reelToCut = shallowRef(null)
+const savedReelInput = ref(null)
 const tabs = [
   { id: 'ai', label: 'Vídeos com IA', icon: 'mdi-movie-open-play-outline' },
   { id: 'scenes', label: 'Vídeo Master', icon: 'mdi-filmstrip' },
@@ -439,6 +443,58 @@ function importArchive(file) {
 
 function showAuth(mode = 'register') { authMode.value = mode; authOpen.value = true }
 function showReels() { closeMobilePanel(projectsOpen); reelsOpen.value = true }
+function openReelCutter(reel) {
+  if (!signedIn.value) { showAuth('login'); return }
+  if (!mayEdit.value || !activeId.value) {
+    notify({ type: 'warning', message: 'Aguarde o projeto ficar disponível para adicionar cenas.' })
+    return
+  }
+  reelsOpen.value = false
+  closeMobilePanel(projectsOpen)
+  reelToCut.value = { ...reel, projectId: activeId.value, owner: accountId.value }
+}
+watch([accountId, activeId], () => { reelToCut.value = null }, { flush: 'sync' })
+watch([() => route.query.recortarReel, accountId, activeId, projectLoading, mayEdit],
+  async ([id, owner, project, loading, editable], _, onCleanup) => {
+    if (typeof id !== 'string' || !/^[a-z0-9_-]{1,120}$/i.test(id) || !owner || !project || loading || !editable) return
+    const controller = new AbortController(), signal = controller.signal
+    onCleanup(() => controller.abort())
+    try {
+      let reel = takeStagedReel(owner, id)
+      if (!reel) {
+        const access = wallet.access()
+        const { data } = await access.get('/aitoia/reels/jobs/' + encodeURIComponent(id), { signal, timeout: 20000 })
+        if (data.data?.status !== 'ready') throw Error('Reel indisponível.')
+        reel = { file: await fetchReelFile(access, id, signal), title: data.data.title || 'Reel' }
+      }
+      if (!signal.aborted) openReelCutter(reel)
+    } catch {
+      if (!signal.aborted) {
+        showReels()
+        notify({ type: 'warning', message: 'Não foi possível receber o Reel. Se já baixou o MP4, abra o arquivo salvo.' })
+      }
+    } finally {
+      if (!signal.aborted && route.query.recortarReel === id) {
+        const query = { ...route.query }
+        delete query.recortarReel
+        await router.replace({ path: route.path, query, hash: route.hash })
+      }
+    }
+  }, { immediate: true })
+function selectSavedReel(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (file) openReelCutter({ file, title: file.name.replace(/\.mp4$/i, '') || 'Reel' })
+}
+async function saveReelScene(asset) {
+  const reel = reelToCut.value
+  if (!reel || reel.owner !== accountId.value || reel.projectId !== activeId.value || !activeProject.value || !mayEdit.value) {
+    throw Error('Abra o projeto para salvar a cena.')
+  }
+  storeClip({ ...asset, expiresAt: activeProject.value.expiresAt })
+  await saveProject()
+  return storageError.value || ''
+}
 const compactViewport = () => window.matchMedia('(max-width: 900px)').matches
 function closeMobilePanel(panel) {
   if (compactViewport()) {
@@ -2472,8 +2528,8 @@ onBeforeUnmount(() => {
           </q-form>
         </div>
         <footer class="video-studio__drawer-footer">
-          <q-btn v-if="signedIn" flat no-caps align="left" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Meu perfil'"
-            :to="adminMode ? '/admin' : { path: '/app', query: { tab: 'profile' } }" :disable="guarded" />
+          <q-btn v-if="signedIn" flat no-caps align="left" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Minha conta'"
+            :to="adminMode ? '/admin' : '/app'" :disable="guarded" />
           <q-btn v-else flat no-caps align="left" icon="mdi-account-circle-outline" label="Meu perfil" @click="showAuth('login')" />
           <AitoAboutLink help-path="/ajuda/video" />
         </footer>
@@ -3125,11 +3181,15 @@ onBeforeUnmount(() => {
         <q-card-section class="video-studio__scene-heading"><h2>Baixar Reels</h2><q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar conversões" /></q-card-section>
         <q-card-section class="q-pt-none">
           <AitoReelDownloader :signed-in="signedIn" :account-id="accountId" :wallet-id="walletId" :access="wallet.access"
-            @login="showAuth('login')" @wallet="showWallet" @balance="wallet.refreshStatus({ silent: true })" />
+            @edit-reel="openReelCutter" @login="showAuth('login')" @wallet="showWallet" @balance="wallet.refreshStatus({ silent: true })" />
+          <input ref="savedReelInput" type="file" class="hidden" accept="video/mp4,.mp4" @change="selectSavedReel">
+          <q-btn outline no-caps class="q-mt-md" icon="mdi-content-cut" label="Recortar um MP4 já baixado"
+            @click="signedIn ? savedReelInput?.click() : showAuth('login')" />
         </q-card-section>
       </q-card>
     </q-dialog>
-    <AuthDialog v-if="authOpen" v-model="authOpen" :initial-mode="authMode" return-path="/aitoia-video-studio" :show-project-login="false" @authenticated="wallet.syncSession()" />
+    <AitoReelCutter v-if="reelToCut" :reel="reelToCut" :project-title="projectTitle" :save-clip="saveReelScene" @close="reelToCut = null" />
+    <AuthDialog v-if="authOpen" v-model="authOpen" :initial-mode="authMode" return-path="/estudio-de-video" :show-project-login="false" @authenticated="wallet.syncSession()" />
     <AitoIAWallet v-if="walletOpen" v-model="walletOpen" :state="wallet" />
   </q-layout>
 </template>

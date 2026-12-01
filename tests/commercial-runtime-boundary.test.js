@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { ref } from 'vue'
+import routes from '../src/router/routes.js'
 
 const root = new URL('../', import.meta.url)
 const read = path => readFileSync(new URL(path, root), 'utf8')
-const routes = new Function(read('src/router/routes.js').replace('export default routes', 'return routes'))()
 
 test('product and account routes remain available while legacy chat URLs show migration guidance', () => {
   for (const path of ['/whatsappbotbuilder', '/app', '/customer', '/admin', '/cursos/pagamento', '/auth/google/callback']) {

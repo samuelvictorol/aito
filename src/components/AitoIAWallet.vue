@@ -51,10 +51,9 @@ watch([() => props.initialPackage, () => props.modelValue], () => {
           <button v-for="plan in plans" :key="plan.usdCents" type="button" :class="`aito-wallet__plan--${plan.display.tone}`"
             :aria-pressed="selected?.usdCents === plan.usdCents" :disabled="status?.checkoutConfigured === false" @click="selectedAmount = plan.usdCents">
             <span class="aito-wallet__usage"><span>{{ plan.display.usage }}</span><q-icon :name="selected?.usdCents === plan.usdCents ? 'mdi-check-circle' : 'mdi-circle-outline'" aria-hidden="true" /></span>
-            <strong v-if="plan.display.totalTokens">{{ aitoTokens(plan.display.baseTokens) }} AitoTokens</strong>
-            <span class="aito-wallet__plan-price">{{ brl(plan.brlCents) }}</span>
-            <span v-if="plan.display.bonusTokens" class="aito-wallet__bonus">+{{ aitoTokens(plan.display.bonusTokens) }} AitoTokens de bônus</span>
-            <small v-if="plan.display.totalTokens">{{ aitoTokens(plan.display.totalTokens) }} no total</small>
+            <strong v-if="plan.display.totalTokens" class="aito-wallet__plan-total">{{ aitoTokens(plan.display.totalTokens) }}<small>AitoTokens no total</small></strong>
+            <span class="aito-wallet__plan-price"><small>Total a pagar</small>{{ brl(plan.brlCents) }}</span>
+            <span v-if="plan.display.bonusTokens" class="aito-wallet__bonus">{{ aitoTokens(plan.display.bonusTokens) }} de bônus incluídos</span>
             <small>{{ usd(plan.usdCents) }}</small>
           </button>
         </div>
@@ -113,7 +112,9 @@ html[data-aito-ia-theme='dark'] .aito-wallet__plans button { --package-tone: var
 .aito-wallet__usage { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
 .aito-wallet__usage span { padding: 2px 5px; background: color-mix(in srgb, var(--package-tone) 22%, var(--aito-ai-panel)); border-radius: 5px; font-weight: 700; }
 .aito-wallet__usage .q-icon { color: var(--aito-ai-gold); }
-.aito-wallet__plan-price { font-weight: 750; }
+.aito-wallet__plans .aito-wallet__plan-total { display: grid; gap: 0; color: var(--aito-ai-text); font-size: clamp(1.12rem, 3.5vw, 1.5rem); line-height: 1.2; letter-spacing: -.035em; }
+.aito-wallet__plans .aito-wallet__plan-price { display: grid; gap: 0; color: var(--aito-ai-gold); font-size: 1.05rem; font-weight: 750; }
+.aito-wallet__plans .aito-wallet__plan-total small,.aito-wallet__plans .aito-wallet__plan-price small { letter-spacing: normal; font-size: .69rem; font-weight: 550; }
 .aito-wallet__plans .aito-wallet__bonus { width: fit-content; padding: 2px 5px; border-radius: 5px; color: var(--aito-ai-on-accent); background: var(--aito-ai-gold-gradient); font-size: .66rem; font-weight: 750; }
 .aito-wallet__plans span { font-size: .8rem; }
 .aito-wallet__plans small { color: var(--aito-ai-muted); font-size: .64rem; overflow-wrap: anywhere; }

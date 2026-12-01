@@ -135,8 +135,8 @@ onBeforeUnmount(() => {
         <fieldset :disabled="buying"><legend>Escolha o valor da recarga</legend>
           <label v-for="pack in offers.plans" :key="pack.usdCents" :class="{ selected: selected === pack.usdCents }">
             <input v-model="selected" type="radio" name="pacote" :value="pack.usdCents" />
-            <span><strong>{{ number.format(pack.approximateTokens) }}</strong> AitoTokens</span>
-            <b>{{ purchaseMoney(pack.brlCents) }}</b>
+            <span><strong>{{ number.format(pack.approximateTokens) }}</strong> AitoTokens no total</span>
+            <b><small>Total a pagar</small>{{ purchaseMoney(pack.brlCents) }}</b>
           </label>
         </fieldset>
         <q-btn no-caps unelevated class="project-recharge__pay" label="Gerar pagamento" icon="mdi-wallet-plus-outline"
@@ -177,4 +177,6 @@ onBeforeUnmount(() => {
 .project-recharge__pay { color: white; background: #6a4911; }
 .project-recharge__status, .project-recharge__notice { margin: 1rem 0; padding: 1rem; border-radius: .75rem; background: #f7f4eb; }
 .project-recharge__status a { color: #184f43; font-weight: 700; display: inline-block; padding: .65rem 0; margin-right: 1rem; }
+.project-recharge label b { display: grid; font-size: 1.25rem; }
+.project-recharge label b small { font-size: .73rem; font-weight: 550; }
 </style>

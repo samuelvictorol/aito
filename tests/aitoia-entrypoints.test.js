@@ -31,7 +31,18 @@ test('the home route opens AitoIA and historical routes keep their destinations'
   assert.equal(router.resolve('/sobre').name, 'landing-3d')
   assert.equal(router.resolve('/quem-somos').name, 'landing-3d')
   assert.equal(router.resolve('/links').name, 'bio-links')
-  assert.equal(router.resolve('/aitoia-codex').name, 'aito-codex-product')
+  assert.equal(router.resolve('/aito-codex').name, 'aito-codex-product')
+  assert.equal(router.resolve('/estudio-de-video').name, 'aito-ia-video-studio')
+  for (const [aliases, path] of [
+    [['/aitocodex', '/aitoia-codex'], '/aito-codex'],
+    [['/videostudio', '/video-studio', '/aitoia-video-studio'], '/estudio-de-video'],
+  ]) {
+    for (const alias of aliases) {
+      const initial = router.resolve(alias + '?origem=links&auth=register#instalacao')
+      const target = router.resolve(initial.matched.at(-1).redirect(initial))
+      assert.equal(target.fullPath, path + '?origem=links&auth=register#instalacao')
+    }
+  }
   assert.equal(router.resolve({ name: 'aito-ia' }).href, '/')
 })
 

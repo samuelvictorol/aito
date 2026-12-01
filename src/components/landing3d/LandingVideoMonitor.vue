@@ -34,12 +34,12 @@ onBeforeUnmount(() => observer?.disconnect())
       <div class="video-monitor__screen">
         <iframe v-if="embed" :src="embed" :title="title" loading="lazy" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
         <video v-else-if="source" :src="visible ? source : undefined" :poster="video?.poster || undefined" controls playsinline preload="metadata" :aria-label="title"></video>
-        <div v-else class="video-monitor__placeholder">
+        <slot v-else name="cover"><div class="video-monitor__placeholder">
           <img src="/aito-logo-restored.png" alt="" width="76" height="76" />
           <span class="video-monitor__eyebrow">{{ eyebrow }}</span>
           <strong class="video-monitor__headline">{{ headline }}</strong>
           <span>{{ description }}</span>
-        </div>
+        </div></slot>
       </div>
       <div class="video-monitor__chin"><span>AITO</span><i></i></div>
     </div>

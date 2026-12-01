@@ -15,7 +15,7 @@ export const aitoLinks = [
     help: 'Converse com os modelos GPT, analise arquivos e vídeos e crie imagens no navegador.',
   },
   {
-    id: 'video', title: 'Estúdio de Vídeo', category: 'Aito IA', path: '/aitoia-video-studio',
+    id: 'video', title: 'Estúdio de Vídeo', category: 'Aito IA', path: '/estudio-de-video',
     logo: '/ia.gif', images: 3, tone: 'blue',
     help: 'Gere cenas com IA, refaça trechos de um vídeo e combine as cenas e a locução no vídeo master.',
   },
@@ -25,7 +25,7 @@ export const aitoLinks = [
     help: 'Crie peças para o feed, stories e banners usando as cores, o logo e as referências da sua marca.',
   },
   {
-    id: 'codex', title: 'Plugin AitoCodex', category: 'Codex sem assinatura', path: '/aitoia-codex',
+    id: 'codex', title: 'Plugin AitoCodex', category: 'Codex sem assinatura', path: '/aito-codex',
     logo: '/codex-app-icon.png', images: 2, tone: 'purple',
     help: 'Conecte o Codex à sua carteira AitoTokens para trabalhar com código e arquivos. O uso é cobrado por consumo.',
   },

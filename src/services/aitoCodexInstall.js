@@ -3,7 +3,7 @@ export const codexInstallerFilename = 'AitoCodex-Setup.exe'
 export const codexInstallerPath = `/downloads/${codexInstallerFilename}`
 export const codexInstallerUrl = `${codexInstallerPath}?v=${codexInstallerVersion}`
 export const codexOfficialUrl = 'https://apps.microsoft.com/detail/9plm9xgg6vks'
-export const codexProductPath = '/aitoia-codex'
+export const codexProductPath = '/aito-codex'
 export const codexInstallSteps = [
   { icon: 'mdi-microsoft-windows', title: 'Instale o Codex oficial', text: 'Baixe o aplicativo da OpenAI para Windows. A instalação dispensa abrir o app ou fazer login. Se já estiver aberto, salve seu trabalho, clique com o botão direito no ícone junto ao relógio e escolha Sair (Exit).' },
   { icon: 'mdi-download-outline', title: 'Execute o instalador AitoCodex', text: `Abra ${codexInstallerFilename} na pasta de downloads. Ele configura o AitoCodex para o seu usuário do Windows e cria os atalhos na Área de Trabalho.` },

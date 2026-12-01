@@ -9,6 +9,7 @@ import AitoIAModeSwitch from 'components/AitoIAModeSwitch.vue'
 import AitoStudioProjectPicker from 'components/AitoStudioProjectPicker.vue'
 import AitoIAThemeToggle from 'components/AitoIAThemeToggle.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
+import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
 import { aitoTokenCost, aitoTokens, useAitoIA } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
@@ -534,7 +535,7 @@ onBeforeUnmount(() => {
           </ul>
         </section>
         <footer class="marketing__drawer-footer">
-          <q-btn v-if="signedIn" flat no-caps class="full-width" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Meu perfil'" :to="adminMode ? '/admin' : { path: '/app', query: { tab: 'profile' } }" :disable="busy" />
+          <q-btn v-if="signedIn" flat no-caps class="full-width" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Minha conta'" :to="adminMode ? '/admin' : '/app'" :disable="busy" />
           <q-btn v-else flat no-caps class="full-width" icon="mdi-account-circle-outline" label="Entrar para acessar o perfil" @click="showAuth()" />
           <AitoAboutLink help-path="/ajuda/marketing" />
         </footer>
@@ -604,6 +605,7 @@ onBeforeUnmount(() => {
             </section>
           </section>
         </div>
+        <AitoMarketingStyles />
       </q-page>
     </q-page-container>
 

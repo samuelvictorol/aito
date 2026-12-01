@@ -3,12 +3,13 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import AitoCodexInstallDialog from 'components/AitoCodexInstallDialog.vue'
 import AitoCodexDownloads from 'components/AitoCodexDownloads.vue'
 import AitoCodexInstallVideo from 'components/AitoCodexInstallVideo.vue'
-import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
+import { usePublicAccount } from 'src/composables/usePublicAccount'
 import { api } from 'boot/axios'
-import { codexOfficialUrl } from 'src/services/aitoCodexInstall'
+import { codexProductPath } from 'src/services/aitoCodexInstall'
 import { publicPages } from 'src/data/publicPagesSeo'
 
-const product = publicPages['/aitoia-codex']
+const product = publicPages[codexProductPath]
+const accountPath = usePublicAccount()
 const guide = ref(false)
 const entryPrice = ref('')
 const offersRequest = new AbortController()
@@ -37,7 +38,7 @@ const actions = [
   <main class="codex-landing">
     <header class="codex-top">
       <router-link to="/sobre" class="codex-brand"><img src="/aito-logo-restored.png" alt="" width="34" height="34" /> AitoSoftwares</router-link>
-      <router-link to="/app?tab=profile">Minha conta <q-icon name="mdi-arrow-top-right" /></router-link>
+      <router-link :to="accountPath || registration" class="codex-account">{{ accountPath ? 'Minha conta' : 'Criar conta' }} <q-icon name="mdi-arrow-top-right" /></router-link>
     </header>
     <section id="demonstracao" class="codex-hero">
       <div class="codex-copy">
@@ -46,24 +47,14 @@ const actions = [
         <p>{{ product.intro }}</p>
         <AitoCodexDownloads />
         <q-btn flat dense no-caps icon="mdi-help-circle-outline" label="Como instalar" @click="guide = true" />
-        <router-link :to="registration" class="codex-bonus">
-          <img src="/aitotokens.svg" alt="" width="37" height="37" />
-          <span><strong>Comece com 25.000 AitoTokens</strong><small>Cadastre-se com o Google. Mais 25.000 após 3 dias seguidos.</small></span>
-          <q-icon name="mdi-arrow-right" size="20px" />
-        </router-link>
-        <p class="codex-price">Recarga a partir de <strong>{{ entryPrice || 'US$ 5,00' }}</strong><template v-if="entryPrice"> · US$ 5,00 na cotação atual</template>. Pague conforme o uso.</p>
+        <p v-if="!accountPath" class="codex-welcome"><router-link :to="registration">Ganhe 25.000 AitoTokens ao se cadastrar com o Google</router-link> e mais 25.000 após três dias seguidos de acesso.</p>
+        <p class="codex-price">Recargas a partir de <strong>{{ entryPrice || 'US$ 5,00' }}</strong><template v-if="entryPrice"> (US$ 5,00)</template>. <router-link to="/aitotokens">Ver pacotes</router-link></p>
       </div>
-      <LandingVideoMonitor video-slot="codex-presentation" :video="{}" title="Demonstração do AitoIA para Codex"
-        eyebrow="AITOIA PARA CODEX" headline="Do card à revisão" description="Veja o fluxo de trabalho no aplicativo oficial do Codex." />
+      <AitoCodexInstallVideo class="codex-hero__monitor" />
     </section>
-    <nav class="codex-products" aria-label="Use sua carteira AitoTokens">
-      <a :href="codexOfficialUrl" target="_blank" rel="noopener noreferrer"><q-icon name="mdi-code-braces" /><span><strong>Codex para Windows</strong><small>Baixe o aplicativo da OpenAI</small></span><q-icon name="mdi-arrow-top-right" /></a>
-      <router-link to="/"><q-icon name="mdi-message-text-outline" /><span><strong>Chat Aito IA</strong><small>Analise arquivos com GPT no navegador</small></span><q-icon name="mdi-arrow-right" /></router-link>
-      <router-link to="/aitoia-video-studio"><q-icon name="mdi-movie-open-play-outline" /><span><strong>Estúdio de vídeo</strong><small>Gere e edite com Higgsfield</small></span><q-icon name="mdi-arrow-right" /></router-link>
-    </nav>
     <section id="instalacao" class="codex-setup" aria-labelledby="codex-setup-title">
       <h2 id="codex-setup-title">Da instalação à primeira tarefa</h2>
-      <AitoCodexInstallVideo class="codex-setup__tutorial" />
+      <AitoCodexInstallVideo tutorial class="codex-setup__tutorial" />
       <ol><li v-for="step in product.features" :key="step.title"><q-icon :name="step.icon" size="26px" /><strong>{{ step.title }}</strong><p>{{ step.text }}</p></li></ol>
       <h2 class="codex-actions-title">Atalhos no Codex</h2>
       <ul class="codex-command-list"><li v-for="action in actions" :key="action.title"><q-icon :name="action.icon" size="24px" /><strong>{{ action.title }}</strong><code>{{ action.prompt }}</code><p>{{ action.text }}</p></li></ul>
@@ -72,27 +63,66 @@ const actions = [
         <summary>{{ item.question }}</summary>
         <p>{{ item.answer }}</p>
       </details>
-      <div class="codex-wallet"><img src="/aito-logo-restored.png" alt="" width="44" height="44" /><div><strong>Recarregue quando precisar</strong><p>A AitoKey usa o saldo da carteira que você escolheu no painel.</p></div><router-link to="/aitotokens">Ver recargas <q-icon name="mdi-arrow-top-right" /></router-link></div>
+      <div class="codex-wallet"><img src="/aitotokens.svg" alt="" width="44" height="44" /><div><strong>Recarregue quando precisar</strong><p>A AitoKey usa o saldo da carteira que você escolheu no painel.</p></div><router-link to="/aitotokens">Ver recargas <q-icon name="mdi-arrow-top-right" /></router-link></div>
+      <nav class="codex-related" aria-label="Outros produtos que usam AitoTokens"><router-link to="/">Chat Aito IA</router-link><router-link to="/estudio-de-video">Estúdio de Vídeo</router-link></nav>
     </section>
     <AitoCodexInstallDialog v-model="guide" />
   </main>
 </template>
 
 <style scoped>
-.codex-landing{min-height:100vh;background:radial-gradient(ellipse at 85% 15%,#143d39 0%,transparent 43%),#071313;color:#effcf8;font-family:'DM Sans',Inter,system-ui,sans-serif;padding-inline:clamp(20px,6vw,110px)}
-.codex-top,.codex-hero,.codex-setup{width:min(1320px,100%);margin-inline:auto}.codex-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-block:23px;border-bottom:1px solid #254742}.codex-top a,.codex-wallet a{color:#a9e9d8;text-decoration:none;font-weight:650}.codex-brand{display:inline-flex;align-items:center;gap:8px}.codex-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center;gap:clamp(25px,5vw,74px);padding-block:clamp(56px,9vw,138px)}
-.codex-identity{display:flex;align-items:center;flex-wrap:wrap;gap:14px}.codex-identity{font-size:.9rem;font-weight:700;color:#97ddcd}.codex-hero h1{font-size:clamp(2.3rem,5.2vw,5rem);line-height:1.06;letter-spacing:-.055em;font-weight:780;margin:18px 0}.codex-copy p,.codex-setup p{font-size:1rem;color:#b5ceca;line-height:1.6}.codex-copy p{max-width:44ch;margin:0 0 25px}.codex-landing :is(a,button):focus-visible{outline:2px solid #b0ffe9;outline-offset:5px}.codex-setup{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}.codex-setup h2{font-size:clamp(1.5rem,3vw,2.5rem);line-height:1.1;letter-spacing:-.03em;font-weight:750;margin:0 0 22px}.codex-setup ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;list-style:none;margin:0;padding:0}.codex-setup li,.codex-wallet{display:grid;align-content:start;gap:10px;padding:19px;border:1px solid #2e5550;border-radius:13px;background:#102524}.codex-setup li .q-icon{color:#89edcf}.codex-setup p{margin:0;font-size:.91rem}.codex-wallet{grid-template-columns:auto 1fr auto;align-items:center;margin-top:18px}.codex-wallet a{justify-self:start}
-@media(max-width:790px){.codex-hero{grid-template-columns:minmax(0,1fr)}.codex-hero h1{max-width:17ch}.codex-setup ol{grid-template-columns:1fr}.codex-wallet{grid-template-columns:auto 1fr}.codex-wallet a{grid-column:2}}@media(prefers-reduced-motion:reduce){.codex-landing *{scroll-behavior:auto}}
-.codex-actions-title{padding-top:34px}.codex-command-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;list-style:none;margin:0;padding:0}.codex-command-list li{background:#13232d;border-color:#3b5660}.codex-command-list code{overflow-wrap:anywhere;color:#a6e2ef;font-size:.85rem}
-.codex-setup__tutorial{width:min(32rem, 100%);margin:0 auto 1.25rem}
-.codex-hero{padding-bottom:clamp(30px,5vw,70px)}
-.codex-bonus{display:flex;align-items:center;gap:12px;width:max-content;max-width:100%;margin-top:21px;padding:9px 13px;border:1px solid #dbb867;border-radius:12px;background:linear-gradient(110deg,#fce8a9,#e9b967);color:#30210d;text-decoration:none}
-.codex-bonus span,.codex-products span{display:grid;gap:2px;flex:1}.codex-bonus small,.codex-products small{font-size:.81rem}
-.codex-copy .codex-price{margin:9px 0 0;font-size:.85rem}.codex-price strong{color:#d5faed}
-.codex-products{width:min(1320px,100%);margin:0 auto clamp(30px,6vw,68px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.codex-products a{display:flex;align-items:center;gap:11px;padding:13px 16px;border:1px solid #31534e;border-radius:12px;background:#102524;color:#effcf8;text-decoration:none}.codex-products a:hover{background:#16332f}.codex-products small{color:#a9c8c1}.codex-products .q-icon{font-size:1.22rem;color:#89edcf}
-.codex-question{border-bottom:1px solid #31534e}
-.codex-question summary{padding:12px 0;font-weight:650;cursor:pointer}
-.codex-question p{max-width:72ch;padding-bottom:14px}
-@media(max-width:680px){.codex-products{grid-template-columns:1fr}}
+.codex-landing {
+  min-height: 100vh;
+  padding: 0 clamp(20px, 5vw, 85px) 5rem;
+  color: #201c30;
+  background: radial-gradient(ellipse at 82% 12%, #eee9ff 0%, transparent 34%), #fbfafc;
+  font-family: 'DM Sans', Inter, system-ui, sans-serif;
+}
+.codex-top, .codex-hero, .codex-setup { width: min(1200px, 100%); margin-inline: auto; }
+.codex-top { display: flex; justify-content: space-between; align-items: center; padding-block: 18px; border-bottom: 1px solid #dcd9e5; }
+.codex-brand, .codex-account, .codex-identity, .codex-wallet { display: flex; align-items: center; gap: .6rem; }
+.codex-brand, .codex-account { font-weight: 700; text-decoration: none; color: #30283f; }
+.codex-account { border: 1px solid #d0c9e1; border-radius: 100px; padding: .6rem 1rem; background: #fff; }
+.codex-account:hover { background: #ede8fa; }
+.codex-hero { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.1fr); align-items: center; gap: clamp(2rem, 5vw, 5rem); padding-block: clamp(3rem, 8vw, 6.8rem); }
+.codex-identity { color: #513c78; font-weight: 750; }
+.codex-hero h1 { max-width: 15ch; margin: .8rem 0 1.3rem; font-size: clamp(2.65rem, 5vw, 4.85rem); line-height: 1; letter-spacing: -.055em; font-weight: 750; }
+.codex-copy p, .codex-setup p { color: #514d5c; line-height: 1.55; }
+.codex-copy p { max-width: 44ch; margin: 0 0 1.35rem; font-size: 1.05rem; }
+.codex-copy .q-btn { margin-top: .5rem; color: #513578; }
+.codex-copy .codex-price { margin: .8rem 0 0; font-size: .9rem; }
+.codex-copy .codex-welcome { margin: .8rem 0 0; font-size: .95rem; }
+.codex-related { display: flex; gap: 1.2rem; flex-wrap: wrap; margin-top: 1.2rem; }
+.codex-related a { color: #483371; text-underline-offset: .2em; }
+.codex-copy a, .codex-wallet a { color: #483371; font-weight: 700; text-underline-offset: .18em; }
+.codex-copy :deep(.codex-downloads__official) { border-color: #513380; background: #513380; color: white; }
+.codex-copy :deep(.codex-downloads__official:hover) { background: #3b265b; }
+.codex-copy :deep(.codex-downloads__setup) { border-color: #b6a4ca; background: #fff; color: #3d2d54; }
+.codex-copy :deep(.codex-downloads__setup:hover) { background: #f0eaf8; }
+.codex-hero__monitor { min-width: 0; }
+.codex-setup { padding-top: clamp(1.75rem, 4vw, 3.5rem); border-top: 1px solid #dcd9e5; }
+.codex-setup h2 { margin: 0 0 1.2rem; font-size: clamp(1.6rem, 3.15vw, 2.6rem); line-height: 1.08; font-weight: 720; letter-spacing: -.04em; }
+.codex-setup :is(ol, ul) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.codex-setup li, .codex-wallet { padding: clamp(1rem, 2vw, 1.6rem); border: 1px solid #e0dce6; border-radius: 15px; background: #fff; }
+.codex-setup li { display: flex; flex-direction: column; align-items: flex-start; gap: .55rem; }
+.codex-setup li .q-icon { margin-bottom: .25rem; color: #6a4794; }
+.codex-setup p { margin: 0; font-size: .95rem; }
+.codex-actions-title { padding-top: clamp(2.5rem, 5vw, 4.5rem); }
+.codex-setup .codex-command-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.codex-command-list code { color: #593c7d; background: #f3eff8; border-radius: .3rem; padding: .15rem .4rem; overflow-wrap: anywhere; }
+.codex-question { border-bottom: 1px solid #dcd9e5; }
+.codex-question summary { padding: .9rem 0; cursor: pointer; font-weight: 650; }
+.codex-question p { max-width: 72ch; padding-bottom: 1rem; }
+.codex-wallet { margin-top: 2rem; gap: 1rem; background: #f6f2fc; }
+.codex-wallet a { margin-left: auto; }
+.codex-setup__tutorial { width: min(100%, 40rem); margin: 0 auto 1rem; }
+.codex-landing :deep(:focus-visible) { outline: 3px solid #7657a2; outline-offset: 3px; }
+@media (max-width: 800px) {
+  .codex-hero { grid-template-columns: minmax(0, 1fr); }
+  .codex-hero__monitor { width: min(100%, 34rem); justify-self: center; }
+}
+@media (max-width: 620px) {
+  .codex-setup :is(ol, ul), .codex-setup .codex-command-list { grid-template-columns: minmax(0, 1fr); }
+  .codex-wallet { flex-wrap: wrap; }
+}
 </style>

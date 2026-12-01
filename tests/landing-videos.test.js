@@ -26,6 +26,15 @@ test('missing, cleared and malformed overrides preserve the expected monitor beh
   assert.equal(landingVideoSource({ [slot]: 'https://example.com/video' }, slot, fallback), fallback)
 })
 
+test('the AitoCodex presentation accepts only its published local file or a YouTube video', () => {
+  const slot = 'codex-presentation'
+  const localFile = '/public/landing-videos/codex-presentation/file/' + '1'.repeat(24)
+  assert.equal(landingVideoSource({ [slot]: localFile }, slot, fallback), localFile)
+  assert.equal(landingVideoSource({ [slot]: 'https://outside.example' + localFile }, slot, fallback), fallback)
+  assert.equal(landingVideoSource({ [slot]: localFile + '?download' }, slot, fallback), fallback)
+  assert.equal(landingVideoSource({ 'home-presentation': localFile }, 'home-presentation', fallback), fallback)
+})
+
 test('each labeled landing slot is wired to a unique public monitor', async () => {
   const files = ['pages/AitoLanding3DPage.vue', 'pages/WhatsAppBotBuilderProductPage.vue', 'components/DesktopSolutionFeatures.vue',
     'pages/AitoTokensPage.vue', 'pages/AitoLearnLaunchPage.vue', 'pages/AitoCodexLandingPage.vue',

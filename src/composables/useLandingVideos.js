@@ -1,6 +1,6 @@
 import { computed, onMounted, shallowRef, toValue } from 'vue'
 import { api } from 'boot/axios'
-import { landingVideoSource } from 'src/services/landingVideoSources'
+import { isCodexVideoUpload, landingVideoSource } from 'src/services/landingVideoSources'
 
 const videos = shallowRef({})
 let loadedAt = 0
@@ -16,5 +16,8 @@ function refresh() {
 
 export function useLandingVideo(slot, fallback) {
   onMounted(refresh)
-  return computed(() => landingVideoSource(videos.value, toValue(slot), toValue(fallback)))
+  return computed(() => {
+    const source = landingVideoSource(videos.value, toValue(slot), toValue(fallback))
+    return isCodexVideoUpload(source) ? api.getUri({ url: source }) : source
+  })
 }

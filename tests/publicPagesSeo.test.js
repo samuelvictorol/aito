@@ -29,7 +29,7 @@ test('public URLs and aliases have a robot social preview and consistent canonic
 })
 
 test('product identities, answers and destinations represent the same public page', () => {
-  const codex = publicPageSeo('/aitoia-codex')
+  const codex = publicPageSeo('/aito-codex')
   const graph = JSON.parse(codex.script.siteIdentity.innerHTML)['@graph']
   const app = graph.find(item => item['@type'] === 'SoftwareApplication')
   assert.equal(app.name, 'AitoCodex')
@@ -68,7 +68,7 @@ test('static build publishes crawlable content, unique metadata, redirects and c
     assert.equal(homePage.mainEntity['@id'], app['@id'])
     assert.equal(homePage.isPartOf['@id'], graph.find(item => item['@type'] === 'WebSite')['@id'])
     const desktop = await readFile(new URL('seo-pages/whatsapp-solucoes.html', dist), 'utf8')
-    const codex = await readFile(new URL('seo-pages/aitoia-codex.html', dist), 'utf8')
+    const codex = await readFile(new URL('seo-pages/aito-codex.html', dist), 'utf8')
     assert.match(codex, /AitoCodex-Setup\.exe/)
     assert.match(codex, /Sair \(Exit\)/)
     assert.match(codex, /Configurar AitoKey/)

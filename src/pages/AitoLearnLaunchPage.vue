@@ -24,14 +24,11 @@
       </router-link>
       <div class="learn-launch__header-actions">
         <router-link class="learn-launch__legal-link" to="/politica-privacidade">Privacidade</router-link>
-        <button v-if="!isUser && !isAffiliate" class="learn-launch__login" type="button" @click="openUserLogin">
+        <router-link v-if="accountPath" class="learn-launch__login" :to="accountPath">
+          <q-icon name="mdi-account-outline" aria-hidden="true" /> Minha conta
+        </router-link>
+        <button v-else class="learn-launch__login" type="button" @click="authDialogOpen = true">
           <q-icon name="mdi-login" aria-hidden="true" /> Entrar/Cadastrar
-        </button>
-        <button v-if="isUser" class="learn-launch__login" type="button" @click="router.push('/app')">
-          <q-icon name="mdi-school-outline" aria-hidden="true" /> Area do estudante
-        </button>
-        <button v-if="isAffiliate" class="learn-launch__login" type="button" @click="router.push('/affiliate')">
-          <q-icon name="mdi-account-star-outline" aria-hidden="true" /> Area do afiliado
         </button>
         <button class="learn-launch__back" type="button" @click="router.push('/sobre')">
           <q-icon name="mdi-arrow-left" aria-hidden="true" />
@@ -204,6 +201,7 @@ import { api } from 'boot/axios'
 import AitoThreeScene from 'components/landing3d/AitoThreeScene.vue'
 import AuthDialog from 'components/AuthDialog.vue'
 import { useLandingScroll } from 'src/composables/useLandingScroll'
+import { usePublicAccount } from 'src/composables/usePublicAccount'
 import { useLandingVideo } from 'src/composables/useLandingVideos'
 import { youtubeEmbedUrl } from 'src/services/landingVideoSources'
 import { learnPreviewDefault } from 'src/data/landingVideoSlots'
@@ -255,14 +253,7 @@ const profileOptions = [
 ]
 const lead = reactive({ name: '', email: '', phone: '', profileType: '', question: '' })
 const requiredRule = (value) => Boolean(String(value || '').trim()) || 'Preencha este campo.'
-const isUser = computed(() => {
-  if (!localStorage.getItem('aito_user_token')) return false
-  try { return JSON.parse(localStorage.getItem('aito_user') || '{}').role === 'user' } catch (error) { return false }
-})
-const isAffiliate = computed(() => {
-  if (localStorage.getItem('aito_user_token') || !localStorage.getItem('aito_affiliate_token')) return false
-  try { return JSON.parse(localStorage.getItem('aito_affiliate_user') || '{}').role === 'affiliate' } catch (error) { return false }
-})
+const accountPath = usePublicAccount()
 const filteredCatalogCourses = computed(() => {
   const query = catalogSearch.value.trim().toLowerCase()
   if (!query) return catalogCourses.value
@@ -304,8 +295,7 @@ function currentPrice(course) {
 function isPromotion(course) { return currentPrice(course) < Number(course?.price || 0) }
 function money(value) { return Number(value || 0) ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value)) : 'Gratis' }
 function openCourse(course) { if (course?.slug) router.push(`/cursos/${course.slug}`) }
-function openUserLogin() { if (isUser.value) return router.push('/app'); if (isAffiliate.value) return router.push('/affiliate'); authDialogOpen.value = true }
-function handleAuthenticated(data) { if (data?.user?.role === 'user') router.push('/app') }
+function handleAuthenticated() { if (accountPath.value) router.push(accountPath.value) }
 async function loadCatalog() {
   catalogLoading.value = true
   try {
@@ -462,7 +452,7 @@ onBeforeUnmount(() => window.clearTimeout(loaderWatchdog))
 @media (max-width: 760px) {
   .learn-launch__header { padding: .75rem 1rem; }
   .learn-launch__legal-link { display: none; }
-  .learn-launch__login { padding: .55rem; font-size: 0; }
+  .learn-launch__login { padding: .55rem; }
   .learn-launch__login .q-icon { font-size: 1.15rem; }
   .learn-launch__back { padding: .55rem; font-size: 0; }
   .learn-launch__back .q-icon { font-size: 1.2rem; }

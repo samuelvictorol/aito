@@ -6,9 +6,9 @@ As quatro buscas prioritárias abaixo têm uma página de destino e uma sugestã
 
 | Busca | Intenção | Texto sugerido | Destino |
 | --- | --- | --- | --- |
-| aito codex | Encontrar o plugin e começar a usar | Leve a Aito IA para o Codex no Windows. Conecte sua AitoKey, abra um projeto e use AitoTokens para revisar código, editar arquivos e rodar testes. | [Conhecer o AitoCodex](https://aitosoftwares.com/aitoia-codex) |
+| aito codex | Encontrar o plugin e começar a usar | Leve a Aito IA para o Codex no Windows. Conecte sua AitoKey, abra um projeto e use AitoTokens para revisar código, editar arquivos e rodar testes. | [Conhecer o AitoCodex](https://aitosoftwares.com/aito-codex) |
 | aito ia | Encontrar o chat da AitoSoftwares | No Chat Aito IA, você pode conversar com modelos GPT, analisar um PDF ou pedir uma imagem. Para criar uma campanha ou montar um vídeo, abra os estúdios com a mesma carteira. | [Abrir o Chat Aito IA](https://aitosoftwares.com/) |
-| codex sem assinaturas | Usar o Codex em um projeto pontual | Quer usar o Codex sem assumir outra mensalidade? O AitoCodex conecta o aplicativo para Windows a uma carteira pré-paga. Você escolhe quando recarregar. | [Ver como funciona no Windows](https://aitosoftwares.com/aitoia-codex) |
+| codex sem assinaturas | Usar o Codex em um projeto pontual | Quer usar o Codex sem assumir outra mensalidade? O AitoCodex conecta o aplicativo para Windows a uma carteira pré-paga. Você escolhe quando recarregar. | [Ver como funciona no Windows](https://aitosoftwares.com/aito-codex) |
 | chatgpt sem assinaturas | Descobrir uma alternativa por consumo para usar modelos GPT | Procura uma alternativa ao ChatGPT sem assinatura mensal? O Chat Aito IA é o serviço da AitoSoftwares para conversar com modelos da OpenAI usando créditos pré-pagos em reais. | [Conhecer o Chat Aito IA](https://aitosoftwares.com/) |
 
 ## 100 buscas adicionais
@@ -38,7 +38,7 @@ Página de destino das buscas 1–16: [Chat Aito IA](https://aitosoftwares.com/)
 
 ### Programar com o AitoCodex
 
-Página de destino das buscas 17–29: [AitoCodex para Windows](https://aitosoftwares.com/aitoia-codex).
+Página de destino das buscas 17–29: [AitoCodex para Windows](https://aitosoftwares.com/aito-codex).
 
 | Nº | Consulta | O que a pessoa quer fazer |
 | ---: | --- | --- |
@@ -75,7 +75,7 @@ Página de destino das buscas 30–39: [Carteira e pacotes AitoTokens](https://a
 
 ### Produzir e editar vídeos
 
-Página de destino das buscas 40–59: [Estúdio de Vídeo](https://aitosoftwares.com/aitoia-video-studio).
+Página de destino das buscas 40–59: [Estúdio de Vídeo](https://aitosoftwares.com/estudio-de-video).
 
 | Nº | Consulta | O que a pessoa quer fazer |
 | ---: | --- | --- |
@@ -178,5 +178,5 @@ Página de destino das buscas 93–96: [Sobre a AitoSoftwares](https://aitosoftw
 | ---: | --- | --- | --- |
 | 97 | testar notificação personalizada no iPhone | Ver uma notificação no próprio aparelho compatível. | [Aito Notification Lab](https://aitosoftwares.com/generate-notifications) |
 | 98 | criar modelo de notificação com imagem no Android | Preparar e guardar um modelo para repetir o teste. | [Aito Notification Lab](https://aitosoftwares.com/generate-notifications) |
-| 99 | baixar o plugin AitoCodex para Windows | Encontrar o instalador e o guia. | [AitoCodex](https://aitosoftwares.com/aitoia-codex) |
+| 99 | baixar o plugin AitoCodex para Windows | Encontrar o instalador e o guia. | [AitoCodex](https://aitosoftwares.com/aito-codex) |
 | 100 | links oficiais da AitoSoftwares | Escolher entre o chat, os estúdios, o Codex e as soluções de WhatsApp. | [Links da AitoSoftwares](https://aitosoftwares.com/links) |

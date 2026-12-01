@@ -1,22 +1,25 @@
 <script setup>
 import LandingVideoMonitor from './landing3d/LandingVideoMonitor.vue'
+import RevealImage from './RevealImage.vue'
 import { useLandingVideo } from 'src/composables/useLandingVideos'
 
-defineProps({ collapsible: Boolean })
-const slotName = 'codex-installation'
-const source = useLandingVideo(slotName, '')
+const props = defineProps({ tutorial: Boolean })
+const installation = useLandingVideo('codex-installation', '')
+const presentation = useLandingVideo('codex-presentation', installation)
 </script>
 
 <template>
-  <component :is="collapsible ? 'details' : 'div'" v-if="source" class="codex-tutorial">
-    <summary v-if="collapsible">Ver vídeo de instalação</summary>
-    <LandingVideoMonitor :video="{ src: source }" title="Como instalar o AitoCodex no Windows" />
-  </component>
+  <div v-if="!props.tutorial || (installation && installation !== presentation)" class="codex-tutorial">
+    <LandingVideoMonitor :video="{ src: props.tutorial ? installation : presentation }"
+      :title="props.tutorial ? 'Como instalar o AitoCodex no Windows' : 'Demonstração do AitoCodex'">
+      <template #cover><RevealImage class="codex-tutorial__cover" src="/links-studio/codex-1.webp" alt="Codex mostrando os três arquivos de uma alteração" width="550" height="305" /></template>
+    </LandingVideoMonitor>
+  </div>
 </template>
 
 <style scoped>
-.codex-tutorial summary { border-top: 1px solid #335052; padding-top: .85rem; cursor: pointer; color: #a1eed6; }
-.codex-tutorial[open] summary { margin-bottom: .7rem; }
+.codex-tutorial__cover { display: block; height: 100%; width: 100%; object-fit: contain; background: #092825; }
+.codex-tutorial :deep(.video-monitor) { filter: drop-shadow(0 15px 14px #152e3b24); }
 .codex-tutorial :deep(.video-monitor__frame) { padding: 6px 6px 0; border-radius: 12px; }
 .codex-tutorial :deep(.video-monitor__screen) { aspect-ratio: 16 / 9; }
 .codex-tutorial :deep(.video-monitor__placeholder) { gap: 6px; padding: 10px; }

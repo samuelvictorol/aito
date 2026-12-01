@@ -1,12 +1,20 @@
 <script setup>
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { aitoLinks } from 'src/data/aitoLinks.js'
+import RevealImage from 'components/RevealImage.vue'
+import { usePublicAccount } from 'src/composables/usePublicAccount'
 
+const accountPath = usePublicAccount()
 const frames = reactive({})
 const paused = ref(false)
 const hoveredCard = ref('')
 const focusedCard = ref('')
 const help = ref('')
+const viewer = ref(null)
+const imageNumber = ref(1)
+const hive = ref(null)
+const visibleCards = new Set()
+let observer
 let pinned = ''
 let tick = 0
 let timer
@@ -16,15 +24,38 @@ function updateMotion() {
   paused.value = motion.matches
 }
 
+const previewUrl = (card, number) => `/links-studio/${card.id}-${number}.webp`
+function viewImages(card) {
+  closeHelp()
+  imageNumber.value = (frames[card.id] || 0) + 1
+  viewer.value = card
+}
+function changeImage(step) {
+  const card = viewer.value
+  if (!card) return
+  imageNumber.value = (imageNumber.value - 1 + step + card.images) % card.images + 1
+  frames[card.id] = imageNumber.value - 1
+}
+
 onMounted(() => {
   motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   updateMotion()
   motion.addEventListener('change', updateMotion)
+  if ('IntersectionObserver' in window) {
+    observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const id = entry.target.dataset.card
+        if (entry.isIntersecting) visibleCards.add(id)
+        else visibleCards.delete(id)
+      }
+    })
+    for (const card of hive.value.children) observer.observe(card)
+  }
   timer = window.setInterval(() => {
-    if (paused.value || document.hidden) return
+    if (paused.value || document.hidden || viewer.value) return
     // Offset each pair of previews so the entire honeycomb never changes at once.
     aitoLinks.forEach((card, i) => {
-      if (i % 4 === tick && ![hoveredCard.value, focusedCard.value, help.value].includes(card.id)) {
+      if (i % 4 === tick && (!observer || visibleCards.has(card.id)) && ![hoveredCard.value, focusedCard.value, help.value].includes(card.id)) {
         frames[card.id] = ((frames[card.id] || 0) + 1) % card.images
       }
     })
@@ -33,6 +64,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  observer?.disconnect()
   window.clearInterval(timer)
   motion?.removeEventListener('change', updateMotion)
 })
@@ -72,23 +104,21 @@ function leaveCard(event, id) {
           <q-icon :name="paused ? 'mdi-play' : 'mdi-pause'" aria-hidden="true" />
           <span>{{ paused ? 'Reproduzir prévias' : 'Pausar prévias' }}</span>
         </button>
-        <router-link class="links-register" :to="{ name: 'aito-ia-video-studio', query: { auth: 'register' } }">
-          Criar conta <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
+        <router-link class="links-register" :to="accountPath || { name: 'aito-ia-video-studio', query: { auth: 'register' } }">
+          {{ accountPath ? 'Minha conta' : 'Criar conta' }} <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
         </router-link>
       </div>
     </header>
 
-      <nav class="links-hive" aria-label="Links da AitoSoftwares">
-        <article v-for="card in aitoLinks" :key="card.id" class="link-cell" :data-tone="card.tone"
+      <nav ref="hive" class="links-hive" aria-label="Links da AitoSoftwares">
+        <article v-for="card in aitoLinks" :key="card.id" class="link-cell" :data-card="card.id" :data-tone="card.tone"
           :class="{ 'link-cell--help': help === card.id }"
           @pointerenter="hoveredCard = $event.pointerType === 'mouse' ? card.id : ''"
           @pointerleave="hoveredCard = ''" @focusin="focusedCard = card.id" @focusout="leaveCard($event, card.id)">
           <router-link class="link-cell__link" :to="card.path" :aria-label="card.category + ' · ' + card.title">
             <div class="link-cell__surface">
               <div class="link-cell__media" aria-hidden="true">
-                <img v-for="n in card.images" :key="n" :src="'/links-studio/' + card.id + '-' + n + '.webp'"
-                  :class="{ 'is-current': (frames[card.id] || 0) === n - 1 }" alt="" width="640" height="360"
-                  decoding="async" :loading="n === 1 ? 'eager' : 'lazy'">
+                <RevealImage :src="previewUrl(card, (frames[card.id] || 0) + 1)" alt="" width="640" height="360" />
               </div>
               <div class="link-cell__caption">
                 <span class="link-cell__category">
@@ -101,6 +131,9 @@ function leaveCard(event, id) {
               <span class="link-cell__arrow" aria-hidden="true"><q-icon name="mdi-arrow-top-right" /></span>
             </div>
           </router-link>
+          <button class="link-cell__zoom" type="button" :aria-label="'Ampliar imagens de ' + card.title" @click="viewImages(card)">
+            <q-icon name="mdi-arrow-expand" aria-hidden="true" />
+          </button>
 
           <div class="link-cell__help" @pointerenter="$event.pointerType === 'mouse' && previewHelp(card.id)"
             @pointerleave="pinned !== card.id && help === card.id && $event.pointerType === 'mouse' && closeHelp()">
@@ -117,11 +150,18 @@ function leaveCard(event, id) {
 
     <footer class="links-footer">
       <slot name="install-aitoia" />
-      <a href="https://lembr.it/" target="_blank" rel="noopener noreferrer">
-        <img src="/lembrit-link-icon.svg" width="21" height="21" alt=""> Lembr.it
-        <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
-      </a>
     </footer>
+    <q-dialog :model-value="Boolean(viewer)" maximized transition-show="fade" transition-hide="fade"
+      @update:model-value="!$event && (viewer = null)">
+      <div v-if="viewer" class="links-viewer" :aria-label="'Imagens de ' + viewer.title"
+        @keydown.left.prevent="changeImage(-1)" @keydown.right.prevent="changeImage(1)">
+        <header><h2>{{ viewer.title }}</h2><q-btn v-close-popup autofocus flat round icon="mdi-close" aria-label="Fechar imagens" /></header>
+        <div class="links-viewer__image"><img :src="previewUrl(viewer, imageNumber)" :alt="`${viewer.title}, imagem ${imageNumber} de ${viewer.images}`" /></div>
+        <footer><q-btn flat round icon="mdi-chevron-left" aria-label="Imagem anterior" @click="changeImage(-1)" />
+          <span aria-live="polite">{{ imageNumber }} de {{ viewer.images }}</span>
+          <q-btn flat round icon="mdi-chevron-right" aria-label="Próxima imagem" @click="changeImage(1)" /></footer>
+      </div>
+    </q-dialog>
   </main>
 </template>
 
@@ -189,8 +229,17 @@ function leaveCard(event, id) {
 .link-cell__link:focus-visible { outline: 0; }
 .link-cell__link:focus-visible .link-cell__surface { inset: 4px; }
 .link-cell__media { position: absolute; inset: 0 0 46%; overflow: hidden; border-bottom: 1px solid #163d2a20; background: radial-gradient(ellipse at 50% 75%, var(--media-glow), transparent 64%), var(--top); }
-.link-cell__media img { position: absolute; left: 9%; top: 20%; width: 82%; height: 80%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 3px 5px #0b382735); opacity: 0; transition: opacity 450ms ease; }
-.link-cell__media img.is-current { opacity: 1; }
+.link-cell__media img { position: absolute; left: 9%; top: 20%; width: 82%; height: 80%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 3px 5px #0b382735); }
+.link-cell__zoom { position: absolute; inset: 14% 9% 46%; display: flex; align-items: flex-end; justify-content: flex-start; padding: 0 0 3px; border: 0; background: transparent; cursor: zoom-in; }
+.link-cell__zoom i { padding: 5px; border: 1px solid #b1c9c1; background: #fbfffc; border-radius: 50%; color: #184738; font-size: clamp(12px, 1vw, 16px); }
+.link-cell__zoom:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.links-viewer { width: 100%; height: 100dvh; display: grid; grid-template-rows: auto minmax(0,1fr) auto; color: #f4fbf7; background: #101b1a; }
+.links-viewer header,.links-viewer footer { display: flex; align-items: center; padding: .6rem max(1rem,env(safe-area-inset-right)) .6rem max(1rem,env(safe-area-inset-left)); }
+.links-viewer header { justify-content: space-between; padding-top: max(.6rem,env(safe-area-inset-top)); }
+.links-viewer h2 { font: 650 clamp(1rem,2vw,1.4rem)/1.25 'Montserrat',sans-serif; margin: 0; }
+.links-viewer footer { justify-content: center; gap: 1rem; padding-bottom: max(.6rem,env(safe-area-inset-bottom)); }
+.links-viewer__image { min-height: 0; padding: 0 clamp(.6rem,2vw,2rem); }
+.links-viewer__image img { width: 100%; height: 100%; object-fit: contain; }
 .link-cell__caption { position: absolute; inset: 54% 4% 15%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; }
 .link-cell__category { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--accent); font-size: clamp(10px, 1.05vw, 14px); line-height: 1.1; font-weight: 650; }
 .link-cell__category i { font-size: 1.2em; }

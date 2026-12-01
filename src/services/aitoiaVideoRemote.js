@@ -144,8 +144,12 @@ function mediaEvent(media, name, signal, start) {
   })
 }
 
-export async function sampleVideoFrames(file, signal, { maxSide = 768, fractions = [0.08, 0.34, 0.62, 0.88], jpegQuality = 0.72 } = {}) {
+export async function sampleVideoFrames(file, signal, options) {
   checkVideoReference(file)
+  return sampleLocalVideoFrames(file, signal, options)
+}
+
+export async function sampleLocalVideoFrames(file, signal, { maxSide = 768, fractions = [0.08, 0.34, 0.62, 0.88], jpegQuality = 0.72 } = {}) {
   const url = URL.createObjectURL(file)
   const video = document.createElement('video')
   video.muted = true

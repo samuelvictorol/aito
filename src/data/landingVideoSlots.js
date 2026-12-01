@@ -23,8 +23,8 @@ export const landingVideoPages = [
   { title: 'AitoTokens', path: '/aitotokens', slots: [
     { id: 'aitotokens-presentation', section: 'Um saldo para criar com IA', anchor: 'apresentacao' },
   ] },
-  { title: 'Plugin AitoIA para Codex', path: '/aitoia-codex', slots: [
-    { id: 'codex-presentation', section: 'Demonstração do plugin no Codex', anchor: 'demonstracao' },
+  { title: 'Plugin AitoIA para Codex', path: '/aito-codex', slots: [
+    { id: 'codex-presentation', section: 'Demonstração do AitoCodex · página e janelas do aplicativo', anchor: 'demonstracao' },
     { id: 'codex-installation', section: 'Instalação do plugin', anchor: 'instalacao' },
   ] },
   { title: 'AitoLearn', path: '/aitolearn', slots: [

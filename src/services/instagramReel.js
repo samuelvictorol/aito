@@ -22,3 +22,27 @@ export const reelOrigin = value => origins[value] || 'Admin'
 export const reelIsPending = job => ['queued', 'processing'].includes(job?.status)
 export const reelTokens = value => new Intl.NumberFormat('pt-BR').format(Number(value) || 0)
 export const reelDate = value => value ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'
+
+// Let the studio reuse bytes already received in this tab. A refreshed route can
+// fetch its own job again while the original download is still available.
+let transfer, expiryTimer
+export function stageReel(accountId, jobId, reel) {
+  clearTimeout(expiryTimer)
+  transfer = { accountId, jobId, reel }
+  expiryTimer = setTimeout(() => { transfer = undefined }, 60000)
+}
+export function takeStagedReel(accountId, jobId) {
+  if (!transfer || transfer.accountId !== accountId || transfer.jobId !== jobId) return null
+  const { reel } = transfer
+  clearTimeout(expiryTimer)
+  transfer = undefined
+  return reel
+}
+
+export async function fetchReelFile(session, id, signal) {
+  const { data } = await session.get('/aitoia/reels/jobs/' + encodeURIComponent(id) + '/video', {
+    signal, responseType: 'blob', timeout: 120000,
+  })
+  if (!data?.size || data.type?.split(';')[0] !== 'video/mp4') throw Error('O arquivo do Reel está incompleto.')
+  return new File([data], 'reel-' + id + '.mp4', { type: 'video/mp4' })
+}

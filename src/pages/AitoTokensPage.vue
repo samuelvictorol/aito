@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { usePublicAccount } from 'src/composables/usePublicAccount'
 import { api } from 'boot/axios'
 import AuthDialog from 'components/AuthDialog.vue'
 import AitoIAWallet from 'components/AitoIAWallet.vue'
@@ -13,6 +14,7 @@ import 'src/css/aitoia-theme.css'
 const contact = 'https://wa.me/5561982637685?text=Ol%C3%A1%21%20Quero%20conectar%20meu%20projeto%20ao%20AitoTokens.'
 
 const route = useRoute()
+const accountPath = usePublicAccount()
 const wallet = useAitoIA({ chatHistory: false })
 const offers = ref(null)
 const offerError = ref(false)
@@ -76,7 +78,7 @@ const questions = publicPages['/aitotokens'].faq
         <strong>AitoSoftwares</strong>
       </router-link>
       <a href="#pacotes">Pacotes</a>
-      <router-link to="/app">Área do cliente <q-icon name="mdi-arrow-top-right" /></router-link>
+      <router-link :to="accountPath || '/app'">{{ accountPath ? 'Minha conta' : 'Área do cliente' }} <q-icon name="mdi-arrow-top-right" /></router-link>
     </header>
 
     <section id="apresentacao" class="tokens-landing__hero" aria-labelledby="aitotokens-title">
@@ -88,7 +90,7 @@ const questions = publicPages['/aitotokens'].faq
         <div class="tokens-landing__actions">
           <a class="tokens-landing__button" href="#pacotes">Ver pacotes <q-icon name="mdi-arrow-down" /></a>
           <router-link class="tokens-landing__link" to="/aitoia">Abrir AitoIA <q-icon name="mdi-message-text-outline" /></router-link>
-          <router-link class="tokens-landing__link" to="/aitoia-video-studio">Estúdio de vídeo <q-icon name="mdi-movie-open-play-outline" /></router-link>
+          <router-link class="tokens-landing__link" to="/estudio-de-video">Estúdio de vídeo <q-icon name="mdi-movie-open-play-outline" /></router-link>
           <router-link class="tokens-landing__link" to="/aitoia-marketing-studio">Estúdio de Marketing <q-icon name="mdi-image-multiple-outline" /></router-link>
           <a class="tokens-landing__link" :href="contact" target="_blank" rel="noopener noreferrer">Conectar meu projeto <q-icon name="mdi-arrow-top-right" /></a>
         </div>
@@ -109,12 +111,11 @@ const questions = publicPages['/aitotokens'].faq
         <li v-for="pack in packs" :key="pack.usdCents" :class="`tokens-landing__pack--${pack.tone}`">
           <span class="tokens-landing__usage">{{ pack.usage }}</span>
           <template v-if="pack.totalTokens">
-            <p class="tokens-landing__amount"><strong>{{ aitoTokens(pack.baseTokens) }}</strong> AitoTokens</p>
-            <span v-if="pack.bonusTokens" class="tokens-landing__bonus"><q-icon name="mdi-gift-outline" aria-hidden="true" /> {{ aitoTokens(pack.bonusTokens) }} AitoTokens de bônus</span>
-            <p class="tokens-landing__total">{{ aitoTokens(pack.totalTokens) }} AitoTokens no total</p>
+            <p class="tokens-landing__amount"><strong>{{ aitoTokens(pack.totalTokens) }}</strong> AitoTokens no total</p>
+            <span v-if="pack.bonusTokens" class="tokens-landing__bonus"><q-icon name="mdi-gift-outline" aria-hidden="true" /> {{ aitoTokens(pack.bonusTokens) }} de bônus incluídos</span>
           </template>
           <p v-else class="tokens-landing__total">{{ offerError ? 'Total de créditos indisponível' : 'Consultando total de créditos…' }}</p>
-          <p v-if="Number.isFinite(pack.brlCents)" class="tokens-landing__price">{{ brl(pack.brlCents) }}</p>
+          <p v-if="Number.isFinite(pack.brlCents)" class="tokens-landing__price"><small>Total a pagar</small>{{ brl(pack.brlCents) }}</p>
           <small class="tokens-landing__dollar">{{ usd(pack.usdCents) }} de recarga</small>
           <button type="button" class="tokens-landing__buy" @click="buy(pack)">Recarregar <q-icon name="mdi-arrow-top-right" /></button>
         </li>
@@ -217,7 +218,8 @@ const questions = publicPages['/aitotokens'].faq
 .tokens-landing__pack-grid .tokens-landing__amount { margin: 0 0 .6rem; font-size: 1rem; font-weight: 650; line-height: 1.25; color: var(--pack-ink); }
 .tokens-landing__amount strong { display: block; color: var(--ink); font-size: clamp(1.95rem, 4vw, 3.2rem); font-weight: 800; line-height: 1.04; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
 .tokens-landing__pack-grid .tokens-landing__total { margin: .42rem 0 .75rem; font-size: .86rem; }
-.tokens-landing__pack-grid .tokens-landing__price { margin: .15rem 0 0; color: var(--ink); font-size: clamp(1.2rem, 2.5vw, 1.6rem); font-weight: 750; line-height: 1.25; }
+.tokens-landing__pack-grid .tokens-landing__price { margin: .15rem 0 0; padding-top: .65rem; border-top: 1px solid var(--pack-stroke); color: var(--ink); font-size: clamp(1.4rem, 2.6vw, 1.9rem); font-weight: 750; line-height: 1.2; }
+.tokens-landing__price small { display: block; margin-bottom: .2rem; color: var(--pack-ink); font-size: .76rem; font-weight: 600; }
 .tokens-landing__dollar { margin-top: .2rem; color: var(--muted); font-size: .8rem; }
 .tokens-landing__buy { display: flex; align-items: center; justify-content: space-between; gap: .3rem; width: 100%; min-height: 44px; margin-top: .8rem; padding: .55rem .75rem; border: 1px solid var(--pack-stroke); border-radius: .65rem; color: var(--pack-ink); background: var(--pack-tint); font: inherit; font-size: .86rem; font-weight: 750; cursor: pointer; }
 .tokens-landing__buy:hover { border-color: var(--pack-ink); }

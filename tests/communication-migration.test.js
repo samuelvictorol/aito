@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import routes from '../src/router/routes.js'
 import { isPrototypePath } from '../communications/frontend/src/services/prototype-mode.js'
 import { communicationUrl, communicationPayload } from '../communications/frontend/src/services/communication-urls.js'
 import { protectedMediaPath } from '../communications/frontend/src/modules/whatsapp-web/media-url.js'
@@ -19,7 +20,6 @@ test('stored media links are remapped without altering opaque signatures or thir
   assert.equal(protectedMediaPath('https://evil.test/api/whatsapp-web/assets/abc/content','/comunicacao/api/whatsapp-web','https://aitosoftwares.com'),null)
 })
 test('host gates administration and exposes the public prototype separately; landing floats are never suppressed',()=>{
-  const routes=new Function(read('src/router/routes.js').replace('export default routes','return routes'))()
   assert.equal(routes.find(r=>r.name==='communication-admin').meta.requiresAuth,'admin')
   assert.equal(routes.find(r=>r.name==='communication-demo').meta.communicationDemo,true)
   assert.ok(routes.find(r=>r.name==='communication-system'))

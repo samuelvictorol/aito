@@ -205,10 +205,23 @@ onBeforeUnmount(() => {
   <KitProductCart ref="cart" @catalog="applyCatalog" @purchased="load"/>
   <header class="products__top"><div><h1>Meus produtos</h1><p>Baixe seus aplicativos, ative uma licença ou consulte suas compras.</p></div><q-btn flat round icon="mdi-refresh" aria-label="Atualizar produtos" :loading="busy" @click="load"/></header>
   <nav aria-label="Acesso rápido aos produtos" class="products__shortcuts">
-    <a href="#products-whatsapp-title"><q-icon name="mdi-microsoft-windows" /> WhatsApp Desktop</a>
     <a href="#products-codex-title"><q-icon name="mdi-console" /> AitoCodex</a>
+    <a href="#products-whatsapp-title"><q-icon name="mdi-microsoft-windows" /> WhatsApp Desktop</a>
     <router-link to="/app?tab=aito-tokens"><q-icon name="mdi-wallet-plus-outline" /> Recarregar AitoTokens</router-link>
   </nav>
+  <section class="products__group products__codex" aria-labelledby="products-codex-title">
+    <img src="/codex-app-icon.png" alt="" width="42" height="42" />
+    <div>
+      <h2 id="products-codex-title">AitoCodex para Windows</h2>
+      <p class="products__group-help">Se o Codex já estiver aberto, salve seu trabalho e escolha Sair (Exit) no ícone junto ao relógio. Execute o instalador AitoCodex, informe sua AitoKey quando solicitado e abra pelo atalho AitoCodex.</p>
+      <AitoCodexDownloads />
+      <div class="product-card__actions">
+        <q-btn unelevated no-caps color="teal-7" icon="mdi-key-outline" label="Gerenciar AitoKey" @click="codexKey = true" />
+        <q-btn flat no-caps icon="mdi-help-circle-outline" label="Como instalar" @click="codexGuide = true" />
+        <router-link :to="codexProductPath">Conhecer o plugin ↗</router-link>
+      </div>
+    </div>
+  </section>
   <section class="products__group" aria-labelledby="products-whatsapp-title">
   <h2 id="products-whatsapp-title">Soluções para WhatsApp</h2>
   <p class="products__group-help">Acesse seu instalador, consulte a validade e gerencie a chave de ativação.</p>
@@ -246,19 +259,6 @@ onBeforeUnmount(() => {
       </div>
     </article>
   </template>
-  </section>
-  <section class="products__group products__codex" aria-labelledby="products-codex-title">
-    <img src="/codex-app-icon.png" alt="" width="42" height="42" />
-    <div>
-      <h2 id="products-codex-title">AitoCodex para Windows</h2>
-      <p class="products__group-help">Se o Codex já estiver aberto, salve seu trabalho e escolha Sair (Exit) no ícone junto ao relógio. Execute o instalador AitoCodex, informe sua AitoKey quando solicitado e abra pelo atalho AitoCodex.</p>
-      <AitoCodexDownloads />
-      <div class="product-card__actions">
-        <q-btn unelevated no-caps color="teal-7" icon="mdi-key-outline" label="Gerenciar AitoKey" @click="codexKey = true" />
-        <q-btn flat no-caps icon="mdi-help-circle-outline" label="Como instalar" @click="codexGuide = true" />
-        <router-link :to="codexProductPath">Conhecer o plugin ↗</router-link>
-      </div>
-    </div>
   </section>
   <AitoCodexInstallDialog v-model="codexGuide" />
   <q-dialog v-model="replacementOpen" @hide="replacement = null; replacementVisible = false">

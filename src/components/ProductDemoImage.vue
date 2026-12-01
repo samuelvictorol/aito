@@ -1,4 +1,5 @@
 <script setup>
+import RevealImage from 'components/RevealImage.vue'
 import { computed, ref, watch } from 'vue'
 const props = defineProps({ name: String, alt: String, portrait: Boolean, eager: Boolean, sizes: { type: String, default: '(max-width: 700px) 90vw, 600px' } })
 const open = ref(false), original = ref(false), usePng = ref(false), failed = ref(false)
@@ -18,7 +19,7 @@ watch(open, () => { original.value = false })
 
 <template>
   <button type="button" class="demo-image" :aria-label="`Ampliar: ${alt}`" @click="open = true">
-    <img v-if="!failed" :src="src" :srcset="srcset" :sizes="sizes" :alt="alt" :loading="eager ? 'eager' : 'lazy'" :fetchpriority="eager ? 'high' : 'auto'" decoding="async" :width="portrait ? 720 : 1440" :height="portrait ? 1360 : 900" @error="recoverImage" />
+    <RevealImage v-if="!failed" :src="src" :srcset="srcset" :sizes="sizes" :alt="alt" :eager="eager" :fetchpriority="eager ? 'high' : 'auto'" :width="portrait ? 720 : 1440" :height="portrait ? 1360 : 900" @error="recoverImage" />
     <span v-else class="demo-image__unavailable">{{ alt }}<small>Toque para abrir a versão PNG.</small></span>
     <span class="demo-image__zoom" aria-hidden="true"><q-icon name="mdi-magnify-plus-outline" /></span>
   </button>
