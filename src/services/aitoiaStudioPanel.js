@@ -1,6 +1,4 @@
-// The first visit shows the master controls briefly. This timer belongs
-// to one mounted studio; cancellation preserves an explicit panel choice.
-export function scheduleInitialMasterCollapse(close, {
+export function scheduleInitialPanelCollapse(close, {
   setTimer = globalThis.setTimeout,
   clearTimer = globalThis.clearTimeout,
 } = {}) {

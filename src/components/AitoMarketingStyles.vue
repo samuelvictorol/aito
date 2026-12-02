@@ -1,62 +1,44 @@
 <script setup>
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
+import { studioStyles } from 'src/data/studioStyleReferences'
 import RevealImage from './RevealImage.vue'
 
-const styles = [
-  {
-    id: 'gta-vi', label: 'GTA VI · Vice City',
-    prompt: 'Recrie a imagem de referência como um fotograma de gameplay ultrarrealista de GTA VI. Preserve o sujeito, a pose e os acessórios. Situe a cena em uma rua de Vice City ao entardecer, com fachadas art déco em tons pastel, palmeiras, luz de néon e reflexos no asfalto úmido. Use luz dourada de recorte e materiais que reajam à iluminação do ambiente. Deixe o enquadramento livre de texto e interface de jogo.',
-  },
-  {
-    id: 'lego', label: 'Peças de LEGO',
-    prompt: 'Reconstrua o sujeito da imagem de referência como uma escultura feita de peças de LEGO. Preserve a silhueta, a pose, as cores e os acessórios. Modele inclusive os pequenos detalhes com blocos, placas e peças curvas. Mostre os pinos, as juntas e os reflexos suaves do plástico. Fotografe a montagem em um fundo de estúdio simples.',
-  },
-  {
-    id: 'animacao', label: 'Animação Disney/Pixar',
-    prompt: 'Transforme o sujeito da imagem de referência em um personagem de animação 3D no estilo Disney/Pixar. Preserve suas cores, a pose e os acessórios. Trabalhe com formas arredondadas, expressão acolhedora, detalhes táteis e uma silhueta fácil de reconhecer. Use luz suave de estúdio e um fundo claro para destacar o personagem.',
-  },
-  {
-    id: 'retrato', label: 'Retrato dramático',
-    prompt: 'Produza um retrato editorial do sujeito da imagem de referência com lente de 85 mm em f/2.8. Preserve a pose, as texturas e os acessórios. Use um softbox a 45° como luz principal, preenchimento negativo do lado oposto e luz de recorte quente sobre o contorno. Mantenha o plano de foco nos olhos ou no detalhe principal, com fundo cinza suave.',
-  },
-  {
-    id: 'playstation', label: '3D retrô · PS1/PS2',
-    prompt: 'Converta o sujeito da imagem de referência em um modelo 3D dos primeiros jogos de PlayStation. Construa a silhueta com poucos polígonos e faces triangulares aparentes. Preserve pose, paleta e acessórios em texturas pequenas e pixeladas, com sombras simples e bordas levemente serrilhadas. Use um fundo discreto para evidenciar a geometria.',
-  },
-  {
-    id: 'anos-70', label: 'Filme dos anos 70',
-    prompt: 'Reinterprete a imagem como uma fotografia colorida dos anos 1970, feita em filme de 35 mm. Preserve o sujeito e o enquadramento. Use luz lateral de janela, tons âmbar, pretos desbotados e granulação orgânica. Acrescente um leve vazamento de luz na borda e marcas sutis de uma cópia impressa guardada por décadas.',
-  },
-  {
-    id: 'desenho', label: 'Desenho à mão',
-    prompt: 'Redesenhe a imagem de referência à mão, com lápis de cor e grafite sobre papel creme de textura visível. Preserve as proporções, a pose, as cores e os acessórios do sujeito. Construa o volume com hachuras de direções variadas, traços soltos no contorno e pequenas áreas de papel aparente.',
-  },
-  {
-    id: 'caricatura', label: 'Caricatura exagerada',
-    prompt: 'Faça uma caricatura propositalmente feia e exagerada do sujeito da imagem de referência, mantendo seus traços mais reconhecíveis e seus acessórios. Aumente de forma cômica a característica mais marcante e crie assimetrias expressivas. Use linhas de nanquim imperfeitas, manchas de aquarela e papel de tom quente.',
-  },
-  {
-    id: 'minecraft', label: 'Blocos de Minecraft',
-    prompt: 'Recrie o sujeito da imagem de referência como um personagem de Minecraft. Construa corpo, cabeça e acessórios com cubos e prismas de arestas retas. Represente os detalhes com uma grade de pixels bem definida e poucos tons por face. Preserve a pose e as cores predominantes, com luz suave e uma sombra curta no chão.',
-  },
-]
-
+const props = defineProps({
+  medium: { type: String, default: 'image' },
+  disabled: Boolean,
+})
+const description = defineModel({ type: String, required: true })
+const emit = defineEmits(['applied'])
+const field = computed(() => props.medium === 'scene' ? 'scenePrompt' : 'imagePrompt')
 const $q = useQuasar()
-const expanded = ref(false)
+const expanded = ref(true)
 const copied = ref('')
 const manualPrompt = ref('')
 const manualInput = ref(null)
 
 async function copyStyle(style) {
+  if (props.disabled) return
+  const instruction = style[field.value]
+  const current = description.value.trimEnd()
+  // A different card replaces only a complete style at the end of the brief.
+  const previous = studioStyles.find(item => current === item[field.value] || current.endsWith('\n\n' + item[field.value]))
+  const brief = previous ? current.slice(0, -previous[field.value].length).trimEnd() : current
+  const next = brief ? brief + '\n\n' + instruction : instruction
+  const fits = next.length <= 20000
+  if (fits) {
+    description.value = next
+    emit('applied')
+  }
   manualPrompt.value = ''
   try {
-    await copyToClipboard(style.prompt)
+    await copyToClipboard(instruction)
     copied.value = style.id
-    $q.notify({ message: 'Prompt copiado. Cole em “Descreva a imagem”.', type: 'positive', position: 'top' })
+    $q.notify({ message: fits ? 'Estilo aplicado à descrição e prompt copiado.' : 'Prompt copiado. Encurte a descrição para aplicar o estilo.', type: fits ? 'positive' : 'warning', position: 'top' })
   } catch {
     copied.value = ''
-    manualPrompt.value = style.prompt
+    manualPrompt.value = instruction
+    if (!fits) $q.notify({ message: 'Encurte a descrição para aplicar o estilo.', type: 'warning', position: 'top' })
     await nextTick()
     manualInput.value?.focus()
     manualInput.value?.select()
@@ -65,14 +47,14 @@ async function copyStyle(style) {
 </script>
 
 <template>
-  <details class="style-guide" @toggle="expanded = $event.currentTarget.open">
+  <details class="style-guide" :open="expanded" @toggle="expanded = $event.currentTarget.open">
     <summary>
       <q-icon name="mdi-image-multiple-outline" size="24px" aria-hidden="true" />
       <span>Referências de estilo</span>
       <q-icon class="style-guide__chevron" name="mdi-chevron-down" size="22px" aria-hidden="true" />
     </summary>
     <div v-if="expanded" class="style-guide__body">
-      <p>Escolha um estilo para copiar o prompt. Cole em “Descreva a imagem” e anexe a foto que deseja transformar.</p>
+      <p>Escolha um estilo para adicioná-lo à descrição {{ medium === 'scene' ? 'da cena' : 'da imagem' }} e copiar o prompt.</p>
       <ul class="style-guide__grid">
         <li>
           <figure class="style-guide__original">
@@ -80,18 +62,15 @@ async function copyStyle(style) {
             <figcaption>Imagem original</figcaption>
           </figure>
         </li>
-        <li v-for="style in styles" :key="style.id">
-          <button type="button" class="style-guide__card" :aria-label="`Copiar prompt do estilo ${style.label}`" @click="copyStyle(style)">
+        <li v-for="style in studioStyles" :key="style.id">
+          <button type="button" class="style-guide__card" :disabled="disabled" :aria-label="`Aplicar estilo ${style.label} e copiar prompt`" @click="copyStyle(style)">
             <RevealImage :src="`/marketing-estilos/${style.id}.webp`" :alt="`Gato com óculos no estilo ${style.label}`" width="512" height="512" />
             <span>{{ style.label }} <q-icon :name="copied === style.id ? 'mdi-check' : 'mdi-content-copy'" size="17px" aria-hidden="true" /></span>
           </button>
         </li>
       </ul>
-      <a class="style-guide__source" href="https://www.rockstargames.com/VI/an-extended-look" target="_blank" rel="noopener noreferrer">
-        Referência de gameplay de GTA VI na Rockstar Games <q-icon name="mdi-open-in-new" size="14px" aria-hidden="true" />
-      </a>
       <label v-if="manualPrompt" class="style-guide__manual">
-        Copie o texto selecionado para usar no estúdio.
+        Copie o prompt selecionado para a área de transferência.
         <textarea ref="manualInput" :value="manualPrompt" readonly rows="4" @focus="$event.target.select()" />
       </label>
     </div>
@@ -111,13 +90,13 @@ async function copyStyle(style) {
 .style-guide__grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(8px, 1.4vw, 16px); margin: 0; padding: 0; list-style: none; }
 .style-guide__original, .style-guide__card { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; margin: 0; padding: 0; border: 1px solid var(--aito-ai-line); border-radius: 10px; color: var(--aito-ai-text); background: var(--aito-ai-panel); text-align: left; font: inherit; }
 .style-guide__card { cursor: pointer; }
-.style-guide__card:hover, .style-guide__card:focus-visible { border-color: var(--aito-ai-accent); }
+.style-guide__card:disabled { cursor: default; opacity: .65; }
+.style-guide__card:hover:not(:disabled), .style-guide__card:focus-visible { border-color: var(--aito-ai-accent); }
 .style-guide__card:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: 2px; }
 .style-guide__grid img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
 .style-guide__card > span, .style-guide__original figcaption { display: flex; flex: 1; min-height: 44px; align-items: center; justify-content: space-between; gap: 4px; padding: .5rem .65rem; font-size: .82rem; line-height: 1.3; font-weight: 650; }
 .style-guide__card .q-icon { flex-shrink: 0; color: var(--aito-ai-accent); }
 .style-guide__original figcaption { color: var(--aito-ai-muted); background: var(--aito-ai-bg); }
-.style-guide__source { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; margin-top: .4rem; color: var(--aito-ai-accent); font-size: .82rem; text-underline-offset: .15em; }
 .style-guide__manual { display: grid; gap: .4rem; margin-top: .8rem; }
 .style-guide__manual textarea { padding: .65rem; color: var(--aito-ai-text); background: var(--aito-ai-panel); border: 1px solid var(--aito-ai-line); border-radius: 8px; font: inherit; }
 @media (max-width: 1100px) { .style-guide__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

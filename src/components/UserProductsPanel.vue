@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
     </q-card>
   </q-dialog>
   <KitProductCart ref="cart" @catalog="applyCatalog" @purchased="load"/>
-  <header class="products__top"><div><h1>Meus produtos</h1><p>Baixe seus aplicativos, ative uma licença ou consulte suas compras.</p></div><q-btn flat round icon="mdi-refresh" aria-label="Atualizar produtos" :loading="busy" @click="load"/></header>
+  <header class="products__top"><div><h1>Meus produtos</h1></div><q-btn flat round icon="mdi-refresh" aria-label="Atualizar produtos" :loading="busy" @click="load"/></header>
   <nav aria-label="Acesso rápido aos produtos" class="products__shortcuts">
     <a href="#products-codex-title"><q-icon name="mdi-console" /> AitoCodex</a>
     <a href="#products-whatsapp-title"><q-icon name="mdi-microsoft-windows" /> WhatsApp Desktop</a>

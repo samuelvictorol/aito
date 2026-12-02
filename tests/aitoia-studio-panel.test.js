@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { scheduleInitialMasterCollapse } from '../src/services/aitoiaStudioPanel.js'
+import { scheduleInitialPanelCollapse } from '../src/services/aitoiaStudioPanel.js'
 
 function clock() {
   let now = 0
@@ -17,11 +17,11 @@ function clock() {
   }
 }
 
-test('the initial master closes once after exactly three seconds and stays manually reopenable', () => {
+test('the initial panel closes once after exactly three seconds and stays manually reopenable', () => {
   const timer = clock()
   let open = true
   let closes = 0
-  scheduleInitialMasterCollapse(() => { open = false; closes++ }, timer)
+  scheduleInitialPanelCollapse(() => { open = false; closes++ }, timer)
   timer.advance(2999)
   assert.equal(open, true)
   timer.advance(1)
@@ -36,14 +36,14 @@ test('the initial master closes once after exactly three seconds and stays manua
 test('manual interaction or leaving the studio cancels the pending automatic close', () => {
   const timer = clock()
   let closes = 0
-  const cancel = scheduleInitialMasterCollapse(() => closes++, timer)
+  const cancel = scheduleInitialPanelCollapse(() => closes++, timer)
   timer.advance(1000)
   cancel()
   cancel()
   timer.advance(3000)
   assert.equal(closes, 0)
   assert.equal(timer.size, 0)
-  const disposeNextVisit = scheduleInitialMasterCollapse(() => closes++, timer)
+  const disposeNextVisit = scheduleInitialPanelCollapse(() => closes++, timer)
   timer.advance(3000)
   assert.equal(closes, 1)
   disposeNextVisit()
@@ -52,10 +52,10 @@ test('manual interaction or leaving the studio cancels the pending automatic clo
 test('each new studio mount receives its own single close timer', () => {
   const timer = clock()
   let closes = 0
-  const dispose = scheduleInitialMasterCollapse(() => closes++, timer)
+  const dispose = scheduleInitialPanelCollapse(() => closes++, timer)
   dispose()
   assert.equal(timer.size, 0)
-  scheduleInitialMasterCollapse(() => closes++, timer)
+  scheduleInitialPanelCollapse(() => closes++, timer)
   timer.advance(3000)
   assert.equal(closes, 1)
 })

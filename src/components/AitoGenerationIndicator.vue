@@ -248,7 +248,7 @@ async function openClip(job) {
           <div v-if="item.kind === 'video' && item.status === 'completed' && item.id" class="aito-generation-dialog__details">
             <small v-if="projectsFor(item).length">
               <q-icon name="mdi-folder-outline" size="16px" />
-              {{ projectsFor(item).length === 1 ? 'Projeto' : 'Projetos' }} · {{ projectsFor(item).map(project => project.title || 'Projeto sem nome').join(', ') }}
+              {{ projectsFor(item).length === 1 ? 'Projeto' : 'Projetos' }} · {{ projectsFor(item).map(project => project.title || 'Novo Projeto').join(', ') }}
             </small>
             <small v-else-if="item.orphanExpiresAt"><q-icon name="mdi-clock-outline" size="16px" /> {{ timeToExpire(item.orphanExpiresAt) }}</small>
             <small v-if="item.available === false && projectsFor(item).length">Abra o projeto para ver a cópia salva.</small>

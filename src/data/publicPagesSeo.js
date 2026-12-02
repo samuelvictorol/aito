@@ -11,7 +11,7 @@ const siteName = 'AitoSoftwares'
 const socialImage = `${siteOrigin}/icons/aitoia-512.png`
 const socialImageAlt = 'Robô da Aito IA em fundo verde escuro'
 
-export const homeIntro = 'Converse com modelos GPT da OpenAI, analise arquivos e crie imagens no navegador. Pague pelo uso com AitoTokens, sem mensalidade.'
+export const homeIntro = ''
 export const homeLinks = [
   { path: '/estudio-de-video', label: 'Estúdio de Vídeo com IA' },
   { path: '/aitoia-marketing-studio', label: 'Estúdio de Marketing' },
@@ -44,10 +44,6 @@ export const publicPages = {
     heading: 'Chat Aito IA',
     description: 'Use modelos GPT sem assinar o ChatGPT. No Chat Aito IA da AitoSoftwares, você analisa PDFs, cria imagens e paga pelo uso com créditos pré-pagos em reais.',
     intro: homeIntro,
-    faq: [{
-      question: 'Como usar modelos GPT sem assinar o ChatGPT?',
-      answer: 'Entre com sua conta AitoSoftwares, escolha um modelo e envie sua pergunta ou arquivo. O chat usa o saldo da sua carteira AitoTokens, que você pode recarregar em reais. O ChatGPT é um serviço separado da OpenAI.',
-    }],
     links: [...homeLinks, { path: '/aitotokens', label: 'Ver recargas de AitoTokens' }],
   },
   '/sobre': {

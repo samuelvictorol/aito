@@ -13,7 +13,7 @@
   <AitoDailyChallenge v-if="customerSession" :enabled="Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
   <AitoGuestRecharge :enabled="Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
   <AdminProviderAlert v-if="route.meta.requiresAuth === 'admin'" />
-  <AitoSupportShortcut v-if="showSupportShortcut" />
+  <AitoSupportShortcut v-if="showSupportShortcut" :signed-in="customerSession" />
   <div v-if="canPromoteInstall && !inlineInstall" class="aito-install-button" :class="{ 'aito-install-button--workspace': route.name?.startsWith('aito-ia') }"><button type="button" class="aito-install-action" @click="installOpen = true"><q-icon name="mdi-download-box-outline" size="18px" /> Instalar Aito IA</button><button type="button" class="aito-install-close" aria-label="Ocultar botão Instalar Aito IA" @click="installDismissed = true"><q-icon name="mdi-close" size="16px" /></button></div>
 </template>
 
@@ -60,9 +60,8 @@ const hasInstallShortcut = computed(() => route.name === 'landing-3d' || offersA
 const floatingActionsAllowed = computed(() => route.name !== 'landing-3d' || landingEdgeActionsVisible.value)
 const canPromoteInstall = computed(() => floatingActionsAllowed.value && !installDismissed.value && isAitoManifest.value && !installed.value && !screenLoading.value && !maintenance.value && !checkingAvailability.value && hasInstallShortcut.value)
 const customerSession = ref(false)
-const showSupportShortcut = computed(() => floatingActionsAllowed.value && customerSession.value && !screenLoading.value &&
-  route.meta.requiresAuth !== 'admin' && route.meta.requiresAuth !== 'affiliate' &&
-  route.name !== 'admin-login' && route.name !== 'affiliate-login')
+const showSupportShortcut = computed(() => !screenLoading.value &&
+  ['user-app', 'aito-help', 'aito-help-guide'].includes(route.name))
 
 function refreshCustomerSession() {
   if (typeof window === 'undefined') return

@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 
 const props = defineProps({
   modelValue: Boolean,
+  showLauncher: { type: Boolean, default: true },
   clips: { type: Array, default: () => [] },
   disabled: Boolean,
   signedIn: Boolean,
@@ -20,16 +21,12 @@ const launcherPosition = ref(null)
 const panelPosition = ref(null)
 const dragging = ref('')
 const mobile = ref(false)
-const viewportHeight = ref(typeof window === 'undefined' ? 800 : window.innerHeight)
-const footerHeight = ref(64)
 const now = ref(Date.now())
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-const launcherStyle = computed(() => launcherPosition.value || { bottom: `${Math.min(viewportHeight.value - 80, footerHeight.value + 14)}px` })
 const panelStyle = computed(() => mobile.value ? undefined : panelPosition.value)
 let pointer
 let ignoreClick = false
 let clock
-let footerObserver
 let posterEpoch = 0
 let posterAbort
 let lastFocus
@@ -122,7 +119,6 @@ function activateLauncher(event) {
 }
 function resize() {
   mobile.value = window.innerWidth <= 650
-  viewportHeight.value = window.innerHeight
   if (launcherPosition.value && launcher.value) {
     const { left, top } = launcher.value.getBoundingClientRect()
     launcherPosition.value = withinViewport(launcher.value, left, top)
@@ -230,16 +226,10 @@ onMounted(() => {
   window.addEventListener('resize', resize)
   document.addEventListener('keydown', keydown)
   clock = setInterval(() => { now.value = Date.now() }, 30000)
-  const footer = document.querySelector('.video-studio__timeline')
-  if (footer && typeof ResizeObserver !== 'undefined') {
-    footerObserver = new ResizeObserver(() => { footerHeight.value = footer.getBoundingClientRect().height })
-    footerObserver.observe(footer)
-  }
 })
 onBeforeUnmount(() => {
   posterEpoch += 1; posterAbort?.abort()
   posters.value.forEach(cached => URL.revokeObjectURL(cached.url))
-  footerObserver?.disconnect()
   clearInterval(clock)
   window.removeEventListener('resize', resize)
   document.removeEventListener('keydown', keydown)
@@ -248,8 +238,8 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <button ref="launcher" type="button" class="project-scenes__launcher aito-ai-theme" :class="{ 'is-dragging': dragging === 'launcher' }"
-      :style="launcherStyle" :aria-expanded="modelValue" aria-controls="project-scenes-dialog" aria-haspopup="dialog" aria-label="Cenas do projeto. Arraste para mover o botão."
+    <button v-if="showLauncher" ref="launcher" type="button" class="project-scenes__launcher aito-ai-theme" :class="{ 'is-dragging': dragging === 'launcher' }"
+      :style="launcherPosition" :aria-expanded="modelValue" aria-controls="project-scenes-dialog" aria-haspopup="dialog" aria-label="Cenas do projeto. Arraste para mover o botão."
       @pointerdown="beginDrag($event, 'launcher')" @pointermove="moveDrag" @pointerup="finishDrag" @pointercancel="finishDrag" @lostpointercapture="finishDrag" @click="activateLauncher">
       <q-icon name="mdi-movie-open-play-outline" size="22px" /><span>Cenas do projeto</span><b>{{ clips.length }}</b>
     </button>
@@ -295,7 +285,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.project-scenes__launcher { position: fixed; z-index: 2300; right: 24px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; max-width: calc(100vw - 16px); padding: 11px 16px; border: 1px solid var(--aito-ai-line); border-radius: 16px; background: var(--aito-ai-surface); color: var(--aito-ai-text); box-shadow: 0 8px 30px var(--aito-ai-shadow); font: inherit; font-size: .85rem; font-weight: 700; cursor: grab; touch-action: none; user-select: none; }
+.project-scenes__launcher { position: fixed; z-index: 2300; right: 24px; bottom: max(14px, env(safe-area-inset-bottom)); display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; max-width: calc(100vw - 16px); padding: 11px 16px; border: 1px solid var(--aito-ai-line); border-radius: 16px; background: var(--aito-ai-surface); color: var(--aito-ai-text); box-shadow: 0 8px 30px var(--aito-ai-shadow); font: inherit; font-size: .85rem; font-weight: 700; cursor: grab; touch-action: none; user-select: none; }
 .project-scenes__launcher b { display: grid; place-items: center; min-width: 25px; height: 25px; padding: 0 5px; border: 1px solid var(--aito-ai-line); border-radius: 8px; color: var(--aito-ai-accent); background: var(--aito-ai-raised); font-size: .72rem; }
 .project-scenes__launcher.is-dragging,.project-scenes.is-dragging .project-scenes__header { cursor: grabbing; }
 .project-scenes { position: fixed; z-index: 2800; top: max(85px, 8dvh); right: 24px; display: flex; flex-direction: column; width: min(690px, calc(100vw - 32px)); max-height: calc(100dvh - 112px); overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 21px; outline: none; color: var(--aito-ai-text); background: var(--aito-ai-surface); box-shadow: 0 20px 70px var(--aito-ai-shadow); }

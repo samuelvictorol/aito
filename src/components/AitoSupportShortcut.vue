@@ -1,10 +1,13 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 
 const route = useRoute()
 const router = useRouter()
+const props = defineProps({ signedIn: Boolean })
+const AuthDialog = defineAsyncComponent(() => import('./AuthDialog.vue'))
+const loginOpen = ref(false)
 const { isDark } = useAitoIATheme()
 const position = ref(null)
 const dragging = ref(false)
@@ -77,6 +80,11 @@ function confirmNavigation() {
 async function openSupportAfterConfirmation() {
   if (!navigateAfterConfirmation) return
   navigateAfterConfirmation = false
+  if (!props.signedIn) { loginOpen.value = true; return }
+  await goToTickets()
+}
+
+async function goToTickets() {
   await router.push({ path: route.name === 'user-app' ? route.path : '/app', query: { tab: 'tickets' } })
   await nextTick()
   document.getElementById('customer-support')?.focus()
@@ -135,6 +143,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
       </q-card-actions>
     </q-card>
   </q-dialog>
+  <AuthDialog v-if="loginOpen" v-model="loginOpen" return-path="/app?tab=tickets"
+    :show-project-login="false" @authenticated="goToTickets" />
 </template>
 
 <style scoped>

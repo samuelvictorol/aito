@@ -4,6 +4,7 @@ import AitoVideoProgress from './AitoVideoProgress.vue'
 import AitoVideoModelSelect from './AitoVideoModelSelect.vue'
 import AitoRemakeSubtitleRegion from './AitoRemakeSubtitleRegion.vue'
 import AitoComponentPrompt from './AitoComponentPrompt.vue'
+import AitoMarketingStyles from './AitoMarketingStyles.vue'
 import { aitoTokens } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { downloadAitoIAFile } from 'src/services/aitoiaArchive'
@@ -29,6 +30,7 @@ const props = defineProps({
   draft: Object,
   walletId: String,
   blocked: Boolean,
+  showStyleReferences: Boolean,
   allowCredits: { type: Function, required: true },
   access: { type: Function, required: true },
   saveResult: { type: Function, required: true },
@@ -51,6 +53,7 @@ const action = shallowRef(null)
 const progress = ref(0)
 const scenes = shallowRef([])
 const master = ref('')
+const masterPromptInput = ref(null)
 const referenceIds = ref([])
 const resolution = ref('480p')
 let controller
@@ -685,7 +688,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="aito-remake__direction">
-        <AitoComponentPrompt v-model="master" v-model:component-ids="referenceIds" :components="references"
+        <AitoComponentPrompt ref="masterPromptInput" v-model="master" v-model:component-ids="referenceIds" :components="references"
           input-id="remake-master" label="Prompt master" rows="3" maxlength="20000" :disabled="locked"
           placeholder="Ex.: Traduza as falas para português do Brasil, use a personagem Ana e mantenha os cortes." />
         <div class="aito-remake__defaults">
@@ -868,6 +871,7 @@ onBeforeUnmount(() => {
         </q-card-section>
       </q-card>
     </q-dialog>
+    <AitoMarketingStyles v-if="showStyleReferences" v-model="master" medium="scene" :disabled="locked" @applied="masterPromptInput?.focus()" />
   </section>
 </template>
 

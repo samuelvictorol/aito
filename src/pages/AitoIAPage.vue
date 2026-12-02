@@ -276,17 +276,13 @@ onBeforeUnmount(() => videoSwitch?.abort())
       <section v-else class="aito-studio__welcome" aria-labelledby="aito-ia-title">
         <div class="aito-studio__orb"><img src="/ia.gif" alt="" width="88" height="88" /></div>
         <h1 id="aito-ia-title">{{ publicPages['/'].heading }}</h1>
-        <p>{{ homeIntro }}</p>
+        <p v-if="homeIntro">{{ homeIntro }}</p>
         <div class="aito-studio__ideas">
           <button v-for="idea in promptIdeas" :key="idea.title" type="button" @click="selectIdea(idea)"><q-icon :name="idea.icon" size="19px" /> {{ idea.title }}<q-icon name="mdi-arrow-top-right" size="13px" /></button>
         </div>
         <nav class="aito-studio__related" aria-label="Produtos e serviços da AitoSoftwares">
           <router-link v-for="link in homeLinks" :key="link.path" :to="link.path">{{ link.label }}</router-link>
         </nav>
-        <details v-for="item in publicPages['/'].faq" :key="item.question" class="aito-studio__billing-help">
-          <summary>{{ item.question }}</summary>
-          <p>{{ item.answer }} <router-link to="/aitotokens">Ver recargas de AitoTokens</router-link></p>
-        </details>
       </section>
 
       <div class="aito-studio__bottom">
@@ -422,10 +418,6 @@ onBeforeUnmount(() => videoSwitch?.abort())
 .aito-studio__ideas button .q-icon:last-child { opacity: .65; }
 .aito-studio__related { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; max-width: 34rem; margin-top: 14px; }
 .aito-studio__related a { display: inline-flex; align-items: center; min-height: 26px; color: var(--aito-ai-accent-strong); font-size: .76rem; text-underline-offset: 3px; }
-.aito-studio__billing-help { max-width: 32rem; margin-top: 8px; color: var(--aito-ai-muted); font-size: .8rem; }
-.aito-studio__billing-help summary { cursor: pointer; padding: 4px; }
-.aito-studio__billing-help p { max-width: 100%; font-size: inherit; }
-.aito-studio__billing-help a { color: var(--aito-ai-accent-strong); }
 .aito-studio__messages { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .aito-studio__message-list { display: flex; flex-direction: column; gap: 20px; width: min(760px, 100%); margin: 0 auto; padding: 19px 24px 28px; }
 .aito-studio__conversation-title { margin: 0; color: var(--aito-ai-muted); font-size: .75rem; overflow-wrap: anywhere; }

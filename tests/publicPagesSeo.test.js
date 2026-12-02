@@ -91,8 +91,8 @@ test('static build publishes crawlable content, unique metadata, redirects and c
       assert.ok(redirects.split('\n').includes(`/seo-pages${path}.html ${path} 301!`))
       assert.ok(redirects.split('\n').includes(`/seo-pages${path} ${path} 301!`))
       const html = await readFile(new URL('seo-pages' + path + '.html', dist), 'utf8')
-      assert.match(html, /<div id="q-app"><main class="public-page-intro"><h1>[^<]+<\/h1>/)
-      assert.doesNotMatch(html, /<noscript><main>/)
+      assert.match(html, /<div id="q-app"><noscript><main class="public-page-intro"><h1>[^<]+<\/h1>/)
+      assert.doesNotMatch(html.replace(/<noscript>[\s\S]*?<\/noscript>/g, ''), /<main class="public-page-intro">/)
     }
     assert.ok(!redirects.split('\n').includes('/ /index.html 200'))
     assert.equal(redirects.trim().split('\n').at(-1), '/* /seo-pages/app.html 200')

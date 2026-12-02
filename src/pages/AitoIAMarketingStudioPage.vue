@@ -44,6 +44,7 @@ const catalogLoading = ref(false)
 const catalogError = ref(false)
 const formatId = ref('feed')
 const prompt = ref('')
+const imagePromptInput = ref(null)
 const references = shallowRef([])
 const kit = shallowRef([])
 const projectKit = shallowRef([])
@@ -565,7 +566,7 @@ onBeforeUnmount(() => {
                 </label>
               </div>
             </fieldset>
-            <AitoComponentPrompt v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="20000" :disabled="locked" @update:component-ids="selectMentionedComponents" />
+            <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="20000" :disabled="locked" @update:component-ids="selectMentionedComponents" />
 
             <section aria-labelledby="marketing-references">
               <div class="marketing__section-title"><h2 id="marketing-references">Referências</h2><span>{{ referenceCount }}/{{ maxReferences }}</span></div>
@@ -605,7 +606,7 @@ onBeforeUnmount(() => {
             </section>
           </section>
         </div>
-        <AitoMarketingStyles />
+        <AitoMarketingStyles v-model="prompt" :disabled="locked || projectLoading" @applied="imagePromptInput?.focus()" />
       </q-page>
     </q-page-container>
 

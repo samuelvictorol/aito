@@ -31,13 +31,13 @@ function fallbackBody(page) {
 function renderPage(source, path) {
   const seo = publicPageSeo(path)
   const head = ['meta', 'link', 'script'].flatMap(name => Object.values(seo[name]).map(attributes => makeTag(name, attributes))).join('\n')
-  // Vue replaces the initial article when it mounts. A reader with slow or
-  // disabled JavaScript can already read the page and follow its links.
+  // Keep the accessible HTML fallback out of the app's first paint. The page
+  // metadata stays available in the initial response in either browsing mode.
   const mount = /(<div id=(?:"q-app"|'q-app'|q-app)>)<\/div>/
   if (!mount.test(source)) throw new Error('Public HTML requires the empty Quasar mount point.')
   return source.replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(seo.title)}</title>`)
     .replace('</head>', () => `${head}\n<style data-public-seo>.public-page-intro{box-sizing:border-box;max-width:68rem;margin:auto;padding:2rem clamp(1rem,5vw,4rem);font:1rem/1.6 system-ui,sans-serif;color:#10382e;background:#fff}.public-page-intro h1,.public-page-intro h2{font:700 1.8em/1.2 system-ui,sans-serif;letter-spacing:normal}.public-page-intro h2{font-size:1.35em}.public-page-intro dt{font-weight:700}.public-page-intro dd{margin:0 0 1em}.public-page-intro a{color:#075d52}.public-page-intro img{max-width:100%;height:auto}</style>\n</head>`)
-    .replace(mount, (_, open) => `${open}${fallbackBody(publicPages[path])}</div>`)
+    .replace(mount, (_, open) => `${open}<noscript>${fallbackBody(publicPages[path])}</noscript></div>`)
 }
 
 const outputPath = path => path === '/' ? '/index.html' : `/seo-pages${path}.html`
