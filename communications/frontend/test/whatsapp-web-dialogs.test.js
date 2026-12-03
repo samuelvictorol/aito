@@ -19,9 +19,17 @@ function dialogRoots(filename) {
 }
 
 describe('área interativa dos diálogos do WhatsApp Web', () => {
-  it.each([['WorkspaceLayout.vue', 1], ['pages/ChatsPage.vue', 5]])('usa raízes div reconhecidas pelo Quasar em %s', (filename, count) => {
+  it.each([['pages/ChatsPage.vue', 5]])('usa raízes div reconhecidas pelo Quasar em %s', (filename, count) => {
     const roots = dialogRoots(filename)
     expect(roots).toHaveLength(count)
     for (const root of roots) expect(root.tag).toBe('div')
+  })
+
+  it('mostra todas as áreas permitidas em abas horizontais acessíveis sem diálogo de ferramentas', () => {
+    const source = readFileSync(fileURLToPath(new URL('../src/modules/whatsapp-web/WorkspaceLayout.vue', import.meta.url)), 'utf8')
+    expect(dialogRoots('WorkspaceLayout.vue')).toHaveLength(0)
+    expect(source).toContain('v-grab-scroll class="workspace-tabs" aria-label="Áreas do WhatsApp Web"')
+    expect(source).toContain('v-for="item in visibleNavigation"')
+    expect(source).not.toContain('Mais ferramentas')
   })
 })
