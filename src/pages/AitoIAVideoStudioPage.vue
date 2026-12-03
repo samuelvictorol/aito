@@ -53,10 +53,8 @@ import 'src/css/aitoia-theme.css'
 const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'))
 const AitoIAWallet = defineAsyncComponent(() => import('components/AitoIAWallet.vue'))
 const AitoVideoModelGallery = defineAsyncComponent(() => import('components/AitoVideoModelGallery.vue'))
-const AitoReelDownloader = defineAsyncComponent(() => import('components/AitoReelDownloader.vue'))
+const AitoStudioTools = defineAsyncComponent(() => import('components/AitoStudioTools.vue'))
 const AitoReelCutter = defineAsyncComponent(() => import('components/AitoReelCutter.vue'))
-const AitoGiphyGallery = defineAsyncComponent(() => import('components/AitoGiphyGallery.vue'))
-const AitoStickerWorkshop = defineAsyncComponent(() => import('components/AitoStickerWorkshop.vue'))
 const AitoStudioCodeRender = defineAsyncComponent(() => import('components/AitoStudioCodeRender.vue'))
 const wallet = useAitoIA({ chatHistory: false, allowAdmin: true })
 const { isDark } = useAitoIATheme()
@@ -77,14 +75,11 @@ const authMode = ref('register')
 const walletOpen = ref(false)
 const reelToCut = shallowRef(null)
 const savedReelInput = ref(null)
-const giphyBannerOpen = ref(false)
-const giphyInitial = shallowRef(null)
-const gifsPath = '/gifs-e-figurinhas'
+const toolsBusy = ref(false)
 const tabs = [
   { id: 'ai', label: 'Vídeos com IA', icon: 'mdi-movie-open-play-outline' },
   { id: 'scenes', label: 'Vídeo Master', icon: 'mdi-filmstrip' },
-  { id: 'reels', label: 'Baixar Reels', icon: 'mdi-instagram' },
-  { id: 'gifs', label: 'Gifs e Figurinhas', icon: 'mdi-sticker-emoji' },
+  { id: 'ferramentas', label: 'Ferramentas', icon: 'mdi-tools' },
 ]
 const productionTools = [
   { id: 'voice', label: 'Locução', icon: 'mdi-waveform' },
@@ -97,18 +92,19 @@ const projectTitle = computed(() => title.value.trim() || defaultProjectName)
 const projectColor = ref(defaultProjectColor)
 const projectColorOpen = ref(false)
 const startingTab = () => {
-  if (route.path.replace(/\/$/, '') === gifsPath) return 'gifs'
-  if (route.query.recortarReel) return 'reels'
+  if (route.query.recortarReel || ['reels', 'gifs'].includes(route.query.tab)) return 'ferramentas'
   if ([...tabs, ...productionTools].some(item => item.id === route.query.tab)) return route.query.tab
   return testerMode.value ? 'code' : 'ai'
 }
 const tab = ref(startingTab())
-const primaryTab = computed(() => ['scenes', 'reels', 'gifs'].includes(tab.value) ? tab.value : 'ai')
+const primaryTab = computed(() => ['scenes', 'ferramentas'].includes(tab.value) ? tab.value : 'ai')
+const toolsSection = computed(() => route.query.recortarReel || route.query.tab === 'reels' ? 'reels' : route.query.ferramenta)
+const toolsVisited = ref(tab.value === 'ferramentas')
 let lastAiTool = primaryTab.value === 'ai' ? tab.value : 'ai'
 const codeControlsOpened = ref(tab.value === 'code')
 watch([() => route.path, () => route.query.tab, () => route.query.recortarReel], () => { tab.value = startingTab() })
 watch(tab, value => {
-  if (value !== 'gifs') giphyInitial.value = null
+  if (value === 'ferramentas') toolsVisited.value = true
   if (primaryTab.value === 'ai') lastAiTool = value
   if (value === 'code') codeControlsOpened.value = true
 })
@@ -490,8 +486,8 @@ const resolution = ref('medium')
 const exportSize = computed(() => studioRenderSize(format.value, resolution.value))
 const subtitles = computed(() => studioSubtitles(timeline.value))
 const canRecord = computed(() => exportFormats.value.length > 0)
-const mayEdit = computed(() => !remakeBusy.value && (!busy.value || ['video', 'render'].includes(busy.value)) && !projectLoading.value && (!signedIn.value || Boolean(accountId.value)))
-const guarded = computed(() => Boolean(busy.value || remakeBusy.value))
+const mayEdit = computed(() => !toolsBusy.value && !remakeBusy.value && (!busy.value || ['video', 'render'].includes(busy.value)) && !projectLoading.value && (!signedIn.value || Boolean(accountId.value)))
+const guarded = computed(() => Boolean(busy.value || remakeBusy.value || toolsBusy.value))
 const blockedExit = ref(false)
 useAitoWorkGuard(guarded, () => { blockedExit.value = true })
 const durationLabel = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
@@ -533,7 +529,10 @@ function importArchive(file) {
 }
 
 function showAuth(mode = 'register') { authMode.value = mode; authOpen.value = true }
-function showReels() { closeMobilePanel(projectsOpen); chooseEditorTab('reels') }
+function showReels() {
+  closeMobilePanel(projectsOpen)
+  if (tab.value !== 'ferramentas' || toolsSection.value !== 'reels') chooseEditorTab('ferramentas', 'reels')
+}
 function openReelCutter(reel, stayInMaster = false) {
   if (!signedIn.value) { showAuth('login'); return }
   if (!mayEdit.value || !activeId.value) {
@@ -545,7 +544,6 @@ function openReelCutter(reel, stayInMaster = false) {
 }
 watch([accountId, activeId], () => {
   reelToCut.value = null
-  giphyInitial.value = null
 }, { flush: 'sync' })
 watch([() => route.query.recortarReel, accountId, activeId, projectLoading, mayEdit],
   async ([id, owner, project, loading, editable], _, onCleanup) => {
@@ -568,7 +566,7 @@ watch([() => route.query.recortarReel, accountId, activeId, projectLoading, mayE
       }
     } finally {
       if (!signal.aborted && route.query.recortarReel === id) {
-        const query = { ...route.query }
+        const query = { ...route.query, tab: 'ferramentas', ferramenta: 'reels' }
         delete query.recortarReel
         await router.replace({ path: route.path, query, hash: route.hash })
       }
@@ -601,24 +599,21 @@ function chooseProject(id) {
   closeMobilePanel(projectsOpen)
   return id ? openProject(id) : createProject()
 }
-function chooseEditorTab(value) {
-  if (guarded.value && ((value === 'gifs') !== (tab.value === 'gifs'))) { blockedExit.value = true; return }
+function chooseEditorTab(value, section) {
+  if (guarded.value && ((value === 'ferramentas') !== (tab.value === 'ferramentas'))) { blockedExit.value = true; return }
   tab.value = value
-  const path = testerMode.value ? route.path : value === 'gifs' ? gifsPath : '/estudio-de-video'
+  const path = testerMode.value ? route.path : '/estudio-de-video'
   const query = { ...route.query }
-  if (value !== 'reels') delete query.recortarReel
-  if ((!testerMode.value && ['ai', 'gifs'].includes(value)) || (testerMode.value && value === 'code')) delete query.tab
+  if (section) query.ferramenta = section
+  else delete query.ferramenta
+  if (section !== 'reels') delete query.recortarReel
+  if ((!testerMode.value && value === 'ai') || (testerMode.value && value === 'code')) delete query.tab
   else query.tab = value
   const target = { path, query, hash: route.hash }
   if (router.resolve(target).fullPath !== route.fullPath) void router.push(target)
   if (compactViewport() && workspace.value?.getBoundingClientRect().top < headerHeight.value) {
     workspace.value.scrollIntoView({ block: 'start' })
   }
-}
-function openStickerWorkshop(source = null) {
-  giphyInitial.value = source
-  closeMobilePanel(projectsOpen)
-  chooseEditorTab('gifs')
 }
 function chooseTool(id) {
   if (productionTools.some(tool => tool.id === id)) { chooseEditorTab(id); return }
@@ -681,7 +676,7 @@ async function useStickerReference(file) {
   const project = activeId.value
   const owner = accountId.value
   if (!options.value) await loadOptions()
-  if (project !== activeId.value || owner !== accountId.value || tab.value !== 'gifs') return
+  if (project !== activeId.value || owner !== accountId.value || tab.value !== 'ferramentas') return
   const model = studioVideoModels(options.value, { mode: 'reference', hasVideo: true,
     imageCount: referenceImages.value.length + componentImages.value.length,
     hasAudio: Boolean(voiceReference.value || componentAudios.value.length), maxSeconds: maxClipSeconds.value })
@@ -2616,7 +2611,7 @@ function createForScene(keepScriptTarget = false) {
 }
 
 function pasteStudioMedia(event) {
-  if (['reels', 'gifs'].includes(tab.value)) return
+  if (tab.value === 'ferramentas') return
   if (tab.value !== 'ai') return pasteMedia(event)
   if (remakeMode.value || (transitionMode.value && !sourceFrames.value.length)) return
   const images = Array.from(event.clipboardData?.files || []).filter(item => item.type.startsWith('image/'))
@@ -2699,8 +2694,6 @@ onBeforeUnmount(() => {
           <q-btn v-else-if="!testerMode" outline no-caps class="video-studio__accent-btn" icon="mdi-login" label="Entrar para salvar projetos" @click="showAuth('login')" />
           <q-btn outline no-caps class="video-studio__script-btn" icon="mdi-script-text-outline" label="Roteiro do projeto"
             :disable="!mayEdit || Boolean(busy)" @click="openProjectScript" />
-          <q-btn outline no-caps class="video-studio__accent-btn" icon="mdi-sticker-emoji" label="Gifs e Figurinhas"
-            :disable="!mayEdit" @click="openStickerWorkshop()" />
         </div>
         <div class="video-studio__drawer-section">
           <h3>Componentes</h3>
@@ -2765,9 +2758,18 @@ onBeforeUnmount(() => {
           </q-tabs>
         </nav>
 
-        <AitoStickerWorkshop v-if="tab === 'gifs'" :key="accountId + ':' + activeId" class="video-studio__stickers"
-          :access="wallet.access" :signed-in="signedIn" :account-id="accountId" :sources="stickerProjectSources" :initial="giphyInitial"
-          @login="showAuth('login')" @scene="addStickerScene" @reference="useStickerReference" />
+        <AitoStudioTools v-if="toolsVisited" v-show="tab === 'ferramentas'" :key="accountId + ':' + activeId"
+          studio="video" :active="tab === 'ferramentas'" :dark="isDark" :section="toolsSection"
+          :access="wallet.access" :signed-in="signedIn" :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId"
+          :sources="stickerProjectSources" @login="showAuth('login')" @wallet="showWallet"
+          @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event"
+          @edit-reel="openReelCutter" @scene="addStickerScene" @reference="useStickerReference">
+          <template #crop>
+            <p class="video-studio__reel-hint">Escolha um MP4 e adicione os trechos que quiser como cenas do projeto.</p>
+            <q-btn outline no-caps icon="mdi-folder-open-outline" label="Escolher arquivo MP4"
+              @click="signedIn ? savedReelInput?.click() : showAuth('login')" />
+          </template>
+        </AitoStudioTools>
 
         <section v-if="tab === 'scenes'" class="video-studio__master-overview" aria-label="Montagem do Vídeo Master">
           <header><div><q-icon name="mdi-filmstrip" size="23px" /><h2>Vídeo Master</h2><span>{{ scenes.length }} {{ scenes.length === 1 ? 'cena' : 'cenas' }} · {{ durationLabel(timeline.duration) }}</span></div>
@@ -2802,26 +2804,6 @@ onBeforeUnmount(() => {
           <p v-else class="video-studio__hint">Adicione a primeira cena para começar a montagem.</p>
         </section>
 
-        <section v-if="tab === 'reels'" class="video-studio__reels" aria-labelledby="studio-reels-title">
-          <div class="video-studio__reel-card">
-            <header class="video-studio__reel-heading">
-              <q-icon class="video-studio__reel-icon" name="mdi-instagram" size="24px" />
-              <h2 id="studio-reels-title">Baixar Reels</h2>
-            </header>
-            <p class="video-studio__reel-hint">Confira a prévia e o custo da conversão antes de baixar o vídeo.</p>
-            <AitoReelDownloader :signed-in="signedIn" :account-id="accountId" :wallet-id="walletId" :access="wallet.access"
-              @edit-reel="openReelCutter" @login="showAuth('login')" @wallet="showWallet" @balance="wallet.refreshStatus({ silent: true })" />
-          </div>
-          <div class="video-studio__reel-card video-studio__reel-local">
-            <header class="video-studio__reel-heading">
-              <q-icon class="video-studio__reel-icon" name="mdi-content-cut" size="22px" />
-              <h3>Recortar um MP4</h3>
-            </header>
-            <p class="video-studio__reel-hint">Escolha um vídeo do dispositivo e adicione os trechos desejados como cenas do projeto.</p>
-            <q-btn outline no-caps icon="mdi-folder-open-outline" label="Escolher arquivo MP4"
-              @click="signedIn ? savedReelInput?.click() : showAuth('login')" />
-          </div>
-        </section>
         <nav v-if="primaryTab === 'ai'" class="video-studio__generation-toolbar" aria-label="Ferramentas de vídeo">
           <div v-grab-scroll class="video-studio__generation-modes" role="group" aria-label="Escolher ferramenta de vídeo">
             <button v-for="item in studioTools" :key="item.id" class="video-studio__secondary" :class="{ 'video-studio__remake-button': item.id === 'remake' }" type="button" :aria-pressed="activeTool === item.id" :disabled="!mayEdit" @click="chooseTool(item.id); $event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })">
@@ -3001,11 +2983,6 @@ onBeforeUnmount(() => {
           <p v-if="!signedIn" class="video-studio__hint"><q-icon name="mdi-shield-lock-outline" size="17px" /> Entre para salvar projetos por até 7 dias.</p>
         </section>
       </div>
-      <q-expansion-item v-if="composerVisible" v-model="giphyBannerOpen" class="video-studio__giphy-banner"
-        icon="mdi-sticker-emoji" label="Biblioteca GIPHY" :dark="isDark">
-        <AitoGiphyGallery v-if="giphyBannerOpen" :key="accountId + ':' + activeId" compact :access="wallet.access"
-          :signed-in="signedIn" @login="showAuth('login')" @open="openStickerWorkshop()" @source="openStickerWorkshop" />
-      </q-expansion-item>
       <AitoMarketingStyles v-if="composerVisible"
         v-model="prompt" medium="scene" :disabled="!mayEdit || Boolean(busy)" @applied="openGenerationComposer" />
     </main>
@@ -3433,24 +3410,12 @@ onBeforeUnmount(() => {
 .video-studio__drawer-footer { display: grid; gap: 8px; padding-top: 4px; margin-top: auto; }
 .video-studio__drawer-footer .q-btn { width: 100%; border: 1px solid var(--aito-ai-line); color: var(--aito-ai-accent); }
 .video-studio__editor { grid-column: 2; grid-row: 2; overflow: hidden; }
-.video-studio__stickers { grid-column: 1 / -1; min-width: 0; }
-.video-studio__giphy-banner { margin-top: 16px; overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 13px; color: var(--aito-ai-text); background: var(--aito-ai-panel); }
-.video-studio__giphy-banner :deep(.q-item__section--avatar) { min-width: 36px; color: var(--aito-ai-accent); }
-.video-studio__giphy-banner :deep(.q-expansion-item__content) { padding: 0 clamp(12px, 2vw, 24px) 16px; }
 .video-studio__tabs { grid-column: 1 / -1; grid-row: 1; position: sticky; top: calc(var(--video-header-height) + 5px); z-index: 11; width: min(760px, 100%); padding: 5px; border: 1px solid var(--aito-ai-line); border-radius: 12px; background: var(--aito-ai-panel); }
 .video-studio__tabs :deep(.q-tab) { min-height: 40px; min-width: 0; padding: 0 5px; color: var(--aito-ai-muted); border-radius: 8px; }
 .video-studio__tabs :deep(.q-tab__content) { flex-direction: row; gap: 6px; min-width: 0; }
 .video-studio__tabs :deep(.q-tab__icon) { width: 18px; height: 18px; font-size: 18px; }
 .video-studio__tabs :deep(.q-tab--active) { color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
 .video-studio__tabs--ai :deep(.q-tab--active) { color: var(--aito-ai-purple); background: var(--aito-ai-purple-soft); }
-.video-studio__reels { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; gap: clamp(12px, 2vw, 20px); }
-.video-studio__reel-card { min-width: 0; display: grid; align-content: start; gap: 16px; padding: clamp(18px, 2.5vw, 32px); border: 1px solid var(--aito-ai-line); border-radius: 16px; background: var(--aito-ai-surface); }
-.video-studio__reel-heading { display: flex; align-items: center; gap: 12px; }
-.video-studio__reel-heading :is(h2, h3) { font-size: clamp(1.05rem, 2vw, 1.35rem); line-height: 1.2; }
-.video-studio__reel-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
-.video-studio__reel-local { background: var(--aito-ai-panel); }
-.video-studio__reel-local .video-studio__reel-icon { color: var(--aito-ai-purple); background: var(--aito-ai-purple-soft); }
-.video-studio__reel-local .q-btn { justify-self: start; min-height: 44px; border-radius: 9px; color: var(--aito-ai-purple); }
 .video-studio__reel-hint { max-width: 60ch; color: var(--aito-ai-muted); line-height: 1.5; }
 .video-studio__grid--voice > .video-studio__editor,.video-studio__grid--voice > .video-studio__preview { grid-row: 3; }
 .video-studio__grid--code > .video-studio__editor { grid-area: 3 / 1; }

@@ -1,9 +1,15 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import AitoGiphyGallery from './AitoGiphyGallery.vue'
+import { stickerRequestId } from 'src/services/aitoStickerIntent'
 
-const props = defineProps({ access: { type: Function, required: true }, signedIn: Boolean, accountId: String, sources: { type: Array, default: () => [] }, initial: Object })
-const emit = defineEmits(['login', 'scene', 'reference'])
+const props = defineProps({ access: { type: Function, required: true }, signedIn: Boolean, accountId: String,
+  walletId: { type: String, default: 'web' }, studio: { type: String, default: 'video' },
+  sources: { type: Array, default: () => [] }, initial: Object })
+const emit = defineEmits(['login', 'scene', 'reference', 'charged', 'busy', 'wallet'])
+const stickerFee = 1000
+const feeLabel = stickerFee.toLocaleString('pt-BR') + ' AitoTokens'
+const confirmFee = ref(false), insufficient = ref(false), galleryOpen = ref(true)
 const view = ref(props.initial ? 'edit' : 'discover')
 const tools = [{ id: 'discover', label: 'Explorar', icon: 'mdi-compass-outline' }, { id: 'edit', label: 'Criar figurinha', icon: 'mdi-sticker-plus-outline' }, { id: 'posts', label: 'Publicações', icon: 'mdi-cloud-upload-outline' }]
 const source = shallowRef(null), soundtrack = shallowRef(null), result = shallowRef(null), staticResult = ref(false)
@@ -18,16 +24,19 @@ let controller, postRequest, version = 0
 const sound = ref(''), audioEl = ref(null), trackLength = ref(0)
 const isVideo = computed(() => source.value?.type?.startsWith('video/'))
 const staticImage = computed(() => /image\/(jpeg|png)/.test(source.value?.type || ''))
-const maxLength = computed(() => mode.value === 'sticker' ? 10 : 30)
+const paidMode = computed(() => mode.value === 'sticker' || mode.value === 'sticker-audio')
+const soundMode = computed(() => mode.value === 'sticker-audio')
+const maxLength = computed(() => paidMode.value ? 10 : 30)
 const fileType = computed(() => result.value?.type || '')
 const validNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max
 const validCut = computed(() => validNumber(start.value, 0, 600) && validNumber(length.value, .1, maxLength.value)
   && (!knownLength.value || start.value < knownLength.value))
-const validAudio = computed(() => !soundtrack.value || mode.value !== 'mp4' || (validNumber(audioStart.value, 0, 600)
-  && (!trackLength.value || audioStart.value < trackLength.value)))
+const validAudio = computed(() => !soundMode.value || (soundtrack.value
+  ? validNumber(audioStart.value, 0, 600) && (!trackLength.value || audioStart.value < trackLength.value)
+  : isVideo.value))
 function release(target) { if (target.value) URL.revokeObjectURL(target.value); target.value = '' }
 function releasePreview() { release(clipPreviewUrl); status.value = '' }
-function resetResult() { release(resultUrl); release(clipPreviewUrl); result.value = null; staticResult.value = false; status.value = ''; error.value = '' }
+function resetResult() { release(resultUrl); release(clipPreviewUrl); result.value = null; staticResult.value = false; status.value = ''; error.value = ''; insufficient.value = false; confirmFee.value = false }
 function resetPublication() { publicationId.value = ''; pendingId.value = '' }
 function clearSource() {
   controller?.abort(); controller = null; busy.value = ''
@@ -60,7 +69,7 @@ function selectAudio(e) {
   if (!file) return
   if (file.size > 35*1024*1024) { error.value = 'Escolha um áudio de até 35 MB.'; return }
   release(sound); soundtrack.value = file; audioStart.value = 0; trackLength.value = 0
-  sound.value = URL.createObjectURL(file); mode.value = 'mp4'
+  sound.value = URL.createObjectURL(file); mode.value = 'sticker-audio'
 }
 function useOriginalAudio() { release(sound); soundtrack.value = null; audioStart.value = 0; trackLength.value = 0 }
 function loaded(e) { const duration = e.target.duration; if (Number.isFinite(duration)) { knownLength.value = duration; length.value = Math.min(length.value,Math.max(.1,duration-start.value)); e.target.currentTime = start.value } }
@@ -103,16 +112,35 @@ function payload(format) {
   const form = new FormData()
   form.set('file',source.value,source.value.name || 'cena'); form.set('format',format)
   form.set('start',String(start.value)); form.set('duration',String(length.value))
-  if (soundtrack.value && mode.value === 'mp4' && format === 'mp4') { form.set('audio',soundtrack.value); form.set('audioStart',String(audioStart.value)) }
+  if (soundtrack.value && soundMode.value && ['sticker-audio', 'mp4'].includes(format)) { form.set('audio',soundtrack.value); form.set('audioStart',String(audioStart.value)) }
   return form
+}
+function requestExport() {
+  if (!props.signedIn) { emit('login'); return }
+  if (!source.value || busy.value || !validCut.value || !validAudio.value || result.value) return
+  if (paidMode.value) confirmFee.value = true
+  else void render(mode.value, 'export')
+}
+function confirmExport() {
+  if (!confirmFee.value) return
+  confirmFee.value = false
+  void render(mode.value, 'create')
 }
 async function render(target, action) {
   if (!props.signedIn) { emit('login'); return }
   if (!source.value || busy.value || !validCut.value || !validAudio.value) return
   const auth = props.access(); const req = new AbortController(); controller = req
-  error.value = ''; status.value = ''; busy.value = action
+  error.value = ''; status.value = ''; insufficient.value = false; busy.value = action
   try {
-    const response = await auth.post('/giphy/export', payload(target), { responseType:'blob', signal:req.signal, timeout:120000 })
+    const form = payload(target), headers = {}
+    if (action === 'create') {
+      form.set('walletId', props.walletId)
+      form.set('confirmedAitoTokens', String(stickerFee))
+      headers['X-Aito-Request-Id'] = await stickerRequestId({ accountId: props.accountId, walletId: props.walletId, format: target,
+        file: source.value, start: start.value, duration: length.value, audio: soundMode.value ? soundtrack.value : null, audioStart: audioStart.value })
+      if (!auth.current() || req.signal.aborted) return
+    }
+    const response = await auth.post('/giphy/export', form, { headers, responseType:'blob', signal:req.signal, timeout:120000 })
     if (!auth.current() || req.signal.aborted) return
     if (action === 'preview') {
       preview.value?.pause(); audioEl.value?.pause()
@@ -120,7 +148,7 @@ async function render(target, action) {
       status.value = 'Prévia do trecho pronta.'
       return
     }
-    const extension = target === 'sticker' ? 'webp' : target
+    const extension = target === 'sticker' ? 'webp' : target === 'sticker-audio' ? 'mp4' : target
     const output = new File([response.data], (label.value || 'aito').replace(/[<>:"/\\|?*]/g,' ').slice(0,90)+'.'+extension, { type: response.data.type })
     let still = false
     if (target === 'sticker') {
@@ -128,10 +156,18 @@ async function render(target, action) {
       still = String.fromCharCode(...header.slice(12, 16)) !== 'VP8X' || !(header[20] & 2)
     }
     if (!auth.current() || req.signal.aborted) return
+    if (action === 'reference' || action === 'scene') { emit(action, output); return }
     release(resultUrl); result.value = output; staticResult.value = still; resultUrl.value = URL.createObjectURL(output)
-    if (action === 'reference' || action === 'scene') emit(action, output)
-    else status.value = 'Arquivo pronto.'
-  } catch (e) { if (!req.signal.aborted && auth.current()) error.value = await friendly(e) }
+    if (action === 'create') emit('charged')
+    status.value = action === 'create' ? 'Figurinha pronta. Você pode salvá-la ou compartilhá-la novamente.' : 'Arquivo pronto.'
+  } catch (e) {
+    if (!req.signal.aborted && auth.current()) {
+      insufficient.value = e.response?.status === 402
+      error.value = insufficient.value ? 'Saldo insuficiente. Esta figurinha custa ' + feeLabel + '.'
+        : action === 'create' && !e.response ? 'A conexão foi interrompida. Tente novamente com os mesmos ajustes para recuperar o pedido.'
+        : await friendly(e)
+    }
+  }
   finally { if (controller === req) busy.value = '' }
 }
 async function share() {
@@ -197,40 +233,44 @@ async function loadPosts() {
   finally { if (postRequest===req) {postRequest=null;postsLoading.value=false} }
 }
 watch([view,feed,()=>props.signedIn,()=>props.accountId],()=>{version++;postRequest?.abort();postRequest=null;posts.value=[];postsLoading.value=false;nextPage.value=0;morePosts.value=true;error.value='';if (view.value==='posts') void loadPosts()},{immediate:true})
-watch([start,length,mode,soundtrack,audioStart,label],resetResult)
+watch([start,length,mode,soundtrack,audioStart,() => props.walletId],resetResult)
 watch([start,length,label],resetPublication)
 watch(start,seek)
 watch(mode,()=>{length.value=Math.min(maxLength.value,length.value)})
+watch(busy, value => emit('busy', value === 'create' || value === 'publish'), { flush: 'sync' })
 onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
 </script>
 <template>
 <section class="sticker-workshop" aria-label="Gifs e Figurinhas">
-  <header class="sticker-heading"><div><h2>Gifs e Figurinhas</h2><p>Use uma cena do projeto, encontre um GIF ou crie sua figurinha.</p></div><q-icon name="mdi-sticker-emoji" size="40px"/></header>
+  <header class="sticker-heading"><div><h2>GIFs e figurinhas</h2></div><q-icon name="mdi-sticker-emoji" size="40px"/></header>
   <nav class="sticker-tools" aria-label="Ferramentas de GIFs"><button v-for="tool in tools" :key="tool.id" type="button" :aria-pressed="view===tool.id" :disabled="!!busy" @click="view=tool.id"><q-icon :name="tool.icon" /> {{ tool.label }}</button></nav>
   <template v-if="view==='discover'">
-    <button class="sticker-banner" type="button" @click="view='edit'"><q-icon name="mdi-sticker-plus-outline" size="30px"/><span><strong>Figurinhas para WhatsApp</strong><small>Comece com um texto, uma foto ou um trecho de vídeo.</small></span><q-icon name="mdi-arrow-right" /></button>
-    <AitoGiphyGallery :access="access" :signed-in="signedIn" @login="emit('login')" @source="setSource"/>
+    <button class="sticker-banner" type="button" @click="view='edit'"><q-icon name="mdi-sticker-plus-outline" size="30px"/><span><strong>Figurinhas para WhatsApp</strong><small>{{ feeLabel }} por criação, com ou sem áudio.</small></span><q-icon name="mdi-arrow-right" /></button>
+    <q-expansion-item v-model="galleryOpen" class="sticker-discover" icon="mdi-image-multiple-outline" label="Biblioteca GIPHY">
+      <AitoGiphyGallery :access="access" :signed-in="signedIn" @login="emit('login')" @source="setSource"/>
+    </q-expansion-item>
   </template>
   <div v-if="view==='edit'" class="sticker-editor">
     <div class="sticker-fields">
       <h3>Origem da figurinha</h3>
       <div class="sticker-actions"><q-btn no-caps outline icon="mdi-folder-open-outline" label="Escolher arquivo" :disable="!!busy" @click="input.click()" /><q-btn flat no-caps icon="mdi-format-text" label="Criar do zero" @click="templateOpen=true" :disable="!!busy" /><input ref="input" hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/*" @change="selectFile"/></div>
-      <label v-if="sources.length">Cenas do projeto<select :value="sourceId || ''" :disabled="!!busy" @change="setSource(sources.find(s=>s.id===$event.target.value))"><option value="">Escolher cena…</option><option v-for="s in sources" :key="s.id" :value="s.id">{{ s.title }}</option></select></label>
+      <label v-if="sources.length">{{ studio === 'marketing' ? 'Imagens do projeto' : 'Cenas do projeto' }}<select :value="sourceId || ''" :disabled="!!busy" @change="setSource(sources.find(s=>s.id===$event.target.value))"><option value="">Escolher mídia…</option><option v-for="s in sources" :key="s.id" :value="s.id">{{ s.title }}</option></select></label>
       <template v-if="source"><label>Nome<input v-model="label" maxlength="100" :disabled="!!busy" /></label>
-        <label>Formato<select v-model="mode" :disabled="!!busy"><option value="sticker">Figurinha WebP · 512 × 512</option><option value="mp4">Vídeo MP4 com áudio</option><option value="gif">GIF animado</option></select></label>
+        <label>Formato<select v-model="mode" :disabled="!!busy"><option value="sticker">Figurinha sem áudio · WebP</option><option value="sticker-audio">Figurinha com áudio · MP4</option><option value="gif">GIF animado</option></select></label>
         <div class="sticker-times"><label v-if="!staticImage">Início (s)<input v-model.number="start" type="number" min="0" :max="knownLength || 600" step="0.1" :disabled="!!busy" /></label><label>Duração (s)<input v-model.number="length" type="number" min="0.1" :max="maxLength" step="0.1" :disabled="!!busy" /></label></div>
-        <label v-if="mode==='mp4'">Substituir áudio<input type="file" accept="audio/*" :disabled="!!busy" @change="selectAudio"/></label>
-        <div v-if="soundtrack && mode==='mp4'" class="sticker-times"><label>Início do áudio (s)<input v-model.number="audioStart" type="number" min="0" step="0.1" :disabled="!!busy" /></label><q-btn flat no-caps label="Usar áudio original" :disable="!!busy" @click="useOriginalAudio"/></div>
-        <small v-if="mode==='sticker'">A figurinha WebP é silenciosa. Para levar a cena com som ao WhatsApp, escolha MP4.</small>
-        <q-btn class="sticker-primary" unelevated no-caps icon="mdi-export" :loading="busy==='export'" :disable="!!busy || !validCut || !validAudio" label="Gerar arquivo" @click="render(mode,'export')" />
+        <label v-if="soundMode">{{ isVideo ? 'Substituir áudio do vídeo' : 'Adicionar áudio' }}<input type="file" accept="audio/*" :disabled="!!busy" @change="selectAudio"/></label>
+        <div v-if="soundtrack && soundMode" class="sticker-times"><label>Início do áudio (s)<input v-model.number="audioStart" type="number" min="0" max="600" step="0.1" :disabled="!!busy" /></label><q-btn flat no-caps :label="isVideo ? 'Usar áudio original' : 'Remover áudio'" :disable="!!busy" @click="useOriginalAudio"/></div>
+        <small v-if="soundMode">O arquivo com som é um vídeo MP4 de 512 × 512 px para compartilhar no WhatsApp.</small>
+        <q-btn class="sticker-primary" unelevated no-caps icon="mdi-export" :loading="busy==='export' || busy==='create'" :disable="!!busy || !!result || !validCut || !validAudio"
+          :label="paidMode ? 'Criar figurinha · '+feeLabel : 'Gerar GIF'" @click="requestExport" />
       </template>
     </div>
     <div class="sticker-stage"><div class="sticker-screen">
-      <video v-if="clipPreviewUrl" :src="clipPreviewUrl" controls playsinline :muted="mode!=='mp4'" aria-label="Prévia do trecho selecionado"/>
-      <video v-else-if="source && isVideo" ref="preview" :key="url" :src="url" :muted="!!soundtrack || mode!=='mp4'" controls playsinline @loadedmetadata="loaded" @play="playPreview" @pause="audioEl?.pause()" @timeupdate="endPreview" @seeked="syncAudio" />
+      <video v-if="clipPreviewUrl" :src="clipPreviewUrl" controls playsinline :muted="!soundMode" aria-label="Prévia do trecho selecionado"/>
+      <video v-else-if="source && isVideo" ref="preview" :key="url" :src="url" :muted="!!soundtrack || !soundMode" controls playsinline @loadedmetadata="loaded" @play="playPreview" @pause="audioEl?.pause()" @timeupdate="endPreview" @seeked="syncAudio" />
       <img v-else-if="source" :src="url" :alt="label"/><div v-else class="sticker-empty"><q-icon name="mdi-sticker-outline" size="54px"/><span>Prévia da figurinha</span></div>
-      </div><audio v-if="sound && mode==='mp4'" ref="audioEl" :src="sound" preload="metadata" @loadedmetadata="trackLength=$event.target.duration"/>
-      <div v-if="source" class="sticker-actions"><q-btn v-if="!clipPreviewUrl" flat no-caps icon="mdi-play-outline" label="Prévia do trecho" :loading="busy==='preview'" :disable="!!busy || !validCut || !validAudio" @click="render('mp4','preview')"/><q-btn v-else flat no-caps icon="mdi-rewind" label="Ver original" :disable="!!busy" @click="releasePreview"/><q-btn flat no-caps icon="mdi-movie-plus-outline" label="Adicionar cena" :disable="!!busy || !validCut || !validAudio" @click="render('mp4','scene')" /><q-btn flat no-caps icon="mdi-creation" label="Usar em vídeo com IA" :disable="!!busy || !validCut || !validAudio" @click="render('mp4','reference')" /></div>
+      </div><audio v-if="sound && soundMode" ref="audioEl" :src="sound" preload="metadata" @loadedmetadata="trackLength=$event.target.duration"/>
+      <div v-if="source" class="sticker-actions"><q-btn v-if="!clipPreviewUrl" flat no-caps icon="mdi-play-outline" label="Prévia do trecho" :loading="busy==='preview'" :disable="!!busy || !validCut || !validAudio" @click="render('mp4','preview')"/><q-btn v-else flat no-caps icon="mdi-rewind" label="Ver original" :disable="!!busy" @click="releasePreview"/><template v-if="studio === 'video'"><q-btn flat no-caps icon="mdi-movie-plus-outline" label="Adicionar cena" :disable="!!busy || !validCut || !validAudio" @click="render('mp4','scene')" /><q-btn flat no-caps icon="mdi-creation" label="Usar em vídeo com IA" :disable="!!busy || !validCut || !validAudio" @click="render('mp4','reference')" /></template></div>
       <div v-if="result" class="sticker-output"><strong>Arquivo gerado</strong><video v-if="fileType==='video/mp4'" :src="resultUrl" controls playsinline/><img v-else :src="resultUrl" alt="Resultado da exportação" />
         <div class="sticker-actions"><a :href="resultUrl" :download="result.name">{{ fileType==='image/webp' ? 'Salvar figurinha' : 'Salvar arquivo' }}</a><q-btn v-if="nativeShare" flat no-caps icon="mdi-share-variant-outline" label="Compartilhar" @click="share"/><a v-else href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer">Abrir WhatsApp Web ↗</a><q-btn v-if="copyImage || copySupported" flat no-caps :label="copyImage ? 'Copiar imagem' : 'Copiar arquivo'" @click="copy"/></div></div>
     </div>
@@ -241,6 +281,12 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
     <template v-else><p v-if="!posts.length && !morePosts">Nenhuma publicação por aqui ainda.</p><ul v-if="posts.length"><li v-for="post in posts" :key="post.id"><strong>{{ post.title }}</strong><a v-if="post.url" :href="post.url" target="_blank" rel="noopener noreferrer">Ver no GIPHY ↗</a><span v-else>{{ postStatus[post.status] || 'Em análise' }}</span></li></ul><q-btn v-if="morePosts" flat no-caps label="Carregar publicações" :loading="postsLoading" @click="loadPosts" /></template>
   </section>
   <p v-if="error || status" class="sticker-status" role="status">{{ error || status }}</p>
+  <q-btn v-if="insufficient" flat no-caps icon="mdi-wallet-outline" :label="walletId === 'platform' ? 'Ver carteira' : 'Recarregar AitoTokens'" @click="emit('wallet')" />
+  <q-dialog v-model="confirmFee"><q-card class="sticker-art aito-ai-theme" role="document">
+    <h3>Criar figurinha {{ soundMode ? 'com áudio' : 'sem áudio' }}?</h3>
+    <p>A criação custa <strong>{{ feeLabel }}</strong> na carteira selecionada. Salvar ou compartilhar o arquivo pronto é gratuito.</p>
+    <div class="sticker-actions"><q-btn flat no-caps label="Voltar" @click="confirmFee=false"/><q-btn unelevated no-caps class="sticker-primary" :label="'Confirmar por '+feeLabel" @click="confirmExport"/></div>
+  </q-card></q-dialog>
   <q-dialog v-model="templateOpen"><q-card class="sticker-art aito-ai-theme"><h3>Figurinha de texto</h3><label>Texto (até três linhas)<textarea v-model="lettering" maxlength="72" rows="3" placeholder="Escreva sua frase" /></label><label>Cor de fundo<input v-model="color" type="color" /></label><div class="sticker-actions"><q-btn flat no-caps label="Cancelar" @click="templateOpen=false"/><q-btn unelevated no-caps label="Aplicar" :disable="!lettering.trim()" @click="makeArt"/></div></q-card></q-dialog>
 </section>
 </template>
@@ -252,6 +298,8 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
 .sticker-tools button,.sticker-banner{border:1px solid var(--aito-ai-line);background:var(--aito-ai-panel);color:inherit;font:600 .93rem var(--aito-ai-font);border-radius:.65rem;padding:.62rem .85rem;cursor:pointer}
 .sticker-tools button[aria-pressed=true]{background:var(--aito-ai-purple-soft);color:var(--aito-ai-purple);border-color:var(--aito-ai-purple-line)}
 .sticker-banner{padding:1.1rem clamp(1rem,3vw,2rem);background:linear-gradient(100deg,var(--aito-ai-accent-soft),var(--aito-ai-panel));text-align:start}.sticker-banner>span{display:grid;flex:1}.sticker-banner strong{font-size:1.1rem}
+.sticker-discover{border:1px solid var(--aito-ai-line);border-radius:.75rem;overflow:hidden}.sticker-discover :deep(.q-expansion-item__content){padding:0 .8rem .8rem}
+.sticker-art p{margin:0}
 .sticker-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:1rem}.sticker-fields,.sticker-stage,.sticker-output,.sticker-art{display:grid;align-content:start;gap:.85rem;min-width:0}
 .sticker-workshop label,.sticker-art label{display:grid;gap:.35rem;font-weight:600}.sticker-workshop input:not([type=checkbox]),.sticker-workshop select,.sticker-art textarea{border:1px solid var(--aito-ai-line);background:var(--aito-ai-panel);border-radius:.55rem;padding:.65rem;color:inherit;font:inherit;width:100%;min-width:0}
 .sticker-times{display:flex;gap:.65rem}.sticker-times>*{flex:1;min-width:0}.sticker-primary{background:var(--aito-ai-accent);color:var(--aito-ai-on-accent)}

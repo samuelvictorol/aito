@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AitoGenerationIndicator from 'components/AitoGenerationIndicator.vue'
 import AitoAboutLink from 'components/AitoAboutLink.vue'
 import { useQuasar } from 'quasar'
@@ -27,8 +27,14 @@ import 'src/css/aitoia-theme.css'
 
 const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'))
 const AitoIAWallet = defineAsyncComponent(() => import('components/AitoIAWallet.vue'))
-const path = '/aitoia-marketing-studio'
+const AitoStudioTools = defineAsyncComponent(() => import('components/AitoStudioTools.vue'))
+const AitoImageCropper = defineAsyncComponent(() => import('components/AitoImageCropper.vue'))
 const route = useRoute()
+const router = useRouter()
+const toolsActive = computed(() => route.query.tab === 'ferramentas')
+const toolsVisited = ref(false)
+const toolsBusy = ref(false)
+watch(toolsActive, open => { if (open) toolsVisited.value = true }, { immediate: true })
 const $q = useQuasar()
 const { isDark } = useAitoIATheme()
 const drawerBreakpoint = 900
@@ -136,11 +142,20 @@ const selectionHint = computed(() => {
 const componentSources = computed(() => componentOrigin.value === 'url'
   ? componentUrl.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean) : componentFiles.value || [])
 const componentSourceReady = computed(() => !componentSources.value.length || componentPreview.value.length === componentSources.value.length)
-const locked = computed(() => busy.value || uploading.value || !!quote.value)
+const locked = computed(() => busy.value || toolsBusy.value || uploading.value || !!quote.value)
 const output = computed(() => images.value.find(image => image.id === imageId.value) || null)
 
-useAitoWorkGuard(busy, () => { blockedExit.value = true })
-watch(busy, active => { if (!active) blockedExit.value = false })
+const workInProgress = computed(() => busy.value || toolsBusy.value)
+useAitoWorkGuard(workInProgress, () => { blockedExit.value = true })
+watch(workInProgress, active => { if (!active) blockedExit.value = false })
+
+function chooseTab(id) {
+  if (locked.value) return
+  const query = { ...route.query }
+  if (id === 'ferramentas') query.tab = id
+  else { delete query.tab; delete query.ferramenta }
+  void router.push({ path: route.path, query, hash: route.hash })
+}
 
 function localAsset(item) { return { ...item, url: item.blob ? URL.createObjectURL(item.blob) : '' } }
 function componentAsset(item) {
@@ -241,6 +256,26 @@ const project = useAitoStudioProjects({
 })
 const { projects, activeId: projectId, loading: projectLoading, storageError, cloudState, createProject, openProject,
   deleteProject, renewProject, importProject, resolveProject, saveProject, atLimit } = project
+
+const toolSources = computed(() => [
+  ...images.value.map(item => ({ id: 'image-' + item.id, title: item.label, file: item.blob })),
+  ...references.value.map(item => ({ id: 'ref-' + item.id, title: item.label, file: item.blob })),
+  ...availableKit.value.filter(item => projectKit.value.some(part => part.id === item.id) || selectedKit.value.includes(item.id))
+    .flatMap(item => filesForComponent(item).map((file, index) => ({
+      id: 'component-' + item.id + '-' + index, title: item.label + ' · ' + (index + 1), file,
+    }))),
+].filter(item => item.file instanceof Blob))
+
+function addCroppedImage(file, size) {
+  if (!file || !size?.width || !size?.height || locked.value || projectLoading.value) return
+  const image = localAsset({ id: crypto.randomUUID(), blob: file, label: file.name,
+    format: { id: 'recorte', label: 'Recorte', width: size.width, height: size.height } })
+  images.value = [image, ...images.value]
+  imageId.value = image.id
+  chooseTab('imagens')
+  if (signedIn.value) void saveProject()
+  $q.notify({ type: 'positive', message: 'Recorte adicionado às imagens do projeto.' })
+}
 
 function importArchive(file) {
   return importProject(options => readStudioProject(file, 'marketing', options))
@@ -348,6 +383,7 @@ function pickReferences(event) {
 }
 
 function pasteReferences(event) {
+  if (toolsActive.value) return
   const files = Array.from(event.clipboardData?.files || []).filter(file => file.type.startsWith('image/'))
   if (!files.length) return
   event.preventDefault()
@@ -676,12 +712,24 @@ onBeforeUnmount(() => {
           <AitoProjectZipActions v-if="signedIn" :show-export="Boolean(projectId)" :disable-import="!accountId || locked || projectLoading || atLimit"
             :disable-export="!accountId || locked || projectLoading" @import="importArchive" @export="archiveProject" />
         </div>
+        <nav class="marketing__tabs" aria-label="Área do Estúdio de Marketing">
+          <q-tabs :model-value="toolsActive ? 'ferramentas' : 'imagens'" :dark="isDark" dense no-caps align="justify" indicator-color="transparent" @update:model-value="chooseTab">
+            <q-tab name="imagens" icon="mdi-image-multiple-outline" label="Imagens com IA" :disable="locked" />
+            <q-tab name="ferramentas" icon="mdi-tools" label="Ferramentas" :disable="locked" />
+          </q-tabs>
+        </nav>
         <p v-if="blockedExit" class="marketing__notice" role="status">Aguarde a conclusão antes de sair do estúdio.</p>
         <p v-if="catalogError" class="marketing__notice" role="status">Não foi possível carregar os formatos. <button type="button" @click="loadCatalog">Tentar novamente</button></p>
         <p v-else-if="catalog && !catalog.available" class="marketing__notice" role="status">A geração de imagens está temporariamente indisponível.</p>
         <p v-if="error" class="marketing__notice marketing__notice--error" role="alert">{{ error }}</p>
 
-        <div class="marketing__grid">
+        <AitoStudioTools v-if="toolsVisited" v-show="toolsActive" :key="accountId + ':' + projectId" studio="marketing"
+          :active="toolsActive" :dark="isDark" :section="route.query.ferramenta" :access="wallet.access" :signed-in="signedIn"
+          :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId" :sources="toolSources"
+          @login="showAuth('login')" @wallet="showWallet" @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event">
+          <template #crop><AitoImageCropper :sources="toolSources" :disabled="locked || projectLoading" @crop="addCroppedImage" /></template>
+        </AitoStudioTools>
+        <div v-show="!toolsActive" class="marketing__grid">
           <q-form class="marketing__panel marketing__form" @submit.prevent="quoteGeneration">
             <fieldset :disabled="locked">
               <legend>Formato</legend>
@@ -749,7 +797,7 @@ onBeforeUnmount(() => {
             </section>
           </section>
         </div>
-        <AitoMarketingStyles v-model="prompt" :disabled="locked || projectLoading" @applied="imagePromptInput?.focus()" />
+        <AitoMarketingStyles v-show="!toolsActive" v-model="prompt" :disabled="locked || projectLoading" @applied="imagePromptInput?.focus()" />
       </q-page>
     </q-page-container>
 
@@ -790,7 +838,7 @@ onBeforeUnmount(() => {
       </q-card>
     </q-dialog>
     <q-dialog :model-value="!!componentLightbox" @update:model-value="value => { if (!value) componentLightbox = null }"><q-card v-if="componentLightbox" :dark="isDark" class="aito-ai-theme marketing__lightbox"><header><strong>{{ componentLightbox.label }}</strong><q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar referência" /></header><img :src="componentLightbox.url" :alt="componentLightbox.label" /></q-card></q-dialog>
-    <AuthDialog v-if="authOpen" v-model="authOpen" :initial-mode="authMode" :return-path="path" :show-project-login="false" @authenticated="wallet.syncSession()" />
+    <AuthDialog v-if="authOpen" v-model="authOpen" :initial-mode="authMode" :return-path="route.fullPath" :show-project-login="false" @authenticated="wallet.syncSession()" />
     <AitoIAWallet v-if="walletOpen" v-model="walletOpen" :state="wallet" />
   </q-layout>
 </template>
@@ -811,6 +859,11 @@ onBeforeUnmount(() => {
 .marketing__main { width: min(1400px, 100%); margin-inline: auto; padding: clamp(22px, 3.5vw, 42px) clamp(12px, 2.6vw, 36px) max(28px, env(safe-area-inset-bottom)); }
 .marketing__intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 20px; }
 .marketing__intro h1 { min-width: 0; margin: 0; font-size: clamp(1.9rem, 4.6vw, 3rem); font-weight: 780; line-height: 1.1; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.marketing__tabs { width: min(32rem, 100%); margin-bottom: 1rem; padding: 4px; border: 1px solid var(--aito-ai-line); border-radius: .8rem; background: var(--aito-ai-panel); }
+.marketing__tabs :deep(.q-tab) { min-height: 42px; min-width: 0; color: var(--aito-ai-muted); border-radius: .55rem; }
+.marketing__tabs :deep(.q-tab__content) { flex-direction: row; gap: .45rem; }
+.marketing__tabs :deep(.q-tab__icon) { font-size: 1.15rem; width: 1.15rem; height: 1.15rem; }
+.marketing__tabs :deep(.q-tab--active) { color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
 .marketing p, .marketing small, .marketing__section-title span { color: var(--aito-ai-muted); }
 .marketing__grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 14px; }
 .marketing__panel, .marketing__dialog { padding: clamp(14px, 2.3vw, 22px); border: 1px solid var(--aito-ai-line); border-radius: 14px; color: var(--aito-ai-text); background: var(--aito-ai-surface); }

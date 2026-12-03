@@ -86,9 +86,18 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     const references = await Promise.all(rows(manifest.references, 6).map(async item => ({
       id: uuid(), label: text(item.label, 120), blob: await file(item.media, imageTypes),
     })))
-    const images = await Promise.all(rows(manifest.images, 200).map(async item => ({
-      id: uuid(), label: text(item.label, 120), blob: await file(item.media, imageTypes), format: formats.get(item.formatId) || format,
-    })))
+    const images = await Promise.all(rows(manifest.images, 200).map(async item => {
+      const blob = await file(item.media, imageTypes)
+      let imageFormat = formats.get(item.formatId) || format
+      if (item.formatId === 'recorte') {
+        if (blob?.type !== 'image/png' || blob.size < 24) throw invalid()
+        const header = new DataView(await blob.slice(16, 24).arrayBuffer())
+        const width = header.getUint32(0), height = header.getUint32(4)
+        if (!width || !height) throw invalid()
+        imageFormat = { id: 'recorte', label: 'Recorte', width, height }
+      }
+      return { id: uuid(), label: text(item.label, 120), blob, format: imageFormat }
+    }))
     if ([...references, ...images].some(item => !item.blob)) throw invalid()
     const palette = rows(manifest.palette, 10).filter(color => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))
     const projectKit = await Promise.all(rows(manifest.components, 12).map(async item => {

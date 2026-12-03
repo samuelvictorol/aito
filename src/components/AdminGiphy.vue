@@ -6,6 +6,7 @@ import { financeHeaders } from 'src/services/purchase-history'
 import { adminConfirmationHeaders } from 'src/services/adminConfirmation'
 import AdminPasswordDialog from './AdminPasswordDialog.vue'
 import AdminAitoProviderKeys from './AdminAitoProviderKeys.vue'
+import AdminStickerCharges from './AdminStickerCharges.vue'
 
 const labels = { published: 'Publicado', sending: 'Enviando', review: 'Em análise', failed: 'Recusado' }
 const states = Object.entries(labels).map(([value, label]) => ({ value, label }))
@@ -88,6 +89,7 @@ onBeforeUnmount(() => request?.abort())
       <q-btn flat no-caps size="sm" :label="row.hidden ? 'Restaurar na galeria' : 'Ocultar na galeria'" @click="ask(row)" />
     </article>
     <nav v-if="page || more" aria-label="Publicações"><q-btn flat no-caps :disable="loading || !page" label="Anterior" @click="load(page - 1)" /> {{ page + 1 }} <q-btn flat no-caps :disable="loading || !more" label="Próxima" @click="load(page + 1)" /></nav>
+    <AdminStickerCharges />
     <AdminPasswordDialog v-model="password" @verified="moderate">
       <p v-if="selected?.channel">Alterar o canal de publicação para @{{ selected.channel }}?</p>
       <p v-else>{{ selected?.row?.hidden ? 'Restaurar' : 'Ocultar' }} “{{ selected?.row?.title }}” na galeria Aito?</p>

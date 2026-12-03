@@ -82,13 +82,15 @@ test('video archive restores original cuts and remake results linked to saved vi
 test('marketing ZIP restores palette, images, references and selected reusable components', async () => {
   const original = { title: 'Campanha', formatId: 'feed', prompt: 'Criar campanha', palette: ['#AABBCC'],
     selectedKit: ['logo'], references: [{ label: 'Referência', blob: png }],
-    images: [{ id: 'image', label: 'Resultado', blob: png, format: { id: 'story' } }], imageId: 'image' }
+    images: [{ id: 'image', label: 'Resultado', blob: png, format: { id: 'story' } },
+      { id: 'crop', label: 'Recorte', blob: png, format: { id: 'recorte' } }], imageId: 'image' }
   const archive = await exportMarketingProject(original, [{ id: 'logo', label: 'Logo', text: 'Descrição', blob: png }])
   const copy = await readStudioProject(archive, 'marketing')
   assert.deepEqual(copy.palette, original.palette)
   assert.equal(copy.references[0].blob.size, png.size)
   assert.equal(copy.images[0].id, copy.imageId)
   assert.equal(copy.images[0].format.id, 'story')
+  assert.deepEqual(copy.images[1].format, { id: 'recorte', label: 'Recorte', width: 1, height: 1 })
   assert.equal(copy.projectKit[0].id, copy.selectedKit[0])
   assert.equal(copy.projectKit[0].text, 'Descrição')
 })

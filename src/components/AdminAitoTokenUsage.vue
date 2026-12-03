@@ -58,7 +58,7 @@ const providerLabels = { openai: 'OpenAI', higgsfield: 'Higgsfield', aito: 'Moto
 const providerIcons = { openai: 'mdi-message-text-outline', higgsfield: 'mdi-movie-open-play-outline', aito: 'mdi-download-circle-outline' }
 const providerBalanceKeys = { openai: 'openaiBalanceUsdCents', higgsfield: 'higgsfieldBalanceUsdCents' }
 const logStates = { applied: 'Concluída', reserved: 'Em processamento', released: 'Reserva liberada', reconciliation: 'Conciliação pendente' }
-const featureLabels = { aitoia_video_remake: 'Refazer vídeos · Geração', aitoia_video_remake_plan: 'Refazer vídeos · Preparação', insta_downloader: 'Baixar Reels' }
+const featureLabels = { aitoia_video_remake: 'Refazer vídeos · Geração', aitoia_video_remake_plan: 'Refazer vídeos · Preparação', insta_downloader: 'Baixar Reels', whatsapp_stickers: 'Figurinhas do WhatsApp' }
 const stateColors = { applied: 'teal-3', reserved: 'blue-3', released: 'grey-4', reconciliation: 'amber-4' }
 const optionList = labels => Object.entries(labels).map(([value, label]) => ({ label, value }))
 const sourceOptions = optionList(sourceLabels)
@@ -131,7 +131,7 @@ function usdCents(value) {
   return /^\d+(?:[.,]\d{1,2})?$/.test(raw) ? Math.round(Number(raw.replace(',', '.')) * 100) : NaN
 }
 const formatEvent = value => value && Number.isFinite(Date.parse(value)) ? eventDate.format(new Date(value)) : '—'
-const mediaUnits = { video: ['vídeo', 'vídeos'], image: ['imagem', 'imagens'], second: ['segundo', 'segundos'], audio: ['áudio', 'áudios'], character: ['caractere', 'caracteres'] }
+const mediaUnits = { video: ['vídeo', 'vídeos'], image: ['imagem', 'imagens'], second: ['segundo', 'segundos'], audio: ['áudio', 'áudios'], character: ['caractere', 'caracteres'], sticker: ['figurinha', 'figurinhas'] }
 function formatProviderUsage(row) {
   const labels = mediaUnits[row.unit]
   if (labels && Number.isFinite(row.quantity)) return `${numbers.format(row.quantity)} ${labels[row.quantity === 1 ? 0 : 1]}`
@@ -245,6 +245,7 @@ const selectedDetails = computed(() => {
   if (!row) return []
   return [
     { label: 'Requisição', value: requestReference(row) },
+    { label: 'Figurinha', value: row.feature === 'whatsapp_stickers' && (row.operation === 'sticker_creation_audio' ? 'Com áudio' : 'Sem áudio') },
     { label: 'ID da operação', value: row.operation !== requestReference(row) && row.operation },
     { label: 'ID do registro', value: row._id !== requestReference(row) && row._id },
     { label: 'Origem', value: sourceName(row.source) },
@@ -814,7 +815,10 @@ onBeforeUnmount(() => {
               <div><dt>Tokens de entrada em cache</dt><dd>{{ numbers.format(selectedLog.cachedTokens || 0) }}</dd></div>
             </template>
             <div v-if="selectedLog.quantity != null"><dt>Uso do provedor</dt><dd>{{ formatProviderUsage(selectedLog) }}</dd></div>
-            <div v-if="selectedLog.estimatedAitoTokens != null">
+            <div v-if="selectedLog.billedAitoTokens != null">
+              <dt>AitoTokens cobrados</dt><dd>{{ numbers.format(selectedLog.billedAitoTokens) }}</dd>
+            </div>
+            <div v-else-if="selectedLog.estimatedAitoTokens != null">
               <dt>AitoTokens consumidos</dt><dd>≈ {{ numbers.format(selectedLog.estimatedAitoTokens) }}</dd>
             </div>
           </dl>

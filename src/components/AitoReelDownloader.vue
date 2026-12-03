@@ -9,6 +9,7 @@ const props = defineProps({
   savedPreview: { type: Object, default: null },
   autoPreview: { type: Boolean, default: true },
   source: { type: String, default: 'studio' },
+  editLabel: { type: String, default: 'Recortar no Estúdio' },
   access: { type: Function, required: true },
   signedIn: Boolean,
   walletId: { type: String, default: 'web' },
@@ -66,6 +67,7 @@ async function refresh() {
     if (isStudio.value) {
       const { data } = await session.get(base + '/jobs', options())
       if (!current(signal)) return
+      if (!Array.isArray(data.data?.jobs)) throw Error('A lista de conversões está indisponível.')
       recent.value = data.data.jobs
       const active = recent.value.find(row => row.id === job.value?.id)
       if (active) selectJob(active)
@@ -268,7 +270,7 @@ onBeforeUnmount(stop)
       <div class="reel-tool__actions">
         <template v-if="job.status === 'ready' || videoFile">
           <button type="button" class="reel-tool__primary" :disabled="Boolean(busy)" @click="loadFile('download')"><q-spinner v-if="busy === 'download'" size="17px" /><q-icon v-else name="mdi-download" /> Baixar MP4</button>
-          <button type="button" :disabled="Boolean(busy)" @click="loadFile('edit')"><q-spinner v-if="busy === 'edit'" size="17px" /><q-icon v-else name="mdi-content-cut" /> Recortar no Estúdio</button>
+          <button type="button" :disabled="Boolean(busy)" @click="loadFile('edit')"><q-spinner v-if="busy === 'edit'" size="17px" /><q-icon v-else name="mdi-pencil-outline" /> {{ editLabel }}</button>
           <button v-if="!videoUrl" type="button" :disabled="Boolean(busy)" @click="loadFile('view')">Ver vídeo</button>
           <button v-if="canShare" type="button" @click="shareFile">Salvar no Fotos / compartilhar</button>
         </template>
