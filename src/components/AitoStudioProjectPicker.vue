@@ -49,7 +49,7 @@ const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || 
     </div>
     <small v-if="atLimit">Exclua um projeto para criar ou importar outro.</small>
     <small v-if="activeProject" role="status">
-      {{ cloudState === 'saved' ? 'Projeto salvo' : cloudState === 'saving' ? 'Sincronizando' : 'Cópia local' }} · expira em {{ date.format(activeProject.expiresAt) }}
+      <template v-if="cloudState === 'saving'">Sincronizando · </template>Expira em {{ date.format(activeProject.expiresAt) }}
     </small>
     <q-btn v-if="canRenew" outline no-caps color="teal-3" icon="mdi-calendar-plus" label="Prorrogar por 7 dias" :disable="disabled || loading" @click="emit('renew', activeId)" />
     <small v-if="storageError" class="aito-projects__error" role="status">{{ storageError }}</small>

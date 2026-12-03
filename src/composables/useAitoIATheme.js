@@ -2,7 +2,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Notify } from 'quasar'
 import { api } from 'boot/axios'
 
-const routes = new Set(['aito-ia', 'aito-ia-video-studio', 'aito-ia-marketing-studio', 'video-studio-tester'])
+const routes = new Set(['aito-ia', 'aito-ia-video-studio', 'aito-ia-gifs', 'aito-ia-marketing-studio', 'video-studio-tester'])
 const prefix = 'aitoia:theme:'
 const theme = ref('light')
 const active = ref(false)

@@ -45,12 +45,17 @@ export function videoModelSpecialty(model) {
 }
 
 const previewFamilies = new Set(videoCatalog.filter(item => item.type !== 'image').map(item => item.familyId || item.id))
+const variantCovers = new Set(['genjutsu-motion-transfer', 'genjutsu-light-object-swap',
+  'kling-3.0-turbo-text', 'kling-3.0-pro-text', 'kling-3.0-4k-text'])
 
 export function videoModelPreview(model) {
   const family = model?.familyId || model?.id
   if (!previewFamilies.has(family)) return null
   const asset = `/aitoia-model-previews/${family}`
-  return { cover: `${asset}.webp`, motion: `${asset}.mp4` }
+  const coverId = model?.id === 'genjutsu' && model.mode === 'genjutsu' && !model.referenceId ? 'genjutsu-motion-transfer'
+    : model?.id?.replace(/^(kling-3\.0-(?:pro|turbo|4k))-image$/, '$1-text')
+  const cover = variantCovers.has(coverId) ? `/aitoia-model-previews/${coverId}.webp` : `${asset}.webp`
+  return { cover, motion: `${asset}.mp4` }
 }
 
 export function studioVideoModels(catalog, { mode, hasVideo = false, imageCount = 0, hasAudio = false, maxSeconds }) {

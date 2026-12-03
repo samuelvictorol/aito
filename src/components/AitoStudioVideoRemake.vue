@@ -40,6 +40,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['busy', 'balance', 'wallet', 'login', 'append', 'recover', 'draft', 'component', 'ready', 'interact'])
 const composerOpen = defineModel('composerOpen', { type: Boolean, required: true })
+const composerFullscreen = defineModel('composerFullscreen', { type: Boolean, default: false })
 const root = '/aitoia/video/studio/remakes'
 const pendingStorageKey = 'aitoia-video-remakes-pending'
 const pendingLifetime = AITOIA_RETENTION_MS
@@ -662,7 +663,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="aito-remake" aria-label="Refazer vídeos">
-    <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" title="Refazer vídeos" icon="mdi-movie-roll"
+    <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" title="Refazer vídeos" icon="mdi-movie-roll"
       :subtitle="action?.kind === 'split' ? 'Dividindo o vídeo…' : selectedFile?.name" @interact="emit('interact')">
       <template #action>
         <button v-if="!projectScope && !blocked" class="aito-remake__cta" type="button" @click="emit('login')">
@@ -711,7 +712,7 @@ onBeforeUnmount(() => {
                 <q-item-section><q-item-label>{{ scope.opt.title }}</q-item-label><q-item-label caption>{{ scope.opt.type }}</q-item-label></q-item-section>
               </q-item>
             </template>
-            <template #no-option><q-item><q-item-section>Adicione um objeto em Projetos e componentes.</q-item-section></q-item></template>
+            <template #no-option><q-item><q-item-section>Adicione um objeto pelo menu do projeto.</q-item-section></q-item></template>
           </q-select>
           <label class="aito-remake__quality">Resolução preferida
             <select v-model="resolution" :disabled="locked">

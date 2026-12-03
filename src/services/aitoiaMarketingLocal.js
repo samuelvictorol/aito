@@ -100,10 +100,11 @@ export async function loadMarketingReferenceUrl(value, maxBytes, signal) {
 }
 
 export async function exportMarketingImage(image, { width, height }) {
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(image.mimeType) || typeof image.data !== 'string') {
+  const blob = image instanceof Blob
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(blob ? image.type : image?.mimeType) || (!blob && typeof image.data !== 'string')) {
     throw new Error('A geração não retornou uma imagem válida.')
   }
-  const original = new Blob([Uint8Array.from(atob(image.data), byte => byte.charCodeAt(0))], { type: image.mimeType })
+  const original = blob ? image : new Blob([Uint8Array.from(atob(image.data), byte => byte.charCodeAt(0))], { type: image.mimeType })
   const bitmap = await createImageBitmap(original)
   try {
     const canvas = document.createElement('canvas')

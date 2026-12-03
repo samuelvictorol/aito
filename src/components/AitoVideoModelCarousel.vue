@@ -17,7 +17,7 @@ const hoveredPreview = ref('')
 const focusedPreview = ref('')
 const blocks = computed(() => looping.value ? [-1, 0, 1] : [0])
 const preview = computed(() => !props.active || reducedMotion.value || dragging.value ? '' : hoveredPreview.value || focusedPreview.value)
-const cardIds = computed(() => props.cards.map(card => card.id).join('|'))
+const cardIds = computed(() => props.cards.map(card => card.key || card.id).join('|'))
 let middle
 let motion
 let resizeObserver
@@ -205,7 +205,7 @@ onBeforeUnmount(() => {
       <div class="model-carousel__track">
         <div v-for="block in blocks" :key="block" :ref="block === 0 ? setMiddle : undefined" class="model-carousel__group"
           :aria-hidden="block === 0 ? undefined : 'true'">
-          <article v-for="item in cards" :key="item.id" class="model-carousel__card"
+          <article v-for="item in cards" :key="item.key || item.id" class="model-carousel__card"
             :class="{ 'model-carousel__card--selected': selectedId === item.id }"
             @pointerenter="$event.pointerType !== 'touch' && !dragging && (hoveredPreview = previewKey(block, item.id))"
             @pointerleave="hoveredPreview = ''">
@@ -216,6 +216,7 @@ onBeforeUnmount(() => {
               <p>{{ item.summary }}</p>
               <div class="model-carousel__meta">
                 <span v-if="item.perSecond" class="model-carousel__rate" title="Custo de referência do estúdio">A partir de {{ item.perSecond }}/s</span>
+                <span v-else class="model-carousel__rate">Preço sob consulta</span>
                 <span>{{ item.requirement }}</span>
               </div>
             </div>
@@ -225,6 +226,13 @@ onBeforeUnmount(() => {
               <q-tooltip :delay="350">{{ item.summary }}</q-tooltip>
               <q-icon :name="selectedId === item.id ? 'mdi-check-circle' : 'mdi-arrow-top-right'" size="18px" aria-hidden="true" />
             </button>
+            <label v-if="item.variants?.length > 1" class="model-carousel__variants" @pointerdown.stop @keydown.left.stop @keydown.right.stop>
+              Modalidade
+              <select :aria-label="'Modalidade de ' + item.name" :value="item.id" :tabindex="block === 0 ? undefined : -1"
+                :disabled="disabled" @change="emit('select', $event.target.value)">
+                <option v-for="variant in item.variants" :key="variant.id" :value="variant.id">{{ variant.label }}</option>
+              </select>
+            </label>
           </article>
         </div>
       </div>
@@ -255,6 +263,8 @@ onBeforeUnmount(() => {
 .model-carousel__content p { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--aito-ai-muted); font-size: .79rem; line-height: 1.35; }
 .model-carousel__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; color: var(--aito-ai-accent); font-size: .72rem; }
 .model-carousel__rate { padding: 2px 5px; border-radius: 4px; color: var(--aito-ai-gold); background: var(--aito-ai-gold-soft); font-weight: 650; }
+.model-carousel__variants { position: relative; display: grid; gap: 3px; margin: 0 6px 7px; font-size: .72rem; color: var(--aito-ai-muted); }
+.model-carousel__variants select { min-width: 0; width: 100%; min-height: 32px; padding: 2px 5px; border: 1px solid var(--aito-ai-line); border-radius: 5px; background: var(--aito-ai-surface); color: var(--aito-ai-text); font: inherit; }
 .model-carousel__card-action { position: absolute; inset: 0; display: flex; justify-content: flex-end; align-items: flex-start; padding: 10px; border: 0; border-radius: inherit; color: var(--aito-ai-text); background: transparent; cursor: pointer; }
 .model-carousel__card-action:focus-visible { outline: 2px solid var(--aito-ai-purple); outline-offset: -2px; }
 .model-carousel__card-action :deep(.q-icon) { width: 27px; height: 27px; border-radius: 7px; background: var(--aito-ai-overlay); }

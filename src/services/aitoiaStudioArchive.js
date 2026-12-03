@@ -99,7 +99,9 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
         blob: normalized.file || undefined, selected: item.selected === true }
     }))
     if (manifest.version === 1 && (projectKit.filter(item => item.selected).length > 6 || references.length + projectKit.filter(item => item.selected && item.blob).length > 6)) throw invalid()
-    return { title, formatId: format.id, prompt: text(manifest.prompt, 20000), palette, references, images,
+    return { title, formatId: format.id, prompt: text(manifest.prompt, 24000), palette, references, images,
+      imageModelId: text(manifest.imageModelId, 180), modelResolution: text(manifest.modelResolution, 32),
+      imageQuantity: Number.isInteger(manifest.imageQuantity) && manifest.imageQuantity >= 1 && manifest.imageQuantity <= 10 ? manifest.imageQuantity : 1,
       projectKit: projectKit.map(({ selected: _selected, ...item }) => item),
       selectedKit: projectKit.filter(item => item.selected).map(item => item.id), imageId: images[manifest.selectedImage]?.id }
   }
@@ -190,6 +192,7 @@ export function exportMarketingProject(project, components = []) {
     return { label, media: add(blob, `midias/${prefix}-${index + 1}`), formatId: format?.id }
   })
   const manifest = { format: 'aitoia-marketing', version: 2, title: project.title, formatId: project.formatId, prompt: project.prompt,
+    imageModelId: project.imageModelId, modelResolution: project.modelResolution, imageQuantity: project.imageQuantity,
     palette: project.palette, references: exportMedia(project.references || [], 'referencia'),
     images: exportMedia(project.images || [], 'imagem'), selectedImage: project.images?.findIndex(item => item.id === project.imageId),
     components: components.map((component, index) => {

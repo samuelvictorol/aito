@@ -1,5 +1,6 @@
 import { productRouteAliases } from '../data/productRouteAliases.js'
 
+const videoStudio = () => import('pages/AitoIAVideoStudioPage.vue')
 const routes = [
   ...Object.entries(productRouteAliases).map(([path, destination]) => ({
     path, redirect: to => ({ path: destination, query: to.query, hash: to.hash }),
@@ -43,7 +44,8 @@ const routes = [
   { path: '/links', name: 'bio-links', component: () => import('pages/AitoLinksPage.vue') },
   { path: '/ajuda', name: 'aito-help', component: () => import('pages/AitoHelpPage.vue') },
   { path: '/ajuda/:guideId(chat|video|marketing)', name: 'aito-help-guide', props: true, component: () => import('pages/AitoHelpPage.vue') },
-  { path: '/estudio-de-video', name: 'aito-ia-video-studio', component: () => import('pages/AitoIAVideoStudioPage.vue') },
+  { path: '/estudio-de-video', name: 'aito-ia-video-studio', component: videoStudio },
+  { path: '/gifs-e-figurinhas', name: 'aito-ia-gifs', component: videoStudio },
   { path: '/videostudio-tester', name: 'video-studio-tester', meta: { requiresAuth: 'admin' }, component: () => import('pages/AitoIAVideoStudioPage.vue') },
   { path: '/aitoia-marketing-studio', name: 'aito-ia-marketing-studio', component: () => import('pages/AitoIAMarketingStudioPage.vue') },
   { path: '/whatsappbotbuilder', name: 'whatsappbotbuilder-product', redirect: to => ({ path: '/whatsapp-solucoes', query: to.query, hash: to.hash }) },

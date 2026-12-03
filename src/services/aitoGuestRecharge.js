@@ -1,4 +1,4 @@
-const guestRoutes = new Set(['aito-ia', 'aito-ia-video-studio', 'aito-ia-marketing-studio'])
+const guestRoutes = new Set(['aito-ia', 'aito-ia-video-studio', 'aito-ia-gifs', 'aito-ia-marketing-studio'])
 
 export const GUEST_RECHARGE_DELAY = 3000
 

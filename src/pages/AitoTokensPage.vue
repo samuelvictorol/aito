@@ -5,6 +5,7 @@ import { usePublicAccount } from 'src/composables/usePublicAccount'
 import { api } from 'boot/axios'
 import AuthDialog from 'components/AuthDialog.vue'
 import AitoIAWallet from 'components/AitoIAWallet.vue'
+import AitoModelPricing from 'components/AitoModelPricing.vue'
 import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
 import { aitoTokens, brl, usd, useAitoIA } from 'src/composables/useAitoIA'
 import { aitoTokenPackagePresentation } from 'src/services/aitoTokenPackagePresentation'
@@ -78,6 +79,7 @@ const questions = publicPages['/aitotokens'].faq
         <strong>AitoSoftwares</strong>
       </router-link>
       <a href="#pacotes">Pacotes</a>
+      <a href="#precos-modelos">Preços dos modelos</a>
       <router-link :to="accountPath || '/app'">{{ accountPath ? 'Minha conta' : 'Área do cliente' }} <q-icon name="mdi-arrow-top-right" /></router-link>
     </header>
 
@@ -86,7 +88,7 @@ const questions = publicPages['/aitotokens'].faq
         <p class="tokens-landing__tag">Créditos de IA</p>
         <h1 id="aitotokens-title">Aito<span>Tokens</span></h1>
         <p class="tokens-landing__lead">Um saldo pré-pago para conversar, criar imagens e produzir vídeos com IA.</p>
-        <p>Use OpenAI e Higgsfield no Chat e nos estúdios da Aito. Você decide quando recarregar e paga em reais, sem mensalidade.</p>
+        <p>Use AitoTokens no Chat IA, no AitoCodex para programar com o Codex sem assinatura, nos estúdios de Vídeo e Marketing e nos agentes de IA das Soluções para WhatsApp Desktop. Recarregue em reais conforme o uso.</p>
         <div class="tokens-landing__actions">
           <a class="tokens-landing__button" href="#pacotes">Ver pacotes <q-icon name="mdi-arrow-down" /></a>
           <router-link class="tokens-landing__link" to="/aitoia">Abrir AitoIA <q-icon name="mdi-message-text-outline" /></router-link>
@@ -122,6 +124,7 @@ const questions = publicPages['/aitotokens'].faq
       </ul>
     </section>
 
+    <AitoModelPricing class="tokens-landing__section" />
     <section class="tokens-landing__section" aria-labelledby="tokens-flow-title">
       <h2 id="tokens-flow-title">Como funciona</h2>
       <div class="tokens-landing__steps">

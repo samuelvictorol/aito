@@ -95,6 +95,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     const current = () => Boolean(owner && session.value === owner && localStorage.getItem(owner.tokenKey) === owner.token)
     function endpoint(path) {
       if (!current()) throw new DOMException('Sua sessão mudou.', 'AbortError')
+      if (['/giphy/config', '/giphy/export', '/giphy/publications', '/giphy/gallery'].includes(path)) return path
       if (!path.startsWith('/aitoia/')) throw new TypeError('Rota AitoIA inválida.')
       return owner.kind === 'admin' ? `/admin${path}` : path
     }

@@ -32,6 +32,11 @@ export function forgetLocalGeneration(owner, generation) {
   if (generation.id) removedGeneration.value = { owner, id: generation.id, requestId: generation.requestId }
 }
 
+export function setMarketingJobStatus(owner, requestId, status) {
+  const row = localGenerationActivity.value.find(item => item.owner === owner && item.requestId === requestId && item.source === 'marketing')
+  if (row && row.status !== status) update({ ...row, status })
+}
+
 export async function followGeneration(owner, path, options, current, submit) {
   const route = routes[path]
   if (!owner || !route) return submit()
@@ -43,7 +48,7 @@ export async function followGeneration(owner, path, options, current, submit) {
     const response = await submit()
     if (current() && !options?.signal?.aborted) {
       const job = response.data?.data
-      if (video) update({ ...row, id: job?.id, status: job?.status || 'submitting', modelLabel: job?.modelLabel })
+      if (video || (route.source === 'marketing' && job?.requestId && job.status)) update({ ...row, id: job?.id, status: job?.status || 'submitting', modelLabel: job?.modelLabel })
       else update({ ...row, status: 'completed' })
     } else dismiss(owner, requestId)
     return response

@@ -54,7 +54,7 @@ async function copyStyle(style) {
       <q-icon class="style-guide__chevron" name="mdi-chevron-down" size="22px" aria-hidden="true" />
     </summary>
     <div v-if="expanded" class="style-guide__body">
-      <p>Escolha um estilo para adicioná-lo à descrição {{ medium === 'scene' ? 'da cena' : 'da imagem' }} e copiar o prompt.</p>
+      <p v-if="medium !== 'scene'">Escolha um estilo para adicioná-lo à descrição da imagem e copiar o prompt.</p>
       <ul class="style-guide__grid">
         <li>
           <figure class="style-guide__original">

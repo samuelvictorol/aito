@@ -6,6 +6,7 @@ import AitoIAWallet from './AitoIAWallet.vue'
 import { aitoTokenCost, useAitoIA } from 'src/composables/useAitoIA'
 import 'src/css/aitoia-theme.css'
 import AitoTokenHistory from './AitoTokenHistory.vue'
+import AitoModelPricing from './AitoModelPricing.vue'
 
 const wallet = useAitoIA({ chatHistory: false })
 const rechargeOpen = ref(false)
@@ -64,6 +65,7 @@ onMounted(load)
       </div>
       <AitoTokenHistory :license-id="wallet.licenseId" :rows="wallet.history" />
     </article>
+    <AitoModelPricing dark />
   </section>
 </template>
 

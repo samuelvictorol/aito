@@ -16,6 +16,7 @@
     "prebuild": "npm ci --prefix communications/frontend --ignore-scripts --no-audit --no-fund"
   },
   "dependencies": {
+    "@giphy/js-fetch-api": "^5.8.0",
     "@mediabunny/aac-encoder": "1.66.0",
     "@quasar/extras": "^1.16.4",
     "axios": "^1.2.1",

@@ -56,7 +56,7 @@ const platform = typeof navigator === 'undefined' ? 'desktop' : installPlatform(
 const inlineInstall = computed(() => route.name === 'landing-3d' || route.name === 'bio-links')
 const isAitoManifest = computed(() => siteManifest(route).url === '/aitoia.webmanifest')
 const hasInstallShortcut = computed(() => route.name === 'landing-3d' || offersAitoInstall(route) ||
-  (route.name !== 'aito-ia-video-studio' && Boolean(installEvent.value)))
+  (!['aito-ia-video-studio', 'aito-ia-gifs'].includes(route.name) && Boolean(installEvent.value)))
 const floatingActionsAllowed = computed(() => route.name !== 'landing-3d' || landingEdgeActionsVisible.value)
 const canPromoteInstall = computed(() => floatingActionsAllowed.value && !installDismissed.value && isAitoManifest.value && !installed.value && !screenLoading.value && !maintenance.value && !checkingAvailability.value && hasInstallShortcut.value)
 const customerSession = ref(false)

@@ -17,6 +17,8 @@ import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
 import { useStudioDrawerAutoOpen } from 'src/composables/useStudioDrawerAutoOpen'
 import { downloadAitoIAFile } from 'src/services/aitoiaArchive'
+import { checkImageReference, putImageReference } from 'src/services/aitoiaVideoRemote'
+import { setMarketingJobStatus } from 'src/services/aitoiaGenerationActivity'
 import { accessMarketingKit, exportMarketingImage, loadMarketingReferenceUrl, marketingFormats, prepareMarketingReference, readMarketingImage } from 'src/services/aitoiaMarketingLocal'
 import { exportMarketingProject, readStudioProject } from 'src/services/aitoiaStudioArchive'
 import { filesForComponent, normalizeComponent, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
@@ -44,6 +46,14 @@ const catalog = ref(null)
 const catalogLoading = ref(false)
 const catalogError = ref(false)
 const formatId = ref('feed')
+const openaiModel = 'openai'
+const imageModelId = ref(openaiModel)
+const modelResolution = ref('')
+const imageQuantity = ref(1)
+const pendingImageJob = shallowRef(null)
+const jobMessage = ref('')
+const jobCheck = ref(0)
+const jobMissing = ref(false)
 const prompt = ref('')
 const imagePromptInput = ref(null)
 const references = shallowRef([])
@@ -91,7 +101,22 @@ const formats = computed(() => {
   return catalog.value.formats.map(item => ({ ...item, icon: marketingFormats.find(entry => entry.id === item.id)?.icon || 'mdi-image-outline' }))
 })
 const format = computed(() => formats.value.find(item => item.id === formatId.value) || formats.value[0])
-const maxReferences = computed(() => catalog.value?.maxReferences || 6)
+const imageModels = computed(() => catalog.value?.imageModels || [])
+const selectedModel = computed(() => imageModels.value.find(model => model.id === imageModelId.value))
+const modelAvailable = computed(() => catalog.value?.available && (imageModelId.value === openaiModel
+  ? catalog.value.openaiAvailable !== false : Boolean(selectedModel.value)))
+const maxReferences = computed(() => selectedModel.value?.maxReferences ?? (catalog.value?.maxReferences || 6))
+const promptLimit = computed(() => selectedModel.value?.promptLimit || 20000)
+watch([selectedModel, modelResolution, imageQuantity], ([model]) => {
+  if (!model) return
+  if (!model.resolutions.includes(modelResolution.value)) modelResolution.value = model.resolutions[0] || ''
+  if (!model.quantityOptions.includes(imageQuantity.value)) imageQuantity.value = model.minImages
+})
+watch([imageModels, imageModelId], () => {
+  if (!catalog.value || imageModels.value.some(model => model.id === imageModelId.value)) return
+  if (catalog.value.openaiAvailable === false && imageModels.value.length) imageModelId.value = imageModels.value[0].id
+  else imageModelId.value = openaiModel
+})
 const maxReferenceBytes = computed(() => catalog.value?.maxReferenceBytes || 786432)
 const maxComponents = computed(() => catalog.value?.maxComponents || 6)
 const maxPaletteColors = computed(() => catalog.value?.maxPaletteColors || 10)
@@ -99,6 +124,15 @@ const availableKit = computed(() => [...kit.value, ...projectKit.value])
 const activeKit = computed(() => availableKit.value.filter(item => selectedKit.value.includes(item.id)))
 const componentReferences = computed(() => activeKit.value.flatMap(item => filesForComponent(item)))
 const referenceCount = computed(() => references.value.length + componentReferences.value.length)
+const selectionHint = computed(() => {
+  const min = selectedModel.value?.minReferences || 0
+  if (referenceCount.value < min) return 'Adicione pelo menos ' + min + (min === 1 ? ' referência.' : ' referências.')
+  if (referenceCount.value > maxReferences.value) return maxReferences.value
+    ? 'Selecione até ' + maxReferences.value + ' referências para este modelo.'
+    : 'Remova as referências ou escolha uma modalidade de edição.'
+  if (prompt.value.length > promptLimit.value) return 'Reduza a descrição para até ' + promptLimit.value.toLocaleString('pt-BR') + ' caracteres.'
+  return ''
+})
 const componentSources = computed(() => componentOrigin.value === 'url'
   ? componentUrl.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean) : componentFiles.value || [])
 const componentSourceReady = computed(() => !componentSources.value.length || componentPreview.value.length === componentSources.value.length)
@@ -181,14 +215,19 @@ watch(accountId, async (id, previous) => {
 const stripUrl = ({ url: _url, previews: _previews, ...asset }) => asset
 const project = useAitoStudioProjects({
   studio: 'marketing', accountId, localOnly: adminMode, busy: locked, defaultName: 'Projeto de marketing',
-  watch: [projectTitle, formatId, prompt, references, selectedKit, projectKit, palette, images, imageId],
+  watch: [projectTitle, formatId, prompt, references, selectedKit, projectKit, palette, images, imageId, imageModelId, modelResolution, imageQuantity, pendingImageJob],
   snapshot: () => ({ title: projectTitle.value, formatId: formatId.value, prompt: prompt.value,
     references: references.value.map(stripUrl), selectedKit: [...selectedKit.value], projectKit: projectKit.value.map(stripUrl), palette: [...palette.value],
-    images: images.value.map(stripUrl), imageId: imageId.value }),
+    images: images.value.map(stripUrl), imageId: imageId.value, imageModelId: imageModelId.value, modelResolution: modelResolution.value,
+    imageQuantity: imageQuantity.value, pendingImageJob: pendingImageJob.value }),
   restore(saved) {
     clearProjectMedia()
     projectTitle.value = saved?.title || ''
     formatId.value = saved?.formatId || 'feed'
+    imageModelId.value = saved?.imageModelId || (catalog.value?.openaiAvailable === false ? imageModels.value[0]?.id : null) || openaiModel
+    modelResolution.value = saved?.modelResolution || ''
+    imageQuantity.value = saved?.imageQuantity || 1
+    pendingImageJob.value = /^[a-f\d-]{36}$/i.test(saved?.pendingImageJob?.requestId || '') ? saved.pendingImageJob : null
     prompt.value = saved?.prompt || ''
     references.value = (saved?.references || []).map(localAsset)
     selectedKit.value = saved?.selectedKit || []
@@ -406,7 +445,7 @@ async function removeComponent(item) {
 
 async function quoteGeneration() {
   if (!signedIn.value) { showAuth(); return }
-  if (locked.value || projectLoading.value || !prompt.value.trim() || !catalog.value?.available || !accountId.value) return
+  if (locked.value || pendingImageJob.value || projectLoading.value || selectionHint.value || !prompt.value.trim() || !modelAvailable.value || !accountId.value) return
   if (activeKit.value.length > maxComponents.value || referenceCount.value > maxReferences.value) {
     error.value = `A geração aceita até ${maxComponents.value} componentes e ${maxReferences.value} imagens no total. Ajuste a seleção para enviar todos os anexos.`
     return
@@ -418,8 +457,19 @@ async function quoteGeneration() {
   operation = controller
   const input = { walletId: walletId.value, format: format.value.id, referenceCount: referenceCount.value }
   try {
+    if (selectedModel.value) {
+      const tokens = []
+      const files = [...references.value.map(item => item.blob), ...componentReferences.value]
+      for (const file of files) {
+        const blob = await prepareMarketingReference(await visualComponentFile(file), maxReferenceBytes.value)
+        const { data } = await access.post('/aitoia/video/references', { walletId: input.walletId, contentType: checkImageReference(blob), sizeBytes: blob.size }, { signal: controller.signal })
+        tokens.push(await putImageReference(blob, data.data, controller.signal))
+      }
+      Object.assign(input, { model: imageModelId.value, resolution: modelResolution.value, count: imageQuantity.value, imageReferenceTokens: tokens,
+        prompt: prompt.value.trim(), components: activeKit.value.map(item => item.text || item.label), palette: [...palette.value] })
+    }
     const { data } = await access.post('/aitoia/marketing/quote', input, { signal: controller.signal })
-    if (access.current() && !controller.signal.aborted) quote.value = { ...input, ...data.data }
+    if (access.current() && !controller.signal.aborted) quote.value = { ...input, ...data.data, requestId: crypto.randomUUID() }
   } catch (cause) {
     if (!controller.signal.aborted) error.value = cause.response?.data?.message || 'Não foi possível calcular o valor da geração.'
   } finally { busy.value = false; operation = null }
@@ -438,13 +488,21 @@ async function generate() {
   busy.value = true
   error.value = ''
   try {
+    if (confirmed.model) {
+      const { requestId, ...body } = confirmed
+      pendingImageJob.value = { requestId, format: { ...imageFormat }, label: confirmed.prompt.replace(/\s+/g, ' ').slice(0, 60), submittedAt: Date.now() }
+      await saveProject()
+      if (storageError.value) { pendingImageJob.value = null; throw Error(storageError.value) }
+      await access.post('/aitoia/marketing/generations', body, { signal: controller.signal, headers: { 'X-Aito-Request-Id': requestId } })
+      return
+    }
     if (selectedReferences.length !== confirmed.referenceCount || selectedReferences.length > maxReferences.value) throw Error('As referências mudaram. Confira a seleção antes de gerar.')
     const encoded = await Promise.all(selectedReferences.map(async file => readMarketingImage(
       await prepareMarketingReference(await visualComponentFile(file), maxReferenceBytes.value))))
     const { data } = await access.post('/aitoia/marketing/generations', {
       walletId: confirmed.walletId, format: confirmed.format, maxBilledUsdCents: confirmed.maxBilledUsdCents,
       prompt: prompt.value.trim(), references: encoded, components, palette: palette.value,
-    }, { signal: controller.signal, headers: { 'X-Aito-Request-Id': crypto.randomUUID() } })
+    }, { signal: controller.signal, headers: { 'X-Aito-Request-Id': confirmed.requestId } })
     const blob = await exportMarketingImage(data.data.image, imageFormat)
     if (!access.current() || controller.signal.aborted) return
     const id = crypto.randomUUID()
@@ -454,13 +512,81 @@ async function generate() {
     imageId.value = id
     await saveProject()
   } catch (cause) {
-    if (!controller.signal.aborted) error.value = cause.response?.data?.message || 'Não foi possível concluir a imagem. Confira seu saldo antes de tentar novamente.'
+    const statusCode = cause.response?.status
+    if (pendingImageJob.value?.requestId === confirmed.requestId && statusCode >= 400 && statusCode < 500 && ![408, 429].includes(statusCode)) pendingImageJob.value = null
+    if (!controller.signal.aborted) error.value = cause.response?.data?.message || cause.message || 'Não foi possível concluir a imagem.'
   } finally {
     busy.value = false
     operation = null
     if (!controller.signal.aborted) wallet.refreshStatus({ silent: true })
   }
 }
+
+watch([pendingImageJob, projectLoading, projectId, accountId, busy, jobCheck], ([job, loading, project, owner, working], _, onCleanup) => {
+  jobMissing.value = false
+  jobMessage.value = ''
+  if (!job || !project || !owner || loading || working) return
+  const access = wallet.access()
+  const controller = new AbortController()
+  const signal = controller.signal
+  const current = () => !signal.aborted && access.current() && projectId.value === project && pendingImageJob.value?.requestId === job.requestId
+  let timer
+  let delay = 1800
+  onCleanup(() => { controller.abort(); clearTimeout(timer) })
+  async function poll() {
+    jobMessage.value = 'Acompanhando a geração…'
+    try {
+      const endpoint = '/aitoia/marketing/jobs/' + job.requestId
+      const { data } = await access.get(endpoint, { signal })
+      if (!current()) return
+      const result = data.data
+      setMarketingJobStatus(owner, job.requestId, result.status)
+      if (result.status === 'failed') {
+        pendingImageJob.value = null
+        error.value = result.message || 'O provedor encerrou a geração sem entregar imagens.'
+        await saveProject()
+        await wallet.refreshStatus({ silent: true })
+        return
+      }
+      if (result.status === 'completed') {
+        if (!Number.isInteger(result.imageCount) || result.imageCount < 1) throw Error('O provedor ainda não disponibilizou os arquivos.')
+        const batch = []
+        for (let index = 0; index < result.imageCount; index++) {
+          const id = job.requestId + '-' + index
+          if (images.value.some(image => image.id === id)) continue
+          jobMessage.value = 'Salvando imagem ' + (index + 1) + ' de ' + result.imageCount + '…'
+          const response = await access.get(endpoint + '/images/' + index, { signal, responseType: 'blob' })
+          const blob = await exportMarketingImage(response.data, job.format)
+          if (!current()) return
+          batch.push({ id, blob, format: job.format, label: result.imageCount > 1 ? job.label + ' · ' + (index + 1) : job.label,
+            ...(index === 0 && { billed: result.billedUsdCents }) })
+        }
+        if (!current()) return
+        images.value = [...batch.map(localAsset), ...images.value]
+        if (batch.length) imageId.value = batch[0].id
+        if (!projectTitle.value || projectTitle.value === 'Projeto de marketing') projectTitle.value = job.label
+        pendingImageJob.value = null
+        await saveProject()
+        await wallet.refreshStatus({ silent: true })
+        return
+      }
+      jobMessage.value = result.status === 'reconciliation' ? 'O provedor está conciliando esta geração.' : 'Imagens na fila de geração.'
+      delay = Math.min(delay * 1.4, 12000)
+    } catch (cause) {
+      if (!current()) return
+      const code = cause.response?.status
+      if ([404, 410].includes(code) && Date.now() - job.submittedAt > 60000) {
+        jobMessage.value = code === 410 ? 'Os arquivos desta geração expiraram.' : 'A solicitação ainda não foi localizada no provedor.'
+        jobMissing.value = true
+        return
+      }
+      jobMessage.value = 'O resultado ainda não está disponível. A consulta será repetida.'
+      delay = Math.min(delay * 2, 30000)
+    }
+    if (current()) timer = setTimeout(poll, delay)
+  }
+  void poll()
+}, { immediate: true })
 
 onMounted(loadCatalog)
 onBeforeUnmount(() => {
@@ -478,8 +604,8 @@ onBeforeUnmount(() => {
       <div class="marketing__bar">
         <div class="marketing__navigation">
           <q-btn ref="drawerButton" flat round icon="mdi-menu" aria-controls="marketing-workspace" :aria-expanded="drawerOpen"
-            :aria-label="drawerOpen ? 'Recolher projetos e componentes' : 'Abrir projetos e componentes'"
-            @click="showWorkspace"><q-tooltip>Projetos e componentes</q-tooltip></q-btn>
+            :aria-label="drawerOpen ? 'Fechar menu' : 'Abrir menu'"
+            @click="showWorkspace"><q-tooltip>Menu</q-tooltip></q-btn>
           <router-link :to="{ name: 'aito-ia' }" class="marketing__brand" aria-label="Chat AitoIA"><img src="/ia.gif" width="37" height="37" alt="" /><strong>AitoIA</strong></router-link>
         </div>
         <div class="marketing__mode"><AitoIAModeSwitch mode="marketing" :busy="busy" /></div>
@@ -494,8 +620,8 @@ onBeforeUnmount(() => {
     <q-drawer v-model="drawerOpen" bordered :dark="isDark" no-swipe-open :breakpoint="drawerBreakpoint" :width="drawerWidth" class="marketing__drawer">
       <aside id="marketing-workspace" class="marketing__drawer-content" aria-labelledby="marketing-workspace-title" :inert="!drawerOpen" @keydown.esc.stop="closeWorkspace">
         <div class="marketing__section-title marketing__drawer-title">
-          <h2 id="marketing-workspace-title">Projetos e componentes</h2>
-          <q-btn ref="drawerCloseButton" flat round dense icon="mdi-close" aria-label="Fechar projetos e componentes" @click="closeWorkspace" />
+          <h2 id="marketing-workspace-title">MENU</h2>
+          <q-btn ref="drawerCloseButton" flat round dense icon="mdi-close" aria-label="Fechar menu" @click="closeWorkspace" />
         </div>
         <AitoIAThemeToggle />
         <section class="marketing__drawer-section" aria-label="Projetos do Estúdio de Marketing">
@@ -518,7 +644,7 @@ onBeforeUnmount(() => {
             :disable="paletteLocked || palette.length >= maxPaletteColors" @click="editPaletteColor()" />
         </section>
         <section class="marketing__drawer-section" aria-labelledby="marketing-kit">
-          <div class="marketing__section-title"><h2 id="marketing-kit">Kit de marca</h2><span v-if="availableKit.length">{{ activeKit.length }}/{{ availableKit.length }} em uso</span></div>
+          <div class="marketing__section-title"><h2 id="marketing-kit">Componentes</h2><span v-if="availableKit.length">{{ activeKit.length }}/{{ availableKit.length }} em uso</span></div>
           <q-btn outline no-caps class="marketing__add-component" icon="mdi-plus" label="Adicionar componente"
             :disable="locked || kitBusy || kitLoading || (signedIn && !accountId) || kit.length >= maxComponents"
             @click="signedIn ? openComponent() : showAuth()" />
@@ -567,11 +693,22 @@ onBeforeUnmount(() => {
                 </label>
               </div>
             </fieldset>
-            <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="20000" :disabled="locked" @update:component-ids="selectMentionedComponents" />
+            <div class="marketing__model-controls">
+              <label>Modelo de imagem<select v-model="imageModelId" :disabled="locked || catalogLoading">
+                <option :value="openaiModel" :disabled="catalog?.openaiAvailable === false">OpenAI · {{ catalog?.model || 'GPT Image' }}</option>
+                <option v-for="m in imageModels" :key="m.id" :value="m.id">{{ m.familyLabel }} · {{ m.label }}</option>
+              </select></label>
+              <label v-if="selectedModel?.resolutions.length">Resolução<select v-model="modelResolution" :disabled="locked"><option v-for="resolution in selectedModel.resolutions" :key="resolution">{{ resolution }}</option></select></label>
+              <label v-if="selectedModel?.quantityOptions.length > 1">Imagens<select v-model="imageQuantity" :disabled="locked"><option v-for="amount in selectedModel.quantityOptions" :key="amount" :value="amount">{{ amount }}</option></select></label>
+            </div>
+            <small v-if="Number.isFinite(selectedModel?.estimatedAitoTokensPerImage)" class="marketing__reference-note">A partir de ≈ {{ aitoTokens(selectedModel.estimatedAitoTokensPerImage) }} AitoTokens por imagem.</small>
+            <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="promptLimit" :disabled="locked" @update:component-ids="selectMentionedComponents" />
 
             <section aria-labelledby="marketing-references">
               <div class="marketing__section-title"><h2 id="marketing-references">Referências</h2><span>{{ referenceCount }}/{{ maxReferences }}</span></div>
-              <label class="marketing__drop" @dragover.prevent @drop.prevent="addReferences(Array.from($event.dataTransfer.files))">
+              <small v-if="selectionHint" class="marketing__reference-note" role="status">{{ selectionHint }}</small>
+              <small v-else-if="!maxReferences" class="marketing__reference-note">Esta modalidade gera imagens a partir de texto.</small>
+              <label v-if="maxReferences" class="marketing__drop" @dragover.prevent @drop.prevent="addReferences(Array.from($event.dataTransfer.files))">
                 <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" :disabled="locked || referenceCount >= maxReferences" @change="pickReferences" />
                 <q-icon name="mdi-image-plus-outline" size="24px" /><span>Adicione, arraste ou cole imagens</span>
               </label>
@@ -588,11 +725,16 @@ onBeforeUnmount(() => {
             </section>
 
             <q-btn v-if="!drawerOpen" flat no-caps icon="mdi-palette-outline" class="marketing__brand-link" label="Paleta e kit de marca" @click="showWorkspace" />
-            <q-btn unelevated no-caps class="marketing__primary" type="submit" icon="mdi-auto-fix" label="Gerar imagem" :loading="busy" :disable="locked || projectLoading || catalogLoading || referenceCount > maxReferences || activeKit.length > maxComponents || (signedIn && (!catalog?.available || !prompt.trim()))" />
+            <q-btn unelevated no-caps class="marketing__primary" type="submit" icon="mdi-auto-fix" :label="selectedModel && imageQuantity > 1 ? 'Gerar ' + imageQuantity + ' imagens' : 'Gerar imagem'" :loading="busy" :disable="locked || !!pendingImageJob || projectLoading || catalogLoading || !!selectionHint || activeKit.length > maxComponents || (signedIn && (!modelAvailable || !prompt.trim()))" />
           </q-form>
 
           <section class="marketing__panel marketing__preview" aria-labelledby="marketing-preview" :aria-busy="busy">
             <div class="marketing__section-title"><h2 id="marketing-preview">Prévia</h2><span>{{ (output?.format || format).width }} × {{ (output?.format || format).height }}</span></div>
+            <div v-if="pendingImageJob" class="marketing__notice" role="status">
+              {{ jobMessage || 'Enviando a geração…' }}
+              <template v-if="jobMissing"><q-btn flat dense no-caps label="Consultar novamente" @click="jobCheck++" />
+                <q-btn flat dense no-caps label="Encerrar acompanhamento" @click="pendingImageJob = null" /></template>
+            </div>
             <div v-if="output" class="marketing__result"><img :src="output.url" :alt="`Imagem gerada em formato ${output.format.label}`" /></div>
             <div v-else class="marketing__canvas"><div :style="{ aspectRatio: format.width / format.height }"><q-spinner v-if="busy" size="34px" /><q-icon v-else name="mdi-image-outline" size="36px" /><span>{{ busy ? 'Preparando sua imagem' : format.label }}</span></div></div>
             <button v-if="output" type="button" class="marketing__secondary" @click="downloadAitoIAFile(output.blob, `aitoia-${output.format.id}.png`)"><q-icon name="mdi-download" /> Baixar PNG</button>
@@ -614,9 +756,9 @@ onBeforeUnmount(() => {
     <q-dialog :model-value="!!quote" @update:model-value="value => { if (!value) quote = null }">
       <q-card v-if="quote" :dark="isDark" class="aito-ai-theme marketing__dialog">
         <h2>Confirmar geração</h2>
-        <p>{{ format.label }} · {{ format.width }} × {{ format.height }}</p>
+        <p>{{ format.label }} · {{ format.width }} × {{ format.height }}<template v-if="quote.model"> · {{ quote.count }} {{ quote.count === 1 ? 'imagem' : 'imagens' }}</template></p>
         <p v-if="quoteCost">Limite de débito de <strong>{{ quoteCost }}</strong>.</p>
-        <p>A descrição, as referências e as cores escolhidas são enviadas à OpenAI para gerar a imagem.</p>
+        <p>A descrição, as referências e as cores escolhidas são enviadas {{ quote.model ? 'ao Higgsfield' : 'à OpenAI' }} para gerar {{ quote.count > 1 ? 'as imagens' : 'a imagem' }}.</p>
         <div class="marketing__actions"><q-btn v-close-popup flat no-caps label="Voltar" /><q-btn unelevated no-caps class="marketing__primary" label="Gerar imagem" @click="generate" /></div>
       </q-card>
     </q-dialog>
@@ -697,6 +839,10 @@ onBeforeUnmount(() => {
 .marketing__lightbox > header { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 10px; overflow-wrap: anywhere; }
 .marketing__lightbox > img { display: block; width: 100%; height: min(70vh, 720px); object-fit: contain; background: var(--aito-ai-bg); }
 .marketing__form, .marketing__preview { display: grid; gap: 14px; }
+.marketing__model-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 10px; align-items: end; }
+.marketing__model-controls label { display: grid; gap: 6px; min-width: 0; font-size: .86rem; color: var(--aito-ai-muted); }
+.marketing__model-controls label:first-child { grid-column: 1 / -1; }
+.marketing__model-controls select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--aito-ai-line); border-radius: 9px; background: var(--aito-ai-surface); color: var(--aito-ai-text); font: inherit; }
 .marketing fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
 .marketing h2, .marketing legend, .marketing__dialog h2 { margin: 0; color: var(--aito-ai-text); font-size: 1rem; font-weight: 730; line-height: 1.4; }
 .marketing__dialog { width: min(430px, 100%); }

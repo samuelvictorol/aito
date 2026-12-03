@@ -8,16 +8,19 @@ import { sealAitoProviderCredential } from 'src/services/aitoProviderCredentials
 import AdminPasswordDialog from './AdminPasswordDialog.vue'
 import AdminAitoVoicePreviews from './AdminAitoVoicePreviews.vue'
 
-const props = defineProps({ checkoutState: String })
+const props = defineProps({ checkoutState: String, only: String })
 const emit = defineEmits(['updated'])
 const $q = useQuasar()
 const root = '/aito-tokens/admin/provider-credentials'
 const providers = [
   { id: 'openai', label: 'OpenAI', icon: 'mdi-creation-outline', description: 'Chat, roteiros e locução.' },
   { id: 'higgsfield', label: 'Higgsfield', icon: 'mdi-movie-open-outline', description: 'Geração de vídeo no chat e no estúdio.' },
+  { id: 'giphy', label: 'GIPHY', icon: 'mdi-file-gif-box', description: 'Chave do aplicativo para pesquisa no navegador e envio das produções da Aito.' },
+  { id: 'giphyUpload', label: 'GIPHY Upload', icon: 'mdi-upload-outline', description: 'Chave opcional do canal para upload, usada exclusivamente pelo servidor.' },
   { id: 'infinitepay', label: 'InfinitePay', icon: 'mdi-wallet-plus-outline', description: 'Configuração de pagamentos do servidor.', readOnly: true },
 ]
 const sourceLabels = { vault: 'No cofre', environment: 'No ambiente', missing: 'Pendente', unreadable: 'Chave inacessível' }
+const visibleProviders = computed(() => props.only ? providers.filter(item => item.id === props.only || (props.only === 'giphy' && item.id === 'giphyUpload')) : providers)
 const checkoutMessages = {
   missing_key: 'O checkout de recargas aguarda INFINITEPAY_API_KEY no ambiente da API.',
   missing_merchant: 'O checkout aguarda uma INFINITEPAY_HANDLE válida no ambiente da API.',
@@ -129,15 +132,15 @@ onBeforeUnmount(() => {
   <section class="provider-keys" aria-labelledby="aito-provider-keys-title">
     <header class="provider-keys__heading">
       <div>
-        <h3 id="aito-provider-keys-title">Chaves mestras</h3>
-        <p>As chaves de IA são criptografadas no navegador antes do envio e armazenadas criptografadas.</p>
+        <h3 id="aito-provider-keys-title">{{ only === 'giphy' ? 'Chave do aplicativo' : 'Chaves mestras' }}</h3>
+        <p v-if="only !== 'giphy'">As chaves são criptografadas no navegador antes do envio e armazenadas criptografadas.</p>
       </div>
       <q-btn flat round icon="mdi-refresh" aria-label="Atualizar estado das chaves" :loading="loading" @click="load" />
     </header>
     <p v-if="loadError" role="alert" class="provider-keys__warning">{{ loadError }}</p>
     <p v-else-if="status && !status.encryption" class="provider-keys__warning">O cofre ainda precisa da chave de proteção do servidor.</p>
     <div class="provider-keys__list">
-      <article v-for="provider in providers" :key="provider.id" class="provider-keys__entry">
+      <article v-for="provider in visibleProviders" :key="provider.id" class="provider-keys__entry">
         <q-icon :name="provider.icon" size="23px" color="teal-3" />
         <div>
           <div class="provider-keys__name">
@@ -159,7 +162,7 @@ onBeforeUnmount(() => {
       </article>
     </div>
     <p v-if="checkoutMessage" class="provider-keys__warning">{{ checkoutMessage }}</p>
-    <AdminAitoVoicePreviews :enabled="Boolean(statusOf('openai').configured)" />
+    <AdminAitoVoicePreviews v-if="!only || only === 'openai'" :enabled="Boolean(statusOf('openai').configured)" />
 
     <q-dialog :model-value="Boolean(selected)" :persistent="submitting || passwordOpen" @update:model-value="value => { if (!value) closeEdit() }">
       <q-card dark class="provider-keys__dialog">
