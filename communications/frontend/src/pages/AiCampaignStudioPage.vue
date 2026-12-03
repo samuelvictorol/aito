@@ -92,7 +92,7 @@ onBeforeRouteLeave(() => window.confirm('Sair da tela de campanhas? As altera√ß√
       </div>
       <div class="studio-actions">
         <q-btn outline no-caps icon="monitor_heart" label="Monitor de disparos" to="/agent-ai/campaigns/logs" />
-        <q-btn flat no-caps icon="arrow_back" label="Agente de IA" to="/agent-ai" />
+        <q-btn flat no-caps icon="arrow_back" label="Aito IA" to="/agent-ai" />
       </div>
     </header>
 

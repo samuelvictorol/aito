@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import AssistantSettingsDialog from './AssistantSettingsDialog.vue'
+import AiAgentBalance from './AiAgentBalance.vue'
 import { ASSISTANT_CONFIG_EVENT, assistantApi } from '../services/admin-assistant.js'
 import { errorMessage } from '../services/http.js'
 
@@ -11,7 +12,7 @@ const $q = useQuasar()
 const configured = ref(null)
 const settings = ref(false)
 const opening = ref(false)
-const title = computed(() => configured.value === false ? 'Configurar Agente de IA' : 'Abrir Agente de IA')
+const title = computed(() => configured.value === false ? 'Configurar Aito IA' : 'Abrir Aito IA')
 let revision = 0
 function onConfigurationChanged({ detail }) {
   revision++
@@ -44,12 +45,13 @@ onBeforeUnmount(() => window.removeEventListener(ASSISTANT_CONFIG_EVENT, onConfi
 
 <template>
   <q-btn
-    dense unelevated no-caps icon="auto_awesome" label="Agente de IA"
+    dense unelevated no-caps icon="auto_awesome" label="Aito IA"
     class="agent-entry" :class="{ 'agent-entry--ready': configured, 'agent-entry--pending': configured === false }"
     :aria-label="title" :loading="opening" @click="openAgent"
   >
     <q-tooltip>{{ title }}</q-tooltip>
   </q-btn>
+  <AiAgentBalance />
   <AssistantSettingsDialog v-model="settings" @saved="onSaved" />
 </template>
 

@@ -308,7 +308,7 @@ onBeforeUnmount(() => { destroyed = true })
   <main class="chatbot-studio">
     <header class="studio-hero">
       <div>
-        <q-btn class="studio-back" flat dense no-caps icon="arrow_back" label="Agente de IA" to="/agent-ai" />
+        <q-btn class="studio-back" flat dense no-caps icon="arrow_back" label="Aito IA" to="/agent-ai" />
         <div class="studio-badges"><span><q-icon name="qr_code_2" /> WhatsApp QR Code</span><span><q-icon name="auto_awesome" /> IA</span></div>
         <h1>Criar chatbot</h1>
         <p>Desenhe a conversa, ajuste decisões com a IA e percorra o atendimento no simulador.</p>

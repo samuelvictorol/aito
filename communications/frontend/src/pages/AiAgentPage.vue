@@ -35,10 +35,12 @@ const workspaces = [
   <q-page padding class="agent-home">
     <section class="agent-intro">
       <div class="agent-intro__label"><q-icon name="auto_awesome" /> Aito I.A</div>
-      <h1>Agente de IA</h1>
-      <p>Escolha um agente para montar campanhas ou criar o atendimento pelo WhatsApp.</p>
-      <q-btn v-if="canConfigure" outline no-caps icon="tune" label="Configurar OpenAI" @click="settings = true" />
-      <q-btn v-else-if="managed" outline no-caps icon="auto_awesome" label="AitoTokens" to="/aitotokens" />
+      <h1>Aito IA</h1>
+      <div class="agent-intro__actions">
+        <q-btn v-if="canConfigure" outline no-caps icon="tune" label="Configurar OpenAI" @click="settings = true" />
+        <q-btn v-else-if="managed" outline no-caps icon="auto_awesome" label="AitoTokens" to="/aitotokens" />
+        <q-btn outline no-caps icon="settings" label="Configurações" :to="{ name: 'home' }" />
+      </div>
       <div class="agent-intro__graphic" aria-hidden="true"><q-icon name="auto_awesome" /></div>
     </section>
     <div class="agent-workspaces">
@@ -62,7 +64,7 @@ const workspaces = [
 .agent-intro__label,.agent-workspace__marker{font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:.72rem}
 .agent-intro__label{display:flex;align-items:center;gap:8px;color:#b7f4dc}
 .agent-intro h1{font-size:clamp(2.1rem,5vw,4.4rem);line-height:1.04;letter-spacing:-.055em;margin:14px 0;font-weight:800}
-.agent-intro p{max-width:560px;font-size:clamp(.95rem,1.6vw,1.12rem);line-height:1.6;color:#d3efe5;margin:0 0 22px}
+.agent-intro__actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
 .agent-intro__graphic{z-index:-1;position:absolute;inset:auto 4% -26% auto;font-size:clamp(130px,32vw,340px);color:#b4ffe729;line-height:1;transform:rotate(-10deg)}
 .agent-workspaces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:20px}
 .agent-workspace{--agent-accent:#145b9c;--agent-tint:#d9eeff;--agent-border:#c1def3;padding:clamp(20px,3vw,32px);border:1px solid var(--agent-border);border-radius:22px;background:linear-gradient(145deg,#faffff,var(--agent-tint));box-shadow:0 12px 30px #1f54440c;display:flex;align-items:flex-start;flex-direction:column}

@@ -471,6 +471,7 @@ onBeforeUnmount(() => {
         <WhiteLabelBrand compact class="brand--compact" />
         <q-space />
         <AiAgentEntry v-if="auth.user?.role === 'admin'" />
+        <q-btn v-if="auth.user?.role === 'admin'" flat round dense icon="settings" aria-label="Configurações" :to="{ name: 'home' }"><q-tooltip>Configurações</q-tooltip></q-btn>
         <LanguageSwitcher />
         <ScreenPrivacyToggle />
         <q-btn v-if="!auth.isCollaborator" flat round icon="notifications" aria-label="Notificações do administrador" class="admin-bell">
