@@ -11,13 +11,11 @@ const props = defineProps({
   storageError: { type: String, default: '' },
   cloudState: { type: String, default: 'local' },
   drawer: Boolean,
-  canExport: Boolean,
   colored: Boolean,
 })
-const emit = defineEmits(['create', 'open', 'remove', 'renew', 'import', 'export'])
+const emit = defineEmits(['create', 'open', 'remove', 'renew'])
 const { isDark } = useAitoIATheme()
 const deleting = ref(false)
-const input = ref(null)
 const now = ref(Date.now())
 let timer
 onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 10000) })
@@ -27,11 +25,6 @@ const atLimit = computed(() => props.projects.length >= AITOIA_STUDIO_LIMIT)
 const canRenew = computed(() => canRenewStudio(activeProject.value?.expiresAt, now.value))
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || '') ? project.projectColor : '#13BC9D'
-function selectFile(event) {
-  const file = event.target.files?.[0]
-  event.target.value = ''
-  if (file) emit('import', file)
-}
 </script>
 
 <template>
@@ -53,11 +46,6 @@ function selectFile(event) {
       </div>
       <button type="button" :disabled="disabled || loading || atLimit" @click="emit('create')"><q-icon name="mdi-plus" size="19px" /> Novo projeto</button>
       <button v-if="activeProject" type="button" aria-label="Excluir projeto" :disabled="disabled || loading" @click="deleting = true"><q-icon name="mdi-delete-outline" size="20px" /></button>
-    </div>
-    <div class="aito-projects__actions">
-      <input ref="input" type="file" accept=".zip,application/zip" hidden @change="selectFile" />
-      <q-btn outline no-caps icon="mdi-folder-upload-outline" label="Importar projeto ZIP" :disable="disabled || loading || atLimit" @click="input?.click()" />
-      <q-btn v-if="canExport && activeProject" outline no-caps icon="mdi-folder-zip-outline" label="Baixar projeto ZIP" :disable="disabled || loading" @click="emit('export')" />
     </div>
     <small v-if="atLimit">Exclua um projeto para criar ou importar outro.</small>
     <small v-if="activeProject" role="status">
@@ -98,8 +86,6 @@ function selectFile(event) {
 .aito-projects--drawer .aito-projects__controls button { justify-content: center; padding-inline: 10px; }
 .aito-projects--drawer .aito-projects__controls :is(select, button) { min-height: 44px; }
 .aito-projects--drawer small { line-height: 1.4; }
-.aito-projects__actions { display: grid; gap: 8px; }
-.aito-projects__actions .q-btn { min-height: 42px; color: var(--aito-ai-accent); }
 .aito-projects small { color: var(--aito-ai-muted); }
 .aito-projects__error { color: var(--aito-ai-error) !important; }
 .aito-projects__dialog { width: min(420px, 95vw); background: var(--aito-ai-surface); color: var(--aito-ai-text); }

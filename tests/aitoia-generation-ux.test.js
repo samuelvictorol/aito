@@ -2,7 +2,23 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canRemoveGeneration, followGeneration, forgetLocalGeneration, generationIdentity, localGenerationActivity } from '../src/services/aitoiaGenerationActivity.js'
 import { revealGeneratedVideo } from '../src/services/aitoiaGeneratedFocus.js'
-import { canRetryVideoSubmission, updateTrackedVideoJob } from '../src/services/aitoiaVideoJobs.js'
+import { canRetryVideoSubmission, generationFileAvailable, generationFileDeadline, updateTrackedVideoJob } from '../src/services/aitoiaVideoJobs.js'
+
+test('project imports use the earliest actual file deadline even when the clip is linked on another device', () => {
+  const now = Date.now()
+  const provider = new Date(now + 60000).toISOString()
+  const orphan = now + 30000
+  const job = { id: 'remote', status: 'completed', available: true, expiresAt: provider,
+    associatedProjects: [{ id: 'on-another-device', expiresAt: now + 86400000 }] }
+  assert.equal(generationFileDeadline(job), Date.parse(provider))
+  assert.equal(generationFileAvailable(job, now), true)
+  assert.equal(generationFileAvailable(job, Date.parse(provider)), false)
+  assert.equal(generationFileDeadline({ ...job, orphanExpiresAt: orphan }), orphan)
+  assert.equal(generationFileAvailable({ ...job, orphanExpiresAt: orphan }, orphan), false)
+  assert.equal(generationFileAvailable({ ...job, status: 'queued' }, now), false)
+  assert.equal(generationFileAvailable({ ...job, available: false }, now), false)
+  assert.equal(generationFileAvailable({ status: 'completed' }, now), false)
+})
 
 test('three submissions retain independent project placements as provider IDs arrive', () => {
   const first = { requestId: 'first', status: 'submitting', scriptTarget: { id: 'scene-a' } }

@@ -1,14 +1,27 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useQuasar } from 'quasar'
 import AitoVideoProgress from 'components/AitoVideoProgress.vue'
 import { downloadAitoIAFile } from 'src/services/aitoiaArchive'
 import { canRemoveGeneration, forgetLocalGeneration, generationIdentity, localGenerationActivity } from 'src/services/aitoiaGenerationActivity'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
 import { readGeneratedClipForJob } from 'src/services/aitoiaVideoRemote'
-import { sameVideoGeneration, videoGenerationActive } from 'src/services/aitoiaVideoJobs'
+import { generationFileAvailable, generationFileDeadline, sameVideoGeneration, videoGenerationActive } from 'src/services/aitoiaVideoJobs'
+import { isVideoGenerationId } from 'src/services/aitoiaVideoProjectLinks'
 import { failedVideo, videoFailureReason, videoRefundNotice, videoReleasePending } from 'src/services/aitoiaVideoRelease'
 
-const props = defineProps({ state: { type: Object, required: true } })
+const props = defineProps({
+  state: { type: Object, required: true },
+  projects: { type: Array, default: () => [] },
+  activeProject: String,
+  projectBusy: Boolean,
+  canCreate: Boolean,
+  saveToProject: Function,
+})
+const route = useRoute()
+const router = useRouter()
+const { notify } = useQuasar()
 const { accountId, access } = props.state
 const open = ref(false)
 const remoteJobs = shallowRef([])
@@ -23,6 +36,11 @@ const previewError = ref('')
 const removing = ref('')
 const removalError = ref('')
 const removedIds = shallowRef(new Set())
+const selectedId = ref('')
+const destination = ref('')
+const saving = ref(false)
+const saveError = ref('')
+let saveRequest
 let pollTimer
 let pollRequest
 let previewRequest
@@ -40,8 +58,9 @@ const jobs = computed(() => {
     time.value - job.createdAt < (job.kind === 'video' && isActive(job) ? 120000 : 24 * 60 * 60_000))
   return [...upstream, ...local].filter(item => !removedIds.value.has(generationIdentity(item)) &&
     !(item.status === 'completed' && Date.parse(item.orphanExpiresAt) <= time.value)).sort((left, right) =>
-    Number(isActive(right)) - Number(isActive(left)) || sortTime(right) - sortTime(left)).slice(0, 8)
+    Number(isActive(right)) - Number(isActive(left)) || sortTime(right) - sortTime(left))
 })
+const selected = computed(() => jobs.value.find(job => job.id === selectedId.value))
 const active = computed(() => jobs.value.some(isActive))
 const latest = computed(() => jobs.value[0])
 const label = computed(() => active.value ? 'Ver andamento das gerações' : 'Ver gerações')
@@ -49,11 +68,11 @@ const statusIcon = computed(() => latest.value?.status === 'completed' ? 'mdi-ch
   latest.value?.status === 'uncertain' ? 'mdi-clock-alert-outline' : 'mdi-alert-circle-outline')
 
 function timeToExpire(deadline) {
-  const expires = Date.parse(deadline)
+  const expires = typeof deadline === 'number' ? deadline : Date.parse(deadline)
   if (!Number.isFinite(expires)) return ''
   const remaining = expires - time.value
   if (remaining <= 0) return 'Prazo encerrado'
-  if (remaining < 60_000) return 'Expira em menos de 1 min'
+  if (remaining < 60_000) return `Expira em ${Math.ceil(remaining / 1000)} s`
   const minutes = Math.floor(remaining / 60_000)
   const hours = Math.floor(minutes / 60)
   const duration = [hours && `${hours} h`, (!hours || minutes % 60) && `${minutes % 60} min`].filter(Boolean)
@@ -119,6 +138,11 @@ function reset() {
   removalRequest = null
   removing.value = ''
   removalError.value = ''
+  saveRequest?.abort()
+  saveRequest = null
+  saving.value = false
+  selectedId.value = ''
+  saveError.value = ''
   clearPreview()
 }
 
@@ -137,11 +161,71 @@ watch(jobs, rows => {
   const id = preview.value?.id || previewing.value
   if (id && !rows.some(item => item.id === id)) clearPreview()
 })
-watch(open, visible => {
-  if (visible) queuePoll(0)
-  else clearPreview()
+watch(open, (visible, _, onCleanup) => {
+  if (!visible) {
+    clearPreview()
+    if (props.saveToProject && route.query.adicionarGeracao) {
+      const query = { ...route.query }
+      delete query.adicionarGeracao
+      void router.replace({ path: route.path, query, hash: route.hash })
+    }
+    return
+  }
+  time.value = Date.now()
+  queuePoll(0)
+  const timer = setInterval(() => { time.value = Date.now() }, 1000)
+  onCleanup(() => clearInterval(timer))
+})
+watch([accountId, () => route.query.adicionarGeracao], ([owner, id]) => {
+  if (!owner || !props.saveToProject || !isVideoGenerationId(id)) return
+  open.value = true
+  chooseDestination(id)
+}, { immediate: true })
+watch(() => props.activeProject, id => {
+  // Keep a newly created destination selected if its first clip write needs a retry.
+  if (id && selectedId.value && (!destination.value || (saving.value && destination.value === 'new'))) destination.value = id
 })
 onBeforeUnmount(() => { disposed = true; reset() })
+
+function chooseDestination(id) {
+  selectedId.value = id
+  destination.value = props.activeProject || ''
+  saveError.value = ''
+}
+
+async function chooseProjectFor(job) {
+  if (!generationFileAvailable(job) || removing.value || saving.value) return
+  if (props.saveToProject) { chooseDestination(job.id); return }
+  await router.push({ name: 'aito-ia-video-studio', query: { adicionarGeracao: job.id } })
+}
+
+async function importClip() {
+  const job = selected.value
+  if (!generationFileAvailable(job) || saving.value || props.projectBusy || !destination.value) return
+  const owner = access()
+  const controller = new AbortController()
+  saveRequest = controller
+  saving.value = true
+  saveError.value = ''
+  try {
+    const cached = preview.value?.id === job.id ? preview.value.file : undefined
+    const message = await props.saveToProject(job, destination.value, cached, controller.signal)
+    if (owner.current() && !controller.signal.aborted) {
+      selectedId.value = ''
+      notify({ type: 'positive', message })
+      queuePoll(350)
+    }
+  } catch (cause) {
+    if (owner.current() && !controller.signal.aborted) {
+      const expired = [404, 410].includes(cause.response?.status)
+      if (expired) remoteJobs.value = remoteJobs.value.map(item => item.id === job.id ? { ...item, available: false } : item)
+      saveError.value = expired ? 'O arquivo da geração já não está disponível.' : cause.response?.data?.message ||
+        (!cause.response && cause.message) || 'Não foi possível salvar a cena. Tente novamente.'
+    }
+  } finally {
+    if (saveRequest === controller) { saving.value = false; saveRequest = null }
+  }
+}
 
 function askRemove(job) {
   if (removing.value || isActive(job) || videoReleasePending(job) || !canRemoveGeneration(job)) return
@@ -250,10 +334,12 @@ async function openClip(job) {
               <q-icon name="mdi-folder-outline" size="16px" />
               {{ projectsFor(item).length === 1 ? 'Projeto' : 'Projetos' }} · {{ projectsFor(item).map(project => project.title || 'Novo Projeto').join(', ') }}
             </small>
-            <small v-else-if="item.orphanExpiresAt"><q-icon name="mdi-clock-outline" size="16px" /> {{ timeToExpire(item.orphanExpiresAt) }}</small>
-            <small v-if="item.available === false && projectsFor(item).length">Abra o projeto para ver a cópia salva.</small>
+            <small v-if="generationFileDeadline(item)"><q-icon name="mdi-clock-outline" size="16px" /> {{ timeToExpire(generationFileDeadline(item)) }}</small>
+            <small v-if="!generationFileAvailable(item, time) && projectsFor(item).length">Abra o projeto para ver a cópia salva.</small>
             <div class="aito-generation-dialog__actions">
-              <q-btn v-if="item.available !== false && preview?.id !== item.id" flat no-caps dense icon="mdi-play-circle-outline" label="Ver clipe"
+              <q-btn v-if="generationFileAvailable(item, time)" outline no-caps dense icon="mdi-folder-plus-outline" label="Adicionar ao projeto"
+                :disable="Boolean(removing)" @click="chooseProjectFor(item)" />
+              <q-btn v-if="generationFileAvailable(item, time) && preview?.id !== item.id" flat no-caps dense icon="mdi-play-circle-outline" label="Ver clipe"
                 :loading="previewing === item.id" :disable="removing === item.id" @click="openClip(item)" />
               <q-btn flat no-caps dense icon="mdi-delete-outline" label="Remover" :aria-label="`Remover ${item.title}`"
                 :loading="removing === item.id" :disable="Boolean(removing) && removing !== item.id" @click="askRemove(item)" />
@@ -268,6 +354,29 @@ async function openClip(job) {
           </template>
         </article>
         <p v-if="previewError" role="alert">{{ previewError }}</p>
+      </q-card-section>
+    </q-card>
+  </q-dialog>
+  <q-dialog :model-value="Boolean(selectedId)" :persistent="saving" aria-labelledby="generation-project-heading" @update:model-value="visible => { if (!visible) selectedId = '' }">
+    <q-card class="aito-ai-theme aito-generation-dialog">
+      <q-card-section class="aito-generation-dialog__header">
+        <h2 id="generation-project-heading">Adicionar ao projeto</h2>
+        <q-btn flat dense round icon="mdi-close" aria-label="Fechar seleção de projeto" :disable="saving" @click="selectedId = ''" />
+      </q-card-section>
+      <q-card-section class="aito-generation-dialog__project">
+        <label>Projeto de vídeo
+          <select v-model="destination" :disabled="saving || projectBusy">
+            <option v-if="!destination" disabled value="">Selecione um projeto</option>
+            <option v-for="project in projects" :key="project.id" :value="project.id">{{ project.title }}</option>
+            <option v-if="canCreate" value="new">Criar novo projeto</option>
+          </select>
+        </label>
+        <small>A cena ficará salva na biblioteca do projeto neste dispositivo.</small>
+        <p v-if="saveError" role="alert">{{ saveError }}</p>
+        <p v-else-if="!selected && (refreshing || projectBusy)" role="status">Carregando a geração…</p>
+        <p v-else-if="!generationFileAvailable(selected, time)" role="status">Arquivo indisponível para importação.</p>
+        <q-btn unelevated no-caps icon="mdi-folder-download-outline" label="Salvar cena no projeto" :loading="saving"
+          :disable="!destination || projectBusy || !generationFileAvailable(selected, time)" @click="importClip" />
       </q-card-section>
     </q-card>
   </q-dialog>
@@ -289,6 +398,11 @@ html[data-aito-ia-theme='light'] .aito-generation-dialog__demand { color: var(--
 .aito-generation-dialog__details { display: grid; gap: 3px; width: 100%; }
 .aito-generation-dialog__details small { overflow-wrap: anywhere; }
 .aito-generation-dialog__actions { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.aito-generation-dialog__project, .aito-generation-dialog__project label { display: grid; gap: 8px; }
+.aito-generation-dialog__project select { width: 100%; min-height: 44px; border: 1px solid var(--aito-ai-line); border-radius: 8px; padding: 8px; color: var(--aito-ai-text); background: var(--aito-ai-panel); font: inherit; }
+.aito-generation-dialog__project small { color: var(--aito-ai-muted); }
+.aito-generation-dialog__project p { margin: 0; }
+.aito-generation-dialog__project .q-btn { justify-self: end; margin-top: 6px; background: var(--aito-ai-accent); color: var(--aito-ai-bg); }
 .aito-generation-dialog__list .q-btn, .aito-generation-dialog__done { color: var(--aito-ai-accent); }
 .aito-generation-dialog__list video { width: 100%; max-height: 290px; background: #000; border-radius: 7px; }
 </style>

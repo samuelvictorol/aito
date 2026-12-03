@@ -228,15 +228,14 @@ onBeforeUnmount(stop)
 </script>
 
 <template>
-  <section class="reel-tool" aria-label="Baixar Reels">
+  <section class="reel-tool" :class="{ 'reel-tool--studio': isStudio }" aria-label="Baixar Reels">
     <form v-if="isStudio && !job && !preview" class="reel-tool__form" @submit.prevent="loadPreview">
-      <label>Link do Instagram
-        <span class="reel-tool__input">
-          <input ref="inputField" v-model="input" inputmode="url" placeholder="https://www.instagram.com/reel/…" maxlength="2048"
-            autocomplete="off" autocapitalize="none" :spellcheck="false" :disabled="Boolean(busy)" @paste="pasteNative">
-          <button type="button" title="Colar link" aria-label="Colar link" :disabled="Boolean(busy)" @click="pasteLink"><q-icon name="mdi-content-paste" /></button>
-        </span>
-      </label>
+      <label for="studio-reel-url">Link do Instagram</label>
+      <div class="reel-tool__input">
+        <input id="studio-reel-url" ref="inputField" v-model="input" inputmode="url" placeholder="https://www.instagram.com/reel/…" maxlength="2048"
+          autocomplete="off" autocapitalize="none" :spellcheck="false" :disabled="Boolean(busy)" @paste="pasteNative">
+        <button type="button" title="Colar link" aria-label="Colar link" :disabled="Boolean(busy)" @click="pasteLink"><q-icon name="mdi-content-paste" /></button>
+      </div>
       <button type="submit" class="reel-tool__primary" :disabled="Boolean(busy) || !input.trim()">
         <q-spinner v-if="busy === 'preview'" size="17px" /><q-icon v-else name="mdi-image-search-outline" />
         {{ busy === 'preview' ? 'Buscando capa…' : 'Ver prévia' }}
@@ -311,4 +310,22 @@ onBeforeUnmount(stop)
 .reel-tool__recent button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reel-tool__error { padding: 9px 12px; border-left: 3px solid #b95252; }
 .reel-tool strong { overflow-wrap: anywhere; }
+.reel-tool--studio { container-type: inline-size; }
+.reel-tool--studio button { min-height: 44px; }
+.reel-tool--studio .reel-tool__input { background: var(--aito-ai-bg); }
+.reel-tool--studio .reel-tool__input:focus-within { outline: 2px solid var(--aito-ai-accent); outline-offset: 1px; }
+.reel-tool--studio .reel-tool__input input:focus-visible { outline: none; }
+.reel-tool--studio .reel-tool__input button { min-width: 44px; color: var(--aito-ai-accent); }
+.reel-tool--studio .reel-tool__form { gap: 8px 10px; }
+.reel-tool--studio .reel-tool__form label { font-weight: 650; }
+.reel-tool--studio .reel-tool__recent { margin-top: 2px; padding-top: 16px; }
+.reel-tool--studio .reel-tool__recent button { background: var(--aito-ai-panel); }
+.reel-tool--studio button:not(:disabled):hover { border-color: var(--aito-ai-accent); }
+@container (min-width: 420px) {
+  .reel-tool__form { grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
+  .reel-tool__form label { grid-column: 1 / -1; }
+}
+@container (max-width: 419px) {
+  .reel-tool__form > button { justify-self: stretch; }
+}
 </style>

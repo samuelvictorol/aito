@@ -7,6 +7,7 @@ defineProps({
   models: { type: Array, required: true },
   label: { type: String, default: 'Modelo de vídeo' },
   disable: Boolean,
+  inverse: Boolean,
 })
 const emit = defineEmits(['update:modelValue'])
 const { isDark } = useAitoIATheme()
@@ -14,7 +15,7 @@ const { isDark } = useAitoIATheme()
 
 <template>
   <q-select class="aito-video-model-select" :model-value="modelValue" :options="models" :label="label"
-    option-value="id" emit-value map-options outlined dense :dark="isDark" :disable="disable"
+    option-value="id" emit-value map-options outlined dense :dark="inverse ? !isDark : isDark" :disable="disable"
     @update:model-value="emit('update:modelValue', $event)">
     <template #option="scope">
       <q-item v-bind="scope.itemProps">

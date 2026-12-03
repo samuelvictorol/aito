@@ -1,40 +1,42 @@
-:root[data-aito-ia-theme], .aito-ai-theme {
+:root[data-aito-ia-theme], .aito-ai-theme,
+:root[data-aito-ia-theme='light'] .aito-ai-theme-inverse {
   color-scheme: dark;
-  --aito-ai-bg: #0d1015;
-  --aito-ai-surface: #151a22;
-  --aito-ai-panel: #1a212b;
-  --aito-ai-raised: #252f3c;
-  --aito-ai-line: #394553;
-  --aito-ai-text: #edf2f9;
-  --aito-ai-muted: #a6b4c7;
-  --aito-ai-accent: #a8d2f7;
-  --aito-ai-accent-strong: #6ba4d9;
-  --aito-ai-accent-soft: #20364b;
+  --aito-ai-bg: #101010;
+  --aito-ai-surface: #191919;
+  --aito-ai-panel: #202020;
+  --aito-ai-raised: #2b2b2b;
+  --aito-ai-line: #464646;
+  --aito-ai-text: #f5f5f2;
+  --aito-ai-muted: #b7bbb8;
+  --aito-ai-accent: #87e5ba;
+  --aito-ai-accent-strong: #48c894;
+  --aito-ai-accent-soft: #15382b;
   --aito-ai-gold: #eccb8c;
   --aito-ai-gold-soft: #30291d;
   --aito-ai-gold-line: #705e3a;
-  --aito-ai-ink: #0b1723;
-  --aito-ai-purple: #c2bcf0;
-  --aito-ai-purple-soft: #29273c;
-  --aito-ai-purple-line: #534d73;
+  --aito-ai-ink: #0c2117;
+  --aito-ai-purple: #d1aff6;
+  --aito-ai-purple-soft: #302337;
+  --aito-ai-purple-line: #695078;
   --aito-ai-error: #f2b2b6;
   --aito-ai-error-soft: #35252d;
   --aito-ai-error-line: #87515d;
   --aito-ai-gradient: linear-gradient(135deg, var(--aito-ai-accent), var(--aito-ai-accent-strong));
   --aito-ai-gold-gradient: linear-gradient(125deg, #f6dca5, #c99e5a);
-  --aito-ai-glow: radial-gradient(ellipse at 75% 0%, #6ba4d90a, transparent 60%);
+  --aito-ai-glow: linear-gradient(155deg, #191919, #101010 65%);
   --aito-ai-overlay: #050506de;
   --aito-ai-font: 'Geist', 'Inter', system-ui, sans-serif;
-  --aito-ai-header: #11161d;
-  --aito-ai-canvas: #10151c;
+  --aito-ai-header: #161616;
+  --aito-ai-canvas: #121212;
   --aito-ai-shadow: #0005;
-  --aito-ai-media-bg: #080c12;
-  --aito-ai-chip: #253448;
-  --aito-ai-on-accent: #102030;
+  --aito-ai-media-bg: #0b0b0b;
+  --aito-ai-chip: #2c2c2c;
+  --aito-ai-on-accent: #092419;
 }
 
 :root[data-aito-ia-theme='light'],
-:root[data-aito-ia-theme='light'] .aito-ai-theme {
+:root[data-aito-ia-theme='light'] .aito-ai-theme,
+:root[data-aito-ia-theme='dark'] .aito-ai-theme-inverse {
   color-scheme: light;
   --aito-ai-bg: #f1f9f7;
   --aito-ai-surface: #fbfefd;
@@ -80,7 +82,9 @@
   scrollbar-color: var(--aito-scrollbar-thumb) var(--aito-scrollbar-track);
 }
 
-:root[data-aito-ia-theme='dark'] .aito-ai-theme :is(.text-primary, .text-teal-3, .text-teal-4, .text-teal-7, .text-teal-8, .text-purple-3, .text-purple-4, .text-amber-4) { color: var(--aito-ai-accent) !important; }
+:root[data-aito-ia-theme='dark'] .aito-ai-theme :is(.text-primary, .text-teal-3, .text-teal-4, .text-teal-7, .text-teal-8) { color: var(--aito-ai-accent) !important; }
+:root[data-aito-ia-theme='dark'] .aito-ai-theme :is(.text-purple-3, .text-purple-4) { color: var(--aito-ai-purple) !important; }
+:root[data-aito-ia-theme='dark'] .aito-ai-theme .text-amber-4 { color: var(--aito-ai-gold) !important; }
 :root[data-aito-ia-theme='dark'] .aito-ai-theme :is(.bg-primary, .bg-teal-3, .bg-teal-4, .bg-teal-7, .bg-teal-8) { color: var(--aito-ai-on-accent) !important; background: var(--aito-ai-accent) !important; }
-:root[data-aito-ia-theme='dark'] .aito-ai-theme ::selection { background: #d4d4dc; color: #17171b; }
+:root[data-aito-ia-theme='dark'] .aito-ai-theme ::selection { background: var(--aito-ai-purple); color: var(--aito-ai-bg); }
 :root[data-aito-ia-theme='dark'] .aito-install-button { color: var(--aito-ai-text); background: var(--aito-ai-panel); border-color: var(--aito-ai-line); }

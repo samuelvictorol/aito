@@ -80,7 +80,7 @@ onBeforeUnmount(() => { controller?.abort(); if (preview.value) URL.revokeObject
         <div v-if="quote" class="video-upscale__quote" role="status"><strong>{{ quotedTokens }} AitoTokens</strong><span>{{ quote.estimated ? 'Estimativa para esta cena' : 'Custo desta cena' }}</span></div>
         <button type="button" class="video-upscale__primary" :disabled="!file || !option || disabled || processing" @click="upscale"><q-spinner v-if="processing" size="19px" /><q-icon v-else name="mdi-creation-outline" />{{ processing ? 'Preparando restauração…' : quote ? 'Confirmar e gerar nova cena' : 'Consultar custo do upscale' }}</button>
         <button v-if="processing" type="button" class="video-upscale__cancel" @click="controller?.abort()">Cancelar</button>
-        <q-linear-progress v-if="processing" indeterminate color="blue-grey-5" aria-label="Preparando upscale com IA" />
+        <q-linear-progress v-if="processing" indeterminate style="color: var(--aito-ai-accent)" aria-label="Preparando upscale com IA" />
       </div>
       <div class="video-upscale__preview"><video v-if="preview" :src="preview" controls playsinline preload="metadata" /><div v-else><q-icon name="mdi-video-outline" size="56px" /><span>A prévia da cena aparece aqui</span></div></div>
     </div>

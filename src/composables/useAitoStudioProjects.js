@@ -20,6 +20,7 @@ export function useAitoStudioProjects({
   let writes = Promise.resolve()
   let cloudWrites = Promise.resolve()
   let dirty = false
+  let failedLocalWrite
   let expiredActive = false
   const cloudProjects = new Set()
 
@@ -27,9 +28,10 @@ export function useAitoStudioProjects({
     records.value = [project, ...records.value.filter(item => item.id !== project.id)]
   }
 
-  function flush() {
+  function flush({ retryLocal = false } = {}) {
     clearTimeout(timer)
-    if (!dirty || !store || !activeId.value || loading.value || expiredActive) return writes
+    const retry = retryLocal && failedLocalWrite?.store === store && failedLocalWrite?.id === activeId.value
+    if ((!dirty && !retry) || !store || !activeId.value || loading.value || expiredActive) return writes
     dirty = false
     const target = store
     const owner = storeOwner
@@ -45,9 +47,15 @@ export function useAitoStudioProjects({
       try {
         const saved = await target.save(project)
         onPersisted?.(saved, owner)
-        if (store === target) storageError.value = ''
+        if (store === target) {
+          if (failedLocalWrite?.id === id) failedLocalWrite = undefined
+          storageError.value = ''
+        }
       } catch {
-        if (store === target) storageError.value = 'O navegador não conseguiu salvar este projeto. Baixe as mídias que quiser guardar.'
+        if (store === target) {
+          if (activeId.value === id && !loading.value) failedLocalWrite = { store: target, id }
+          storageError.value = 'O navegador não conseguiu salvar este projeto. Baixe as mídias que quiser guardar.'
+        }
       }
     })
     if (remote) cloudWrites = cloudWrites.then(async () => {
@@ -77,6 +85,7 @@ export function useAitoStudioProjects({
 
   async function loadProject(project, { reset = true } = {}) {
     operation?.abort()
+    failedLocalWrite = undefined
     const controller = new AbortController()
     operation = controller
     loading.value = true
@@ -94,7 +103,10 @@ export function useAitoStudioProjects({
       }
       if (resolved && cloudState.value !== 'saving') cloudState.value = cloudProjects.has(resolved.id) ? 'saved' : 'local'
     } catch (cause) {
-      if (!controller.signal.aborted) storageError.value = cause.message || 'Não foi possível abrir este projeto.'
+      if (!controller.signal.aborted) {
+        failedLocalWrite = undefined
+        storageError.value = cause.message || 'Não foi possível abrir este projeto.'
+      }
     } finally {
       if (operation === controller) { loading.value = false; operation = null }
     }
@@ -256,6 +268,7 @@ export function useAitoStudioProjects({
     const oldStore = store
     const oldCloud = cloud
     store = null
+    failedLocalWrite = undefined
     storeOwner = ''
     cloud = null
     oldCloud?.dispose()

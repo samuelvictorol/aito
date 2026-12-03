@@ -7,6 +7,7 @@ import { useQuasar } from 'quasar'
 import { api as publicApi } from 'boot/axios'
 import AitoIAModeSwitch from 'components/AitoIAModeSwitch.vue'
 import AitoStudioProjectPicker from 'components/AitoStudioProjectPicker.vue'
+import AitoProjectZipActions from 'components/AitoProjectZipActions.vue'
 import AitoIAThemeToggle from 'components/AitoIAThemeToggle.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
 import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
@@ -200,7 +201,7 @@ const project = useAitoStudioProjects({
   },
 })
 const { projects, activeId: projectId, loading: projectLoading, storageError, cloudState, createProject, openProject,
-  deleteProject, renewProject, importProject, resolveProject, saveProject } = project
+  deleteProject, renewProject, importProject, resolveProject, saveProject, atLimit } = project
 
 function importArchive(file) {
   return importProject(options => readStudioProject(file, 'marketing', options))
@@ -498,14 +499,13 @@ onBeforeUnmount(() => {
         </div>
         <AitoIAThemeToggle />
         <section class="marketing__drawer-section" aria-label="Projetos do Estúdio de Marketing">
-          <AitoStudioProjectPicker drawer can-export :projects="projects" :active-id="projectId" :loading="projectLoading" :storage-error="storageError" :cloud-state="cloudState"
-            :disabled="!accountId || locked" @create="createProject" @open="selectProject" @remove="deleteProject"
-            @renew="renewProject" @import="importArchive" @export="archiveProject" />
           <q-input v-if="projectId" v-model="projectTitle" :dark="isDark" outlined label="Nome do projeto" maxlength="65" :disable="locked || projectLoading" />
+          <AitoStudioProjectPicker drawer :projects="projects" :active-id="projectId" :loading="projectLoading" :storage-error="storageError" :cloud-state="cloudState"
+            :disabled="!accountId || locked" @create="createProject" @open="selectProject" @remove="deleteProject"
+            @renew="renewProject" />
         </section>
         <section class="marketing__drawer-section" aria-labelledby="marketing-palette">
           <div class="marketing__section-title"><h2 id="marketing-palette">Paleta de Cores</h2><span>{{ palette.length }}/{{ maxPaletteColors }}</span></div>
-          <p v-if="!palette.length">Use as cores da sua marca nas imagens deste projeto.</p>
           <ul v-if="palette.length" class="marketing__palette">
             <li v-for="(color, index) in palette" :key="index">
               <q-btn flat no-caps align="left" class="marketing__palette-color" :aria-label="`Editar cor ${color}`" :disable="paletteLocked" @click="editPaletteColor(index)">
@@ -546,8 +546,9 @@ onBeforeUnmount(() => {
     <q-page-container class="marketing__content" :inert="mobileDrawer && drawerOpen">
       <q-page tag="main" class="marketing__main" @paste="pasteReferences">
         <div class="marketing__intro">
-          <h1>Estúdio de Marketing</h1>
-          <p>Crie posts, stories, capas de Reels e banners com o logo e as cores da sua marca.</p>
+          <h1>{{ projectTitle || 'Estúdio de Marketing' }}</h1>
+          <AitoProjectZipActions v-if="signedIn" :show-export="Boolean(projectId)" :disable-import="!accountId || locked || projectLoading || atLimit"
+            :disable-export="!accountId || locked || projectLoading" @import="importArchive" @export="archiveProject" />
         </div>
         <p v-if="blockedExit" class="marketing__notice" role="status">Aguarde a conclusão antes de sair do estúdio.</p>
         <p v-if="catalogError" class="marketing__notice" role="status">Não foi possível carregar os formatos. <button type="button" @click="loadCatalog">Tentar novamente</button></p>
@@ -666,8 +667,8 @@ onBeforeUnmount(() => {
 .marketing__balance span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .marketing__balance .q-icon, .marketing__balance img { flex: none; }
 .marketing__main { width: min(1400px, 100%); margin-inline: auto; padding: clamp(22px, 3.5vw, 42px) clamp(12px, 2.6vw, 36px) max(28px, env(safe-area-inset-bottom)); }
-.marketing__intro { margin-bottom: 20px; }
-.marketing__intro h1 { margin: 0 0 6px; font-size: clamp(1.9rem, 4.6vw, 3rem); font-weight: 780; line-height: 1.1; letter-spacing: -.045em; }
+.marketing__intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 20px; }
+.marketing__intro h1 { min-width: 0; margin: 0; font-size: clamp(1.9rem, 4.6vw, 3rem); font-weight: 780; line-height: 1.1; letter-spacing: -.045em; overflow-wrap: anywhere; }
 .marketing p, .marketing small, .marketing__section-title span { color: var(--aito-ai-muted); }
 .marketing__grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 14px; }
 .marketing__panel, .marketing__dialog { padding: clamp(14px, 2.3vw, 22px); border: 1px solid var(--aito-ai-line); border-radius: 14px; color: var(--aito-ai-text); background: var(--aito-ai-surface); }

@@ -5,6 +5,7 @@ import AitoVideoModelSelect from './AitoVideoModelSelect.vue'
 import AitoRemakeSubtitleRegion from './AitoRemakeSubtitleRegion.vue'
 import AitoComponentPrompt from './AitoComponentPrompt.vue'
 import AitoMarketingStyles from './AitoMarketingStyles.vue'
+import AitoStudioGenerationFooter from './AitoStudioGenerationFooter.vue'
 import { aitoTokens } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { downloadAitoIAFile } from 'src/services/aitoiaArchive'
@@ -30,14 +31,15 @@ const props = defineProps({
   draft: Object,
   walletId: String,
   blocked: Boolean,
-  showStyleReferences: Boolean,
+  active: Boolean,
   allowCredits: { type: Function, required: true },
   access: { type: Function, required: true },
   saveResult: { type: Function, required: true },
   exportResults: { type: Function, required: true },
   exportProgress: { type: Number, default: 0 },
 })
-const emit = defineEmits(['busy', 'balance', 'wallet', 'login', 'append', 'recover', 'draft', 'component', 'ready'])
+const emit = defineEmits(['busy', 'balance', 'wallet', 'login', 'append', 'recover', 'draft', 'component', 'ready', 'interact'])
+const composerOpen = defineModel('composerOpen', { type: Boolean, required: true })
 const root = '/aitoia/video/studio/remakes'
 const pendingStorageKey = 'aitoia-video-remakes-pending'
 const pendingLifetime = AITOIA_RETENTION_MS
@@ -69,6 +71,7 @@ const releaseMonitor = createVideoReleaseMonitor()
 const projectId = computed(() => props.projectScope?.split(':').at(-1))
 
 const locked = computed(() => Boolean(action.value || props.blocked))
+const sourceLocked = computed(() => locked.value || !props.projectScope || scenes.value.some(scene => scene.job || scene.submitted))
 const results = computed(() => scenes.value.filter(scene => scene.result).map(scene => scene.result))
 const formatSeconds = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 const seconds = value => formatSeconds.format(Math.max(0, Number(value) || 0))
@@ -270,10 +273,18 @@ function rejectUpload(file) {
   return ''
 }
 function chooseFile(file) {
-  if (!file || locked.value || !props.projectScope) return false
+  if (!file || sourceLocked.value) return false
   inputError.value = rejectUpload(file)
   selectedFile.value = inputError.value ? null : file
+  emit('interact')
+  composerOpen.value = true
   return !inputError.value
+}
+async function editMasterPrompt() {
+  emit('interact')
+  composerOpen.value = true
+  await nextTick()
+  masterPromptInput.value?.focus()
 }
 function releaseScenes(rows) {
   rows.forEach(scene => {
@@ -335,6 +346,7 @@ async function splitSource(file, duration) {
     scenes.value = clips.map(clip => reactive({ ...clip, clientSceneId: crypto.randomUUID(), url: URL.createObjectURL(clip.file), edit: '', dialogue: '',
       referenceIds: null, captions: false, caption: '', plan: '', planGenerated: false, planQuote: null, planSpend: 0,
       quote: null, submitted: false, job: null, result: null, error: '' }))
+    if (props.active) composerOpen.value = false
     await nextTick()
     if (!disposed) revealSection(sourcePanel.value)
   })
@@ -650,49 +662,47 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="aito-remake" aria-label="Refazer vídeos">
-    <section class="aito-remake__panel aito-remake__setup">
-      <header>
-        <q-icon name="mdi-movie-roll" size="24px" />
-        <div><h2>Refazer vídeos</h2><p>Divida um vídeo em cenas e refaça cada uma com novos personagens, cenários ou falas.</p></div>
-      </header>
+    <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" title="Refazer vídeos" icon="mdi-movie-roll"
+      :subtitle="action?.kind === 'split' ? 'Dividindo o vídeo…' : selectedFile?.name" @interact="emit('interact')">
+      <template #action>
+        <button v-if="!projectScope && !blocked" class="aito-remake__cta" type="button" @click="emit('login')">
+          <q-icon name="mdi-login" size="18px" /> Entrar
+        </button>
+        <button v-else-if="action?.kind === 'split'" class="aito-remake__cta" type="button" @click="controller?.abort()">
+          <q-icon name="mdi-stop-circle-outline" size="18px" /> Cancelar divisão
+        </button>
+        <button v-else-if="selectedFile" class="aito-remake__cta" type="button" :disabled="sourceLocked" @click="confirmSource">
+          <q-icon name="mdi-content-cut" size="18px" /> Confirmar e dividir
+        </button>
+        <button v-else class="aito-remake__cta" type="button" :disabled="sourceLocked" @click="input?.click()">
+          <q-icon name="mdi-file-video-outline" size="18px" /> Selecionar vídeo
+        </button>
+      </template>
       <div class="aito-remake__upload">
         <input ref="input" type="file" :accept="remakeInputAccept" hidden
           @change="chooseFile($event.target.files?.[0]); $event.target.value = ''" />
-        <button type="button" class="aito-remake__drop" :disabled="locked || !projectScope || scenes.some(scene => scene.job || scene.submitted)"
+        <button type="button" class="aito-remake__drop" :disabled="sourceLocked"
           @click="input?.click()" @dragover.prevent @drop.prevent="chooseFile($event.dataTransfer.files?.[0])">
           <q-icon name="mdi-file-video-outline" size="25px" />
           <span><strong>{{ selectedFile?.name || 'Selecionar vídeo' }}</strong><small>MP4, MOV, WebM, MKV ou 3GP, até 60 MB</small></span>
         </button>
         <label class="aito-remake__quality">Duração dos cortes
-          <select v-model="splitDuration" :disabled="locked || !projectScope || scenes.some(scene => scene.job || scene.submitted)">
+          <select v-model="splitDuration" :disabled="sourceLocked">
             <option v-for="duration in remakeSplitDurations" :key="duration" :value="duration">De {{ duration }} em {{ duration }} s</option>
           </select>
         </label>
-        <q-btn no-caps unelevated :color="isDark ? 'grey-3' : 'teal-8'" :text-color="isDark ? 'black' : 'white'" icon="mdi-content-cut" label="Confirmar e dividir"
-          :disable="locked || !selectedFile || scenes.some(scene => scene.job || scene.submitted)" @click="confirmSource" />
-      </div>
-      <div v-if="!projectScope && !blocked" class="aito-remake__actions">
-        <q-btn flat no-caps label="Entrar para abrir um projeto" icon="mdi-login" @click="emit('login')" />
       </div>
       <div v-if="action?.kind === 'split'" class="aito-remake__progress" role="status">
-        <q-linear-progress rounded :value="progress" :color="isDark ? 'grey-4' : 'teal-8'" aria-label="Divisão do vídeo" />
+        <q-linear-progress rounded :value="progress" color="positive" aria-label="Divisão do vídeo" />
         <span>{{ progress ? `Dividindo no navegador · ${Math.round(progress * 100)}%` : 'Preparando o vídeo para dividir…' }}</span>
-        <q-btn flat no-caps label="Cancelar" @click="controller?.abort()" />
       </div>
       <p v-if="inputError" class="aito-remake__error" role="alert">{{ inputError }}</p>
-      <div v-if="previousJobs.length" class="aito-remake__actions">
-        <p class="aito-remake__help">Gerações anteriores sem projeto associado</p>
-        <q-btn v-for="job in previousJobs" :key="job.id" no-caps outline :color="isDark ? 'grey-4' : 'teal-8'" icon="mdi-backup-restore"
-          :label="job.createdAt ? `Recuperar · ${new Date(job.createdAt).toLocaleString('pt-BR')}` : 'Recuperar geração'"
-          :disable="locked" @click="recoverPrevious(job)" />
-      </div>
-
       <div class="aito-remake__direction">
         <AitoComponentPrompt ref="masterPromptInput" v-model="master" v-model:component-ids="referenceIds" :components="references"
           input-id="remake-master" label="Prompt master" rows="3" maxlength="20000" :disabled="locked"
           placeholder="Ex.: Traduza as falas para português do Brasil, use a personagem Ana e mantenha os cortes." />
         <div class="aito-remake__defaults">
-          <q-select :model-value="referenceIds" :options="references" option-value="id" option-label="title" outlined :dark="isDark" dense
+          <q-select :model-value="referenceIds" :options="references" option-value="id" option-label="title" outlined :dark="!isDark" dense
             multiple emit-value map-options use-chips :disable="locked" label="Componentes do projeto"
             @update:model-value="value => referenceIds = value || []">
             <template #option="scope">
@@ -718,10 +728,18 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </div>
-    </section>
+    </AitoStudioGenerationFooter>
 
-    <section v-if="scenes.length" ref="sourcePanel" class="aito-remake__panel aito-remake__column" aria-labelledby="remake-source">
-      <header><q-icon name="mdi-filmstrip" size="23px" /><div><h2 id="remake-source">Cenas de origem</h2><p>{{ scenes.length }} {{ scenes.length === 1 ? 'trecho' : 'trechos' }}</p></div></header>
+    <div v-if="previousJobs.length" class="aito-remake__panel aito-remake__recovery">
+      <p class="aito-remake__help">Gerações anteriores sem projeto associado</p>
+      <q-btn v-for="job in previousJobs" :key="job.id" no-caps outline :color="isDark ? 'grey-4' : 'teal-8'" icon="mdi-backup-restore"
+        :label="job.createdAt ? `Recuperar · ${new Date(job.createdAt).toLocaleString('pt-BR')}` : 'Recuperar geração'"
+        :disable="locked" @click="recoverPrevious(job)" />
+    </div>
+
+    <section ref="sourcePanel" class="aito-remake__panel aito-remake__column" aria-labelledby="remake-source">
+      <header><q-icon name="mdi-filmstrip" size="23px" /><div><h2 id="remake-source">Cenas originais</h2><p>{{ scenes.length }} {{ scenes.length === 1 ? 'corte' : 'cortes' }}</p></div></header>
+      <p v-if="!scenes.length" class="aito-remake__empty">Selecione um vídeo no rodapé e escolha a duração dos cortes.</p>
       <article v-for="scene in scenes" :key="scene.clientSceneId" class="aito-remake__scene">
         <div class="aito-remake__scene-title"><h3>Cena {{ scene.index + 1 }}</h3><span>{{ seconds(scene.start) }}–{{ seconds(scene.start + scene.duration) }} s</span>
           <q-btn v-if="scene.file" flat round dense icon="mdi-download-outline" :aria-label="`Baixar cena de origem ${scene.index + 1}`"
@@ -823,9 +841,9 @@ onBeforeUnmount(() => {
       </article>
     </section>
 
-    <section v-if="scenes.length" ref="resultsPanel" class="aito-remake__panel aito-remake__column aito-remake__column--results" aria-labelledby="remake-result">
-      <header><q-icon name="mdi-movie-check-outline" size="23px" /><div><h2 id="remake-result">Cenas refeitas</h2><p>{{ results.length }} de {{ scenes.length }} prontas</p></div></header>
-      <p v-if="!results.length" class="aito-remake__help">Depois da geração, compare os resultados e adicione as tomadas ao vídeo master.</p>
+    <section ref="resultsPanel" class="aito-remake__panel aito-remake__column aito-remake__column--results" aria-labelledby="remake-result">
+      <header><q-icon name="mdi-movie-check-outline" size="23px" /><div><h2 id="remake-result">Cenas refeitas</h2><p>{{ results.length }} {{ results.length === 1 ? 'cena pronta' : 'cenas prontas' }}</p></div></header>
+      <p v-if="!results.length" class="aito-remake__empty">Ao refazer um corte, você pode conferir o resultado aqui e adicioná-lo ao Vídeo Master.</p>
       <div v-if="results.length > 1" class="aito-remake__actions">
         <q-btn no-caps outline :color="isDark ? 'grey-4' : 'teal-8'" icon="mdi-playlist-plus" label="Adicionar cenas prontas em ordem"
           :disable="locked" @click="emit('append', results)" />
@@ -871,14 +889,18 @@ onBeforeUnmount(() => {
         </q-card-section>
       </q-card>
     </q-dialog>
-    <AitoMarketingStyles v-if="showStyleReferences" v-model="master" medium="scene" :disabled="locked" @applied="masterPromptInput?.focus()" />
+    <AitoMarketingStyles v-if="active" v-model="master" medium="scene" :disabled="locked" @applied="editMasterPrompt" />
   </section>
 </template>
 
 <style scoped>
 .aito-remake { grid-column: 1 / -1; min-width: 0; display: grid; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .aito-remake__panel { min-width: 0; display: grid; gap: 16px; padding: clamp(14px, 2vw, 22px); border: 1px solid var(--aito-ai-line); border-radius: 16px; color: var(--aito-ai-text); background: var(--aito-ai-surface); scroll-margin-top: calc(var(--video-header-height, 100px) + 80px); }
-.aito-remake__setup { grid-column: 1 / -1; background: linear-gradient(145deg, var(--aito-ai-raised), var(--aito-ai-surface) 58%); }
+.aito-remake__recovery, .aito-remake > .style-guide { grid-column: 1 / -1; }
+.aito-remake > .style-guide { margin-block-start: 0; }
+.aito-remake__empty { display: grid; align-content: center; min-height: 74px; padding: 12px 14px; border: 1px dashed var(--aito-ai-line); border-radius: 10px; background: var(--aito-ai-panel); color: var(--aito-ai-muted); font-size: .9rem; line-height: 1.45; }
+.aito-remake__cta { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 13px; border: 0; border-radius: 8px; color: var(--aito-ai-on-accent); background: var(--aito-ai-gradient); font: inherit; font-weight: 700; cursor: pointer; }
+.aito-remake__cta:disabled { opacity: .6; cursor: default; }
 .aito-remake__panel header { display: flex; align-items: flex-start; gap: 10px; }
 .aito-remake__panel header > .q-icon { flex: none; color: var(--aito-ai-accent); margin-top: 2px; }
 .aito-remake__panel h2, .aito-remake__panel h3, .aito-remake__panel p { margin: 0; }
@@ -887,14 +909,12 @@ onBeforeUnmount(() => {
 .aito-remake__panel header p, .aito-remake__help { color: var(--aito-ai-muted); font-size: .86rem; line-height: 1.4; }
 .aito-remake__panel header p { margin-top: 4px; }
 .aito-remake__upload, .aito-remake__defaults { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
-.aito-remake__upload { grid-template-columns: minmax(0, 1fr) auto auto; }
 .aito-remake__drop { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px dashed var(--aito-ai-line); border-radius: 10px; background: var(--aito-ai-raised); color: var(--aito-ai-text); text-align: left; cursor: pointer; }
 .aito-remake__drop span { min-width: 0; }
 .aito-remake__drop strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aito-remake__drop small { display: block; color: var(--aito-ai-muted); }
 .aito-remake__drop .q-icon { color: var(--aito-ai-accent); }
 .aito-remake__drop:disabled { opacity: .6; cursor: default; }
-.aito-remake__upload > .q-btn { min-height: 44px; }
 .aito-remake__direction, .aito-remake__prepared { display: grid; gap: 8px; }
 .aito-remake label { font-weight: 660; }
 .aito-remake label small { font-size: .76rem; font-weight: 400; color: var(--aito-ai-muted); }
@@ -928,7 +948,6 @@ button.aito-remake__reference:hover { border-color: var(--aito-ai-accent); }
 .aito-remake__error { border-color: var(--aito-ai-error-line); color: var(--aito-ai-error); background: var(--aito-ai-error-soft); }
 .aito-remake__progress { display: grid; gap: 5px; color: var(--aito-ai-muted); }
 .aito-remake__progress .q-btn { justify-self: start; }
-html[data-aito-ia-theme='light'] .aito-remake__setup { background: linear-gradient(145deg, var(--aito-ai-purple-soft), var(--aito-ai-surface) 58%); }
 html[data-aito-ia-theme='light'] .aito-remake__drop { border-color: var(--aito-ai-accent-strong); background: var(--aito-ai-accent-soft); }
 html[data-aito-ia-theme='light'] .aito-remake__column--results { background: linear-gradient(145deg, var(--aito-ai-accent-soft), var(--aito-ai-surface) 400px); }
 html[data-aito-ia-theme='light'] .aito-remake__scene video { background: var(--aito-ai-media-bg); }

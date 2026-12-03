@@ -10,14 +10,14 @@ export const aitoLinks = [
     help: 'Compare os pacotes, consulte o valor em reais e recarregue a carteira usada no Chat, nos Estúdios e no AitoCodex.',
   },
   {
-    id: 'chat', title: 'Chat', category: 'Aito IA', path: '/',
-    logo: '/ia.gif', images: 2, tone: 'blue',
-    help: 'Converse com os modelos GPT, analise arquivos e vídeos e crie imagens no navegador.',
-  },
-  {
-    id: 'video', title: 'Estúdio de Vídeo', category: 'Aito IA', path: '/estudio-de-video',
+    id: 'video', title: 'Vídeos com I.A.', category: 'Aito IA', path: '/estudio-de-video',
     logo: '/ia.gif', images: 3, tone: 'blue',
     help: 'Gere cenas com IA, refaça trechos de um vídeo e combine as cenas e a locução no vídeo master.',
+  },
+  {
+    id: 'chat', title: 'Chat IA', category: 'Aito IA', path: '/',
+    logo: '/ia.gif', images: 2, tone: 'blue',
+    help: 'Converse com os modelos GPT, analise arquivos e vídeos e crie imagens no navegador.',
   },
   {
     id: 'marketing', title: 'Estúdio de Marketing', category: 'Aito IA', path: '/aitoia-marketing-studio',

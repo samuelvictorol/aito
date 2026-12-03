@@ -7,6 +7,7 @@ import AitoIAModeSwitch from 'components/AitoIAModeSwitch.vue'
 import AitoGenerationIndicator from 'components/AitoGenerationIndicator.vue'
 import AitoAboutLink from 'components/AitoAboutLink.vue'
 import AitoStudioProjectPicker from 'components/AitoStudioProjectPicker.vue'
+import AitoProjectZipActions from 'components/AitoProjectZipActions.vue'
 import AitoIAThemeToggle from 'components/AitoIAThemeToggle.vue'
 import AitoStudioVideoRemake from 'components/AitoStudioVideoRemake.vue'
 import AitoVideoModelCarousel from 'components/AitoVideoModelCarousel.vue'
@@ -14,6 +15,7 @@ import AitoVideoModelSelect from 'components/AitoVideoModelSelect.vue'
 import AitoProjectScenesPanel from 'components/AitoProjectScenesPanel.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
 import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
+import AitoStudioGenerationFooter from 'components/AitoStudioGenerationFooter.vue'
 import AitoVideoUpscale from 'components/AitoVideoUpscale.vue'
 import AitoVoiceClone from 'components/AitoVoiceClone.vue'
 import { filesForComponent, normalizeComponent, componentReferenceEntries, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
@@ -293,31 +295,8 @@ const videoModel = ref('')
 const referenceModelId = ref('')
 const videoOption = ref('')
 const generationMode = ref('text')
-const textModelsOpen = ref(true)
-const otherModelsOpen = ref(true)
-let textModelsSettled = false
-let cancelModelCollapse
-const modelListOpen = computed({
-  get: () => generationMode.value === 'text' ? textModelsOpen.value : otherModelsOpen.value,
-  set(value) {
-    if (generationMode.value !== 'text') { otherModelsOpen.value = value; return }
-    cancelModelCollapse?.()
-    textModelsSettled = true
-    textModelsOpen.value = value
-  },
-})
-onMounted(() => {
-  watch([tab, generationMode], ([view, mode], _, onCleanup) => {
-    if (view !== 'ai') return
-    if (mode !== 'text') { otherModelsOpen.value = true; return }
-    if (textModelsSettled) return
-    cancelModelCollapse = scheduleInitialPanelCollapse(() => {
-      textModelsSettled = true
-      textModelsOpen.value = false
-    })
-    onCleanup(cancelModelCollapse)
-  }, { immediate: true })
-})
+const modelListOpen = ref(true)
+watch(generationMode, () => { modelListOpen.value = true })
 const reference = shallowRef(null)
 const referenceImages = shallowRef([])
 const transitionClips = shallowRef([null, null])
@@ -541,10 +520,6 @@ async function saveReelScene(asset) {
 const compactViewport = () => window.matchMedia('(max-width: 900px)').matches
 function closeMobilePanel(panel) {
   if (compactViewport()) panel.value = false
-}
-function toggleComposer() {
-  cancelComposerCollapse?.()
-  composerOpen.value = !composerOpen.value
 }
 function openGenerationComposer() {
   cancelComposerCollapse?.()
@@ -1843,6 +1818,59 @@ function shareClip() {
   destinationProject.value = projects.value.find(project => project.id !== activeId.value)?.id || 'new'
   saveClipOpen.value = true
 }
+async function saveHistoryClip(job, destination, cached, signal) {
+  const access = wallet.access()
+  const previous = activeId.value
+  const creating = destination === 'new'
+  const checkOwner = () => {
+    signal.throwIfAborted()
+    if (!mounted || !access.current()) throw new Error('A sessão mudou. Abra novamente as gerações da conta.')
+  }
+  const checkPrevious = () => {
+    checkOwner()
+    if (activeId.value !== previous || !mayEdit.value || busy.value) throw new Error('O projeto mudou. Selecione o destino novamente.')
+  }
+  const hasFile = clip => clip && !clip.expired && clip.expiresAt > Date.now() && clip.file instanceof Blob && clip.file.size > 0
+  checkOwner()
+  if (!isVideoGenerationId(job.id) || !mayEdit.value || busy.value || (creating && atLimit.value)) {
+    throw new Error('O projeto não está disponível para receber esta cena.')
+  }
+  if (storageError.value) {
+    await saveProject({ retryLocal: true })
+    checkOwner()
+    if (storageError.value) throw new Error(storageError.value)
+  }
+  const target = records.value.find(item => item.id === destination && item.expiresAt > Date.now())
+  if (!creating && !target) throw new Error('O projeto escolhido expirou ou foi removido.')
+  const clips = destination === activeId.value ? clipLibrary.value : target?.clips
+  const existing = clips?.find(clip => clip.id === job.id && hasFile(clip))
+  const file = existing?.file || cached || await readGeneratedClipForJob({ id: job.id }, signal, access.get, access.post)
+  checkPrevious()
+  if (destination !== previous) {
+    await saveProject({ retryLocal: true })
+    checkPrevious()
+    if (storageError.value) throw new Error(storageError.value)
+    if (creating) await createProject()
+    else await openProject(destination)
+  }
+  checkOwner()
+  if (storageError.value && destination !== previous) throw new Error(storageError.value)
+  if (!activeProject.value || activeProject.value.expiresAt <= Date.now() || (creating ? activeId.value === previous : activeId.value !== destination)) {
+    throw new Error('Não foi possível abrir o projeto escolhido.')
+  }
+  const savedTo = activeId.value
+  const name = projectTitle.value
+  const local = clipLibrary.value.find(clip => clip.id === job.id)
+  const alreadySaved = hasFile(local)
+  if (!alreadySaved) {
+    storeClip({ ...local, id: job.id, file, expired: false, kind: local?.kind || 'scene', title: local?.title || job.modelLabel || job.title })
+  }
+  await saveProject({ retryLocal: true })
+  checkOwner()
+  if (storageError.value) throw new Error(storageError.value)
+  if (savedTo !== activeId.value) throw new Error('O projeto mudou. Confira a biblioteca do projeto escolhido.')
+  return alreadySaved ? `A cena já está em ${name}.` : `Cena adicionada a ${name}.`
+}
 async function saveClipInProject() {
   if (savingClip.value || busy.value || !generated.value || !destinationProject.value) return
   const clip = generated.value
@@ -2482,7 +2510,7 @@ function pasteStudioMedia(event) {
   if (images.length) { event.preventDefault(); chooseReferenceImages(images) }
 }
 
-watch(composerVisible, visible => {
+watch(() => composerVisible.value || (tab.value === 'ai' && remakeMode.value), visible => {
   if (visible && !cancelComposerCollapse) {
     cancelComposerCollapse = scheduleInitialPanelCollapse(() => { composerOpen.value = false })
   }
@@ -2536,7 +2564,8 @@ onBeforeUnmount(() => {
         </div>
         <div class="video-studio__mode"><AitoIAModeSwitch mode="video" :busy="guarded" /></div>
         <div class="video-studio__account">
-          <AitoGenerationIndicator :state="wallet" />
+          <AitoGenerationIndicator :state="wallet" :projects="projects" :active-project="activeId"
+            :project-busy="!mayEdit || Boolean(busy)" :can-create="!atLimit" :save-to-project="saveHistoryClip" />
           <button v-if="signedIn" class="video-studio__balance" type="button" :aria-label="adminMode ? 'Abrir saldo da plataforma' : 'Abrir carteira AitoTokens'" :disabled="guarded" @click="showWallet"><img src="/aitotokens.svg" width="26" height="26" alt="" /><span>{{ status ? `${aitoTokens(status.approximateTokens)} AitoTokens` : 'AitoTokens' }}</span><q-icon :name="adminMode ? 'mdi-shield-account-outline' : 'mdi-plus'" size="16px" /></button>
           <template v-else-if="!testerMode"><button class="video-studio__login" type="button" @click="showAuth('login')">Entrar</button><button class="video-studio__primary" type="button" @click="showAuth()">Criar conta</button></template>
         </div>
@@ -2550,11 +2579,11 @@ onBeforeUnmount(() => {
         </header>
         <AitoIAThemeToggle />
         <div class="video-studio__drawer-section">
+          <q-input v-if="signedIn && activeId" v-model="title" :dark="isDark" outlined dense label="Nome do projeto" maxlength="80" :disable="!mayEdit" />
           <AitoStudioProjectPicker v-if="signedIn" drawer colored :projects="projects" :active-id="activeId" :loading="projectLoading"
             :storage-error="storageError" :cloud-state="cloudState" :disabled="!accountId || !mayEdit || Boolean(busy)"
-            @create="chooseProject()" @open="chooseProject" @remove="deleteProject" @renew="renewProject" @import="importArchive" />
+            @create="chooseProject()" @open="chooseProject" @remove="deleteProject" @renew="renewProject" />
           <q-btn v-else-if="!testerMode" outline no-caps class="video-studio__accent-btn" icon="mdi-login" label="Entrar para salvar projetos" @click="showAuth('login')" />
-          <q-input v-if="signedIn && activeId" v-model="title" :dark="isDark" outlined dense label="Nome do projeto" maxlength="80" :disable="!mayEdit" />
           <q-btn outline no-caps class="video-studio__script-btn" icon="mdi-script-text-outline" label="Roteiro do projeto"
             :disable="!mayEdit || Boolean(busy)" @click="openProjectScript" />
         </div>
@@ -2593,8 +2622,9 @@ onBeforeUnmount(() => {
           <p v-if="testerMode">Estúdio de testes • Área administrativa</p>
         </div>
         <div class="video-studio__zip">
+          <AitoProjectZipActions :show-import="signedIn" :disable-import="!accountId || !mayEdit || Boolean(busy) || atLimit"
+            :disable-export="!mayEdit || Boolean(busy)" :highlight-export="nearingExpiry" @import="importArchive" @export="archiveProject" />
           <span v-if="missingArchiveItems" class="video-studio__hint">{{ missingArchiveItems }} mídia(s) indisponível(is) ficarão fora do ZIP.</span>
-          <button :class="nearingExpiry ? 'video-studio__primary' : 'video-studio__secondary'" type="button" :disabled="!mayEdit || Boolean(busy)" @click="archiveProject"><q-icon name="mdi-folder-zip-outline" size="20px" /> Baixar projeto ZIP</button>
         </div>
       </div>
       <p v-if="route.query.maintenance === 'chat'" class="video-studio__notice" role="status"><img src="/ia.gif" width="30" height="30" alt="" /> O Chat AitoIA está em manutenção. Desculpe o transtorno. Estamos trazendo novas funcionalidades.</p>
@@ -2653,13 +2683,26 @@ onBeforeUnmount(() => {
           <p v-else class="video-studio__hint">Adicione a primeira cena para começar a montagem.</p>
         </section>
 
-        <section v-if="tab === 'reels'" class="video-studio__panel video-studio__reels" aria-labelledby="studio-reels-title">
-          <header class="video-studio__scene-heading"><h2 id="studio-reels-title"><q-icon name="mdi-instagram" /> Baixar Reels</h2></header>
-          <AitoReelDownloader :signed-in="signedIn" :account-id="accountId" :wallet-id="walletId" :access="wallet.access"
-            @edit-reel="openReelCutter" @login="showAuth('login')" @wallet="showWallet" @balance="wallet.refreshStatus({ silent: true })" />
-          <input ref="savedReelInput" type="file" class="hidden" accept="video/mp4,.mp4" @change="selectSavedReel">
-          <q-btn outline no-caps icon="mdi-content-cut" label="Recortar um MP4 já baixado"
-            @click="signedIn ? savedReelInput?.click() : showAuth('login')" />
+        <section v-if="tab === 'reels'" class="video-studio__reels" aria-labelledby="studio-reels-title">
+          <div class="video-studio__reel-card">
+            <header class="video-studio__reel-heading">
+              <q-icon class="video-studio__reel-icon" name="mdi-instagram" size="24px" />
+              <h2 id="studio-reels-title">Baixar Reels</h2>
+            </header>
+            <p class="video-studio__reel-hint">Confira a prévia e o custo da conversão antes de baixar o vídeo.</p>
+            <AitoReelDownloader :signed-in="signedIn" :account-id="accountId" :wallet-id="walletId" :access="wallet.access"
+              @edit-reel="openReelCutter" @login="showAuth('login')" @wallet="showWallet" @balance="wallet.refreshStatus({ silent: true })" />
+          </div>
+          <div class="video-studio__reel-card video-studio__reel-local">
+            <header class="video-studio__reel-heading">
+              <q-icon class="video-studio__reel-icon" name="mdi-content-cut" size="22px" />
+              <h3>Recortar um MP4</h3>
+            </header>
+            <p class="video-studio__reel-hint">Escolha um vídeo do dispositivo e adicione os trechos desejados como cenas do projeto.</p>
+            <input ref="savedReelInput" type="file" hidden accept="video/mp4,.mp4" @change="selectSavedReel">
+            <q-btn outline no-caps icon="mdi-folder-open-outline" label="Escolher arquivo MP4"
+              @click="signedIn ? savedReelInput?.click() : showAuth('login')" />
+          </div>
         </section>
         <nav v-if="primaryTab === 'ai'" class="video-studio__generation-toolbar" aria-label="Ferramentas de vídeo">
           <div class="video-studio__generation-modes" role="group" aria-label="Escolher ferramenta de vídeo">
@@ -2673,20 +2716,21 @@ onBeforeUnmount(() => {
           @explore="changeGenerationMode('text'); modelListOpen = true" />
 
         <section v-if="tab === 'ai' && !galleryMode && !remakeMode && !upscaleMode" class="video-studio__catalog" aria-label="Modo de geração">
-          <div class="video-studio__catalog-header">
-            <button class="video-studio__icon" type="button" aria-label="Atualizar catálogo de vídeos" :disabled="optionsLoading || !mayEdit" @click="loadOptions"><q-icon name="mdi-refresh" size="21px" /></button>
-          </div>
-          <q-expansion-item v-if="!remakeMode" v-model="modelListOpen" class="video-studio__catalog-models" icon="mdi-movie-open-outline" label="Modelos de vídeo" :caption="selectedModelName">
+          <q-expansion-item v-model="modelListOpen" class="video-studio__catalog-models" icon="mdi-movie-open-outline" label="Modelos de vídeo" :caption="selectedModelName">
             <AitoVideoModelCarousel v-if="modelCards.length" :cards="modelCards" :selected-id="selectedConfig?.id" :active="modelListOpen"
               :disabled="!mayEdit || Boolean(busy)" @select="selectVideoModel" />
             <p v-else class="video-studio__catalog-empty">{{ optionsLoading ? 'Carregando modelos de vídeo…' : optionsError ||
               (hasReference || reference || referenceImages.length || voiceReference
                 ? 'Nenhum modelo deste modo aceita as referências anexadas.' : 'Nenhum modelo disponível para este modo.') }}</p>
           </q-expansion-item>
+          <button class="video-studio__icon video-studio__catalog-refresh" type="button" title="Atualizar catálogo de vídeos" aria-label="Atualizar catálogo de vídeos" :disabled="optionsLoading || !mayEdit" @click="loadOptions">
+            <q-spinner v-if="optionsLoading" size="19px" /><q-icon v-else name="mdi-refresh" size="21px" />
+          </button>
         </section>
 
         <AitoStudioVideoRemake v-show="tab === 'ai' && remakeMode" ref="remakeEditor" :key="`${accountId || ''}:${activeId || ''}:${remakeRevision}`"
-          :show-style-references="tab === 'ai' && remakeMode" :project-scope="accountId && activeId ? `${accountId}:${activeId}` : ''"
+          :active="tab === 'ai' && remakeMode" v-model:composer-open="composerOpen" @interact="cancelComposerCollapse?.()"
+          :project-scope="accountId && activeId ? `${accountId}:${activeId}` : ''"
           :project-expires-at="activeProject?.expiresAt"
           :draft="remakeDraft" @draft="remakeDraft = $event"
           :references="remakeReferences" :models="options?.remakeModels || []" :wallet-id="walletId" :blocked="Boolean(busy) || projectLoading"
@@ -2840,125 +2884,116 @@ onBeforeUnmount(() => {
         v-model="prompt" medium="scene" :disabled="!mayEdit || Boolean(busy)" @applied="openGenerationComposer" />
     </main>
     </q-page-container>
-    <q-footer v-if="composerVisible" class="video-studio__composer" :aria-label="transitionMode ? 'Gerar transição' : 'Gerar cena'" @paste="pasteStudioMedia">
-      <div class="video-studio__composer-inner" @focusin="cancelComposerCollapse?.()" @pointerdown="cancelComposerCollapse?.()">
-        <div class="video-studio__composer-bar">
-          <button type="button" class="video-studio__composer-toggle" :aria-expanded="composerOpen" aria-controls="video-studio-composer-fields" @click="toggleComposer">
-            <q-icon class="video-studio__composer-icon" :name="transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'" size="23px" />
-            <span><strong>{{ transitionMode ? 'Gerar transição' : 'Gerar cena' }}</strong><small v-if="selectedModelName">{{ selectedModelName }}</small></span>
-            <q-icon :name="composerOpen ? 'mdi-chevron-down' : 'mdi-chevron-up'" size="21px" />
-          </button>
-          <div class="video-studio__composer-action">
-            <button v-if="!signedIn" class="video-studio__primary" type="button" @click="showAuth()">Criar conta para usar IA</button>
-            <button v-else class="video-studio__primary" type="button" :disabled="!mayEdit || Boolean(busy) || !canQuoteVideo || scriptInQueue(scriptTarget?.id)" @click="makeVideo"><q-spinner v-if="busy === 'video' || busy === 'quote'" size="19px" /><q-icon v-else :name="videoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="19px" /> {{ busy === 'video' ? 'Enviando para a fila…' : busy === 'quote' ? 'Consultando preço…' : videoQuote?.estimated ? 'Confirmar reserva e gerar' : videoQuote ? 'Confirmar geração' : 'Consultar preço' }}<span v-if="quoteCost && !busy"> · Até {{ quoteCost }}</span></button>
-          </div>
+    <AitoStudioGenerationFooter v-if="composerVisible" v-model:open="composerOpen"
+      :title="transitionMode ? 'Gerar transição' : 'Gerar cena'" :subtitle="selectedModelName"
+      :icon="transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
+      @interact="cancelComposerCollapse?.()" @paste="pasteStudioMedia">
+      <template #action>
+        <button v-if="!signedIn" class="video-studio__primary" type="button" @click="showAuth()">Criar conta para usar IA</button>
+        <button v-else class="video-studio__primary" type="button" :disabled="!mayEdit || Boolean(busy) || !canQuoteVideo || scriptInQueue(scriptTarget?.id)" @click="makeVideo"><q-spinner v-if="busy === 'video' || busy === 'quote'" size="19px" /><q-icon v-else :name="videoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="19px" /> {{ busy === 'video' ? 'Enviando para a fila…' : busy === 'quote' ? 'Consultando preço…' : videoQuote?.estimated ? 'Confirmar reserva e gerar' : videoQuote ? 'Confirmar geração' : 'Consultar preço' }}<span v-if="quoteCost && !busy"> · Até {{ quoteCost }}</span></button>
+      </template>
+      <AitoComponentPrompt ref="clipPrompt" v-model="prompt" v-model:component-ids="promptComponentIds" :components="projectComponents" rows="3" maxlength="20000"
+        :label="transitionMode ? 'Como a transição deve acontecer?' : 'Descrição da cena'" :placeholder="transitionMode ? 'Descreva como conectar as cenas…' : 'Descreva o cenário, o movimento, o estilo e as falas…'" :disabled="!mayEdit" />
+      <div v-if="selectedReferenceVariant && !maxImageReferences" class="video-studio__actions">
+        <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="selectReferenceVariant"><q-icon name="mdi-image-multiple-outline" size="18px" /> Usar referências neste modelo</button>
+      </div>
+      <AitoVideoModelSelect v-if="clipModels.length" inverse
+        :model-value="selectedConfig?.id" :models="clipModels"
+        :disable="!mayEdit || Boolean(busy)"
+        @update:model-value="selectVideoModel" />
+      <div v-if="generationMode === 'reference' && !reference && !referenceImages.length && !voiceReference" class="video-studio__actions">
+        <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="usePromptOnly">
+          <q-icon name="mdi-text-box-outline" size="18px" /> Usar apenas a descrição
+        </button>
+      </div>
+      <div v-if="sourceFrames.length" class="video-studio__reference">
+        <h3>{{ transitionMode ? 'Quadros dos cortes' : 'Quadro de partida' }}</h3>
+        <div class="video-studio__reference-images">
+          <img v-for="(frame, index) in sourceFrames" :key="frame.url" :src="frame.url" :alt="index ? 'Primeiro quadro da próxima cena' : 'Último quadro da cena selecionada'" />
         </div>
-        <div v-show="composerOpen" id="video-studio-composer-fields" class="video-studio__composer-fields">
-          <AitoComponentPrompt ref="clipPrompt" v-model="prompt" v-model:component-ids="promptComponentIds" :components="projectComponents" rows="3" maxlength="20000"
-            :label="transitionMode ? 'Como a transição deve acontecer?' : 'Descrição da cena'" :placeholder="transitionMode ? 'Descreva como conectar as cenas…' : 'Descreva o cenário, o movimento, o estilo e as falas…'" :disabled="!mayEdit" />
-          <div v-if="selectedReferenceVariant && !maxImageReferences" class="video-studio__actions">
-            <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="selectReferenceVariant"><q-icon name="mdi-image-multiple-outline" size="18px" /> Usar referências neste modelo</button>
+        <div class="video-studio__actions">
+          <input ref="imageReferenceInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden @change="chooseReferenceImages($event.target.files); $event.target.value = ''" />
+          <button v-if="maxImageReferences" class="video-studio__secondary" type="button" :disabled="!mayEdit || referenceImages.length >= maxImageReferences" @click="imageReferenceInput?.click()">Anexar quadros intermediários ({{ referenceImages.length }}/{{ maxImageReferences }})</button>
+          <div class="video-studio__reference-images"><div v-for="image in referenceImages" :key="image.url"><img :src="image.url" :alt="image.file.name" /><button class="video-studio__icon" type="button" :aria-label="`Remover ${image.file.name}`" @click="removeReferenceImage(image)"><q-icon name="mdi-close" size="18px" /></button></div></div>
+        </div>
+        <p v-if="referenceImages.length > maxImageReferences" class="video-studio__hint">Remova quadros intermediários para usar este modelo.</p>
+      </div>
+      <div v-else-if="transitionMode" class="video-studio__reference">
+        <h3>Clipes de origem</h3>
+        <div class="video-studio__transition">
+          <div v-for="(label, index) in transitionLabels" :key="label" class="video-studio__transition-clip">
+            <label class="video-studio__drop" @dragover.prevent @drop.prevent="setTransitionClip(index, $event.dataTransfer.files[0])">
+              <q-icon name="mdi-file-video-outline" size="22px" />
+              <span><strong>{{ label }}</strong><small>{{ transitionClips[index]?.file.name || 'Vídeo de até 60 MB' }}</small></span>
+              <input class="video-studio__transition-input" type="file" :accept="videoReferenceAccept" :aria-label="label"
+                :disabled="!mayEdit" @change="fileFrom($event, file => { if (file) setTransitionClip(index, file) })" />
+            </label>
+            <template v-if="transitionClips[index]">
+              <video class="video-studio__reference-preview" :src="transitionClips[index].url" controls playsinline preload="metadata" :aria-label="label" />
+              <button class="video-studio__secondary" type="button" :disabled="!mayEdit" :aria-label="'Remover ' + label" @click="setTransitionClip(index, null)">Remover</button>
+            </template>
           </div>
-          <AitoVideoModelSelect v-if="clipModels.length"
-            :model-value="selectedConfig?.id" :models="clipModels"
-            :disable="!mayEdit || Boolean(busy)"
-            @update:model-value="selectVideoModel" />
-          <div v-if="generationMode === 'reference' && !reference && !referenceImages.length && !voiceReference" class="video-studio__actions">
-            <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="usePromptOnly">
-              <q-icon name="mdi-text-box-outline" size="18px" /> Usar apenas a descrição
-            </button>
-          </div>
-          <div v-if="sourceFrames.length" class="video-studio__reference">
-            <h3>{{ transitionMode ? 'Quadros dos cortes' : 'Quadro de partida' }}</h3>
-            <div class="video-studio__reference-images">
-              <img v-for="(frame, index) in sourceFrames" :key="frame.url" :src="frame.url" :alt="index ? 'Primeiro quadro da próxima cena' : 'Último quadro da cena selecionada'" />
-            </div>
-            <div class="video-studio__actions">
-              <input ref="imageReferenceInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden @change="chooseReferenceImages($event.target.files); $event.target.value = ''" />
-              <button v-if="maxImageReferences" class="video-studio__secondary" type="button" :disabled="!mayEdit || referenceImages.length >= maxImageReferences" @click="imageReferenceInput?.click()">Anexar quadros intermediários ({{ referenceImages.length }}/{{ maxImageReferences }})</button>
-              <div class="video-studio__reference-images"><div v-for="image in referenceImages" :key="image.url"><img :src="image.url" :alt="image.file.name" /><button class="video-studio__icon" type="button" :aria-label="`Remover ${image.file.name}`" @click="removeReferenceImage(image)"><q-icon name="mdi-close" size="18px" /></button></div></div>
-            </div>
-            <p v-if="referenceImages.length > maxImageReferences" class="video-studio__hint">Remova quadros intermediários para usar este modelo.</p>
-          </div>
-          <div v-else-if="transitionMode" class="video-studio__reference">
-            <h3>Clipes de origem</h3>
-            <div class="video-studio__transition">
-              <div v-for="(label, index) in transitionLabels" :key="label" class="video-studio__transition-clip">
-                <label class="video-studio__drop" @dragover.prevent @drop.prevent="setTransitionClip(index, $event.dataTransfer.files[0])">
-                  <q-icon name="mdi-file-video-outline" size="22px" />
-                  <span><strong>{{ label }}</strong><small>{{ transitionClips[index]?.file.name || 'Vídeo de até 60 MB' }}</small></span>
-                  <input class="video-studio__transition-input" type="file" :accept="videoReferenceAccept" :aria-label="label"
-                    :disabled="!mayEdit" @change="fileFrom($event, file => { if (file) setTransitionClip(index, file) })" />
-                </label>
-                <template v-if="transitionClips[index]">
-                  <video class="video-studio__reference-preview" :src="transitionClips[index].url" controls playsinline preload="metadata" :aria-label="label" />
-                  <button class="video-studio__secondary" type="button" :disabled="!mayEdit" :aria-label="'Remover ' + label" @click="setTransitionClip(index, null)">Remover</button>
-                </template>
-              </div>
-            </div>
-            <p class="video-studio__hint">Ao cotar, enviamos à Higgsfield apenas um quadro do fim do primeiro clipe e outro do início do segundo. A transição aparece como um novo clipe para adicionar à sequência.</p>
-          </div>
-          <div v-else-if="!continuationMode && ((selectedConfig && supportsVideoReference) || maxImageReferences || reference || referenceImages.length)" class="video-studio__reference">
-            <h3>{{ generationMode === 'text' ? 'Referências opcionais' : 'Referências' }}</h3>
-            <input ref="referenceInput" type="file" :accept="videoReferenceAccept" hidden @change="fileFrom($event, chooseReference)" />
-            <button v-if="supportsVideoReference" class="video-studio__drop" type="button" :disabled="!mayEdit" @dragover.prevent @drop.prevent="chooseReference($event.dataTransfer.files[0])" @click="referenceInput?.click()"><q-icon name="mdi-file-video-outline" size="24px" /><span><strong>{{ reference?.file.name || 'Anexar vídeo-base' }}</strong><small>{{ referenceModel?.sourceDuration ? `Vídeo de ${referenceModel.sourceSecondsMin ?? 4} a ${Math.min(referenceModel.sourceSecondsMax ?? maxClipSeconds, maxClipSeconds)} segundos, até 60 MB` : 'MP4, MOV, WebM e formatos comuns · até 60 MB' }}</small></span></button>
-            <video v-if="reference" class="video-studio__reference-preview" :src="reference.url" controls playsinline preload="metadata" aria-label="Vídeo-base selecionado" />
-            <div v-if="reference" class="video-studio__actions">
-              <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="analyzeReference"><q-spinner v-if="busy === 'analysis'" size="18px" /><q-icon v-else name="mdi-creation-outline" size="18px" /> {{ busy === 'analysis' ? 'Analisando quadros…' : 'Analisar quadros com IA' }}</button>
-              <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="clearReference">Remover referência</button>
-            </div>
-            <input ref="imageReferenceInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden @change="chooseReferenceImages($event.target.files); $event.target.value = ''" />
-            <button v-if="maxImageReferences" class="video-studio__drop" type="button" :disabled="!mayEdit || referenceImages.length >= maxImageReferences"
-              @dragover.prevent @drop.prevent="chooseReferenceImages($event.dataTransfer.files)" @click="imageReferenceInput?.click()">
-              <q-icon name="mdi-image-multiple-outline" size="24px" /><span><strong>Adicionar imagens ({{ referenceImages.length }}/{{ maxImageReferences }})</strong><small>JPEG, PNG ou WebP. Clique, arraste ou cole.</small></span>
-            </button>
-            <div v-if="referenceImages.length" class="video-studio__reference-images" aria-label="Imagens de referência">
-              <div v-for="image in referenceImages" :key="image.url"><img :src="image.url" :alt="image.file.name" /><button class="video-studio__icon" type="button" :aria-label="`Remover ${image.file.name}`" :disabled="!mayEdit" @click="removeReferenceImage(image)"><q-icon name="mdi-close" size="18px" /></button></div>
-            </div>
-            <p v-if="reference && !supportsVideoReference" class="video-studio__hint">Remova o vídeo-base para usar este modelo.</p>
-            <p v-else-if="referenceModel?.requiresVideo && !reference" class="video-studio__hint">Adicione o vídeo-base para usar este modelo.</p>
-            <p v-else-if="referenceImages.length < minimumImageReferences" class="video-studio__hint">Adicione {{ minimumImageReferences === 1 ? 'uma imagem' : `pelo menos ${minimumImageReferences} imagens` }} para usar este modelo.</p>
-            <p v-else-if="referenceImages.length > maxImageReferences" class="video-studio__hint">{{ maxImageReferences ? `Remova imagens para respeitar o limite de ${maxImageReferences} neste modo.` : 'Remova as imagens para usar este modelo.' }}</p>
-            <p v-else-if="reference || referenceImages.length" class="video-studio__hint">As referências são enviadas à Higgsfield ao consultar o preço.</p>
-            <p v-if="selectedConfig?.firstFrame && referenceImages.length" class="video-studio__hint">O centro da imagem inicial será enquadrado no formato escolhido.</p>
-            <div v-if="referenceAnalysis" class="video-studio__analysis"><h3>Análise do vídeo-base</h3><p>{{ referenceAnalysis }}</p><button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="useReferenceAnalysis">Adicionar ao prompt</button></div>
-          </div>
-          <label v-if="offer && referenceModel?.sourceDuration">Resolução<select v-model="videoOption" :disabled="!mayEdit"><option v-for="item in modelOptions" :key="item.id" :value="item.id">{{ item.label }}</option></select><small>A duração e a proporção seguem o vídeo-base.</small></label>
-          <div v-else-if="offer" class="video-studio__fields video-studio__fields--clip">
-            <div class="video-studio__aspect-control">
-              <span>Formato</span>
-              <q-select :model-value="offer.format" :options="videoAspectOptions" emit-value map-options :dark="isDark" dense outlined
-                class="video-studio__aspect-select" aria-label="Formato do clipe" :disable="!mayEdit"
-                @update:model-value="changeVideoConfiguration('format', $event)">
-                <template #selected-item="scope">
-                  <span class="video-studio__aspect-icon" aria-hidden="true"><i :style="scope.opt.preview" /></span>{{ scope.opt.label }}
-                </template>
-                <template #option="scope">
-                  <q-item v-bind="scope.itemProps">
-                    <q-item-section avatar><span class="video-studio__aspect-icon" aria-hidden="true"><i :style="scope.opt.preview" /></span></q-item-section>
-                    <q-item-section><q-item-label>{{ scope.opt.label }}</q-item-label><q-item-label v-if="scope.opt.description" caption>{{ scope.opt.description }}</q-item-label></q-item-section>
-                  </q-item>
-                </template>
-              </q-select>
-            </div>
-            <label>Resolução<select :value="optionResolution(offer)" :disabled="!mayEdit" @change="changeVideoConfiguration('resolution', $event.target.value)"><option v-for="resolution in videoResolutions" :key="resolution" :value="resolution">{{ resolution }}</option></select></label>
-            <label>Duração<select v-model="videoOption" :disabled="!mayEdit"><option v-for="item in videoDurations" :key="item.id" :value="item.id">{{ item.seconds }} s</option></select></label>
-          </div>
-          <label v-if="(acceptsVoiceReference || voiceReference) && voiceComponents.length">Voz de referência
-            <select v-model="voiceReferenceId" :disabled="!mayEdit || Boolean(busy)">
-              <option value="">Sem referência de voz</option>
-              <option v-for="item in voiceComponents" :key="item.id" :value="item.id">{{ item.title }}</option>
-            </select>
-          </label>
-          <p v-if="scriptTarget && offer && offer.seconds !== scriptTarget.duration" class="video-studio__hint">
-            O modelo gera {{ offer.seconds }} s. A cena terá {{ scriptTarget.duration }} s no vídeo master.
-          </p>
-          <p v-if="videoQuote?.estimated" class="video-studio__estimate" role="status"><q-icon name="mdi-information-outline" size="18px" />
-            O custo será confirmado após a geração.
-          </p>
         </div>
       </div>
-    </q-footer>
+      <div v-else-if="!continuationMode && ((selectedConfig && supportsVideoReference) || maxImageReferences || reference || referenceImages.length)" class="video-studio__reference">
+        <h3>{{ generationMode === 'text' ? 'Referências opcionais' : 'Referências' }}</h3>
+        <input ref="referenceInput" type="file" :accept="videoReferenceAccept" hidden @change="fileFrom($event, chooseReference)" />
+        <button v-if="supportsVideoReference" class="video-studio__drop" type="button" :disabled="!mayEdit" @dragover.prevent @drop.prevent="chooseReference($event.dataTransfer.files[0])" @click="referenceInput?.click()"><q-icon name="mdi-file-video-outline" size="24px" /><span><strong>{{ reference?.file.name || 'Anexar vídeo-base' }}</strong><small>{{ referenceModel?.sourceDuration ? `Vídeo de ${referenceModel.sourceSecondsMin ?? 4} a ${Math.min(referenceModel.sourceSecondsMax ?? maxClipSeconds, maxClipSeconds)} segundos, até 60 MB` : 'MP4, MOV, WebM e formatos comuns · até 60 MB' }}</small></span></button>
+        <video v-if="reference" class="video-studio__reference-preview" :src="reference.url" controls playsinline preload="metadata" aria-label="Vídeo-base selecionado" />
+        <div v-if="reference" class="video-studio__actions">
+          <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="analyzeReference"><q-spinner v-if="busy === 'analysis'" size="18px" /><q-icon v-else name="mdi-creation-outline" size="18px" /> {{ busy === 'analysis' ? 'Analisando quadros…' : 'Analisar quadros com IA' }}</button>
+          <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="clearReference">Remover referência</button>
+        </div>
+        <input ref="imageReferenceInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden @change="chooseReferenceImages($event.target.files); $event.target.value = ''" />
+        <button v-if="maxImageReferences" class="video-studio__drop" type="button" :disabled="!mayEdit || referenceImages.length >= maxImageReferences"
+          @dragover.prevent @drop.prevent="chooseReferenceImages($event.dataTransfer.files)" @click="imageReferenceInput?.click()">
+          <q-icon name="mdi-image-multiple-outline" size="24px" /><span><strong>Adicionar imagens ({{ referenceImages.length }}/{{ maxImageReferences }})</strong><small>JPEG, PNG ou WebP. Clique, arraste ou cole.</small></span>
+        </button>
+        <div v-if="referenceImages.length" class="video-studio__reference-images" aria-label="Imagens de referência">
+          <div v-for="image in referenceImages" :key="image.url"><img :src="image.url" :alt="image.file.name" /><button class="video-studio__icon" type="button" :aria-label="`Remover ${image.file.name}`" :disabled="!mayEdit" @click="removeReferenceImage(image)"><q-icon name="mdi-close" size="18px" /></button></div>
+        </div>
+        <p v-if="reference && !supportsVideoReference" class="video-studio__hint">Remova o vídeo-base para usar este modelo.</p>
+        <p v-else-if="referenceModel?.requiresVideo && !reference" class="video-studio__hint">Adicione o vídeo-base para usar este modelo.</p>
+        <p v-else-if="referenceImages.length < minimumImageReferences" class="video-studio__hint">Adicione {{ minimumImageReferences === 1 ? 'uma imagem' : `pelo menos ${minimumImageReferences} imagens` }} para usar este modelo.</p>
+        <p v-else-if="referenceImages.length > maxImageReferences" class="video-studio__hint">{{ maxImageReferences ? `Remova imagens para respeitar o limite de ${maxImageReferences} neste modo.` : 'Remova as imagens para usar este modelo.' }}</p>
+        <p v-else-if="reference || referenceImages.length" class="video-studio__hint">As referências são enviadas à Higgsfield ao consultar o preço.</p>
+        <p v-if="selectedConfig?.firstFrame && referenceImages.length" class="video-studio__hint">O centro da imagem inicial será enquadrado no formato escolhido.</p>
+        <div v-if="referenceAnalysis" class="video-studio__analysis"><h3>Análise do vídeo-base</h3><p>{{ referenceAnalysis }}</p><button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="useReferenceAnalysis">Adicionar ao prompt</button></div>
+      </div>
+      <label v-if="offer && referenceModel?.sourceDuration">Resolução<select v-model="videoOption" :disabled="!mayEdit"><option v-for="item in modelOptions" :key="item.id" :value="item.id">{{ item.label }}</option></select><small>A duração e a proporção seguem o vídeo-base.</small></label>
+      <div v-else-if="offer" class="video-studio__fields video-studio__fields--clip">
+        <div class="video-studio__aspect-control">
+          <span>Formato</span>
+          <q-select :model-value="offer.format" :options="videoAspectOptions" emit-value map-options :dark="!isDark" dense outlined
+            class="video-studio__aspect-select" aria-label="Formato do clipe" :disable="!mayEdit"
+            @update:model-value="changeVideoConfiguration('format', $event)">
+            <template #selected-item="scope">
+              <span class="video-studio__aspect-icon" aria-hidden="true"><i :style="scope.opt.preview" /></span>{{ scope.opt.label }}
+            </template>
+            <template #option="scope">
+              <q-item v-bind="scope.itemProps">
+                <q-item-section avatar><span class="video-studio__aspect-icon" aria-hidden="true"><i :style="scope.opt.preview" /></span></q-item-section>
+                <q-item-section><q-item-label>{{ scope.opt.label }}</q-item-label><q-item-label v-if="scope.opt.description" caption>{{ scope.opt.description }}</q-item-label></q-item-section>
+              </q-item>
+            </template>
+          </q-select>
+        </div>
+        <label>Resolução<select :value="optionResolution(offer)" :disabled="!mayEdit" @change="changeVideoConfiguration('resolution', $event.target.value)"><option v-for="resolution in videoResolutions" :key="resolution" :value="resolution">{{ resolution }}</option></select></label>
+        <label>Duração<select v-model="videoOption" :disabled="!mayEdit"><option v-for="item in videoDurations" :key="item.id" :value="item.id">{{ item.seconds }} s</option></select></label>
+      </div>
+      <label v-if="(acceptsVoiceReference || voiceReference) && voiceComponents.length">Voz de referência
+        <select v-model="voiceReferenceId" :disabled="!mayEdit || Boolean(busy)">
+          <option value="">Sem referência de voz</option>
+          <option v-for="item in voiceComponents" :key="item.id" :value="item.id">{{ item.title }}</option>
+        </select>
+      </label>
+      <p v-if="scriptTarget && offer && offer.seconds !== scriptTarget.duration" class="video-studio__hint">
+        O modelo gera {{ offer.seconds }} s. A cena terá {{ scriptTarget.duration }} s no vídeo master.
+      </p>
+      <p v-if="videoQuote?.estimated" class="video-studio__estimate" role="status"><q-icon name="mdi-information-outline" size="18px" />
+        O custo será confirmado após a geração.
+      </p>
+    </AitoStudioGenerationFooter>
     <q-page-sticky v-if="tab !== 'scenes' && !projectScenesOpen" position="bottom-right" :offset="[14, 14]" class="video-studio__master-shortcut">
       <button type="button" class="video-studio__secondary" :disabled="!mayEdit" aria-label="Ir para Vídeo Master" @click="chooseEditorTab('scenes')"><q-icon name="mdi-filmstrip" size="20px" /> Vídeo Master</button>
     </q-page-sticky>
@@ -3243,7 +3278,7 @@ onBeforeUnmount(() => {
 .video-studio__icon { display: inline-grid; width: 35px; height: 35px; place-items: center; }
 .video-studio__icon:not(:disabled):hover, .video-studio__login:hover { color: var(--aito-ai-accent); background: var(--aito-ai-raised); }
 .video-studio__main { width: min(1660px, 100%); margin: 0 auto; padding: clamp(20px, 4vw, 48px) clamp(12px, 3vw, 36px) 45px; }
-.video-studio__intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 25px; }
+.video-studio__intro { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin-bottom: 25px; }
 .video-studio__project-heading { min-width: 0; }
 .video-studio__project-name { display: flex; align-items: center; gap: 6px; }
 .video-studio__intro h1 { font-size: clamp(2rem, 4vw, 3.15rem); line-height: 1.05; font-weight: 780; letter-spacing: -.045em; overflow-wrap: anywhere; }
@@ -3272,8 +3307,15 @@ onBeforeUnmount(() => {
 .video-studio__tabs :deep(.q-tab__icon) { width: 18px; height: 18px; font-size: 18px; }
 .video-studio__tabs :deep(.q-tab--active) { color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
 .video-studio__tabs--ai :deep(.q-tab--active) { color: var(--aito-ai-purple); background: var(--aito-ai-purple-soft); }
-.video-studio__reels { grid-column: 1 / -1; width: 100%; display: grid; gap: 16px; }
-.video-studio__reels > .q-btn { justify-self: start; }
+.video-studio__reels { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; gap: clamp(12px, 2vw, 20px); }
+.video-studio__reel-card { min-width: 0; display: grid; align-content: start; gap: 16px; padding: clamp(18px, 2.5vw, 32px); border: 1px solid var(--aito-ai-line); border-radius: 16px; background: var(--aito-ai-surface); }
+.video-studio__reel-heading { display: flex; align-items: center; gap: 12px; }
+.video-studio__reel-heading :is(h2, h3) { font-size: clamp(1.05rem, 2vw, 1.35rem); line-height: 1.2; }
+.video-studio__reel-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
+.video-studio__reel-local { background: var(--aito-ai-panel); }
+.video-studio__reel-local .video-studio__reel-icon { color: var(--aito-ai-purple); background: var(--aito-ai-purple-soft); }
+.video-studio__reel-local .q-btn { justify-self: start; min-height: 44px; border-radius: 9px; color: var(--aito-ai-purple); }
+.video-studio__reel-hint { max-width: 60ch; color: var(--aito-ai-muted); line-height: 1.5; }
 .video-studio__grid--voice > .video-studio__editor,.video-studio__grid--voice > .video-studio__preview { grid-row: 3; }
 .video-studio__grid--code > .video-studio__editor { grid-area: 3 / 1; }
 .video-studio__grid--code > .video-studio__preview--code { grid-area: 3 / 2; border-color: var(--aito-ai-line); background: var(--aito-ai-surface); }
@@ -3305,11 +3347,11 @@ onBeforeUnmount(() => {
 .video-studio__aspect-select :deep(.q-field__append) { padding-left: 2px; }
 .video-studio__aspect-icon { display: inline-grid; place-items: center; width: 22px; min-height: 20px; flex: none; color: var(--aito-ai-accent); }
 .video-studio__aspect-icon > i { display: block; border: 1.5px solid currentColor; border-radius: 3px; }
-.video-studio__catalog { grid-column: 1 / -1; grid-row: 3; min-width: 0; display: grid; gap: 12px; }
-.video-studio__catalog-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.video-studio__catalog-header p { margin-top: 4px; color: var(--aito-ai-muted); font-size: .9rem; }
+.video-studio__catalog { grid-column: 1 / -1; grid-row: 3; min-width: 0; position: relative; }
+.video-studio__catalog-refresh { position: absolute; inset: 5px 5px auto auto; width: 44px; height: 44px; color: var(--aito-ai-accent); }
+.video-studio__catalog-refresh:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .video-studio__catalog-models { overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 11px; background: var(--aito-ai-surface); }
-.video-studio__catalog-models :deep(.q-item) { min-height: 49px; padding: 8px 12px; }
+.video-studio__catalog-models :deep(.q-expansion-item__container > .q-item) { min-height: 54px; padding: 8px 57px 8px 12px; }
 .video-studio__catalog-models :deep(.q-item__section--avatar) { min-width: 36px; color: var(--aito-ai-accent); }
 .video-studio__catalog-models :deep(.q-item__label--caption) { color: var(--aito-ai-accent); }
 .video-studio__catalog-empty { padding: 12px; color: var(--aito-ai-muted); font-size: .85rem; }
@@ -3318,28 +3360,9 @@ onBeforeUnmount(() => {
 .video-studio input:not([type=range], .q-field__native), .video-studio textarea, .video-studio select { width: 100%; padding: 9px; border: 1px solid var(--aito-ai-line); border-radius: 8px; color: var(--aito-ai-text); background: var(--aito-ai-bg); }
 .video-studio textarea { min-height: 60px; resize: vertical; }
 .video-studio input::placeholder, .video-studio textarea::placeholder { color: var(--aito-ai-muted); opacity: .75; }
-.video-studio__composer { padding-bottom: env(safe-area-inset-bottom, 0px); border-top: 2px solid var(--aito-ai-accent); color: var(--aito-ai-text); background: var(--aito-ai-surface); box-shadow: 0 -5px 24px var(--aito-ai-shadow); }
-.video-studio__composer-inner { width: min(1180px, 100%); margin: 0 auto; padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
-.video-studio__composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
-.video-studio__composer-toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; flex: 1; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
-.video-studio__composer-toggle span { min-width: 0; }
-.video-studio__composer-toggle strong,.video-studio__composer-toggle small { display: block; line-height: 1.3; }
-.video-studio__composer-toggle strong { font-size: 1.02rem; font-weight: 750; }
-.video-studio__composer-toggle small { color: var(--aito-ai-muted); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.video-studio__composer-icon { flex: none; height: 36px; width: 36px; border-radius: 10px; color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
-.video-studio__composer-fields { display: grid; gap: 12px; max-height: min(41dvh, 390px); overflow-y: auto; overscroll-behavior: contain; padding: 12px 3px 15px; border-top: 1px solid var(--aito-ai-line); }
-.video-studio__composer-toggle:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: -2px; border-radius: 8px; }
 .video-studio__master-shortcut { z-index: 8; }
 .video-studio__master-shortcut button { box-shadow: 0 4px 16px var(--aito-ai-shadow); border-radius: 24px; background: var(--aito-ai-panel); }
 .video-studio__main { padding-bottom: 80px; }
-@media (max-width: 600px) {
-  .video-studio__composer-bar { gap: 6px; }
-  .video-studio__composer-toggle { gap: 6px; padding: 0; }
-  .video-studio__composer-toggle strong { font-size: .93rem; }
-  .video-studio__composer-action { max-width: 50%; }
-  .video-studio__composer-action button { flex-wrap: wrap; font-size: .77rem; line-height: 1.2; }
-  .video-studio__composer-fields { max-height: min(39dvh, 310px); }
-}
 .video-studio__master-overview { grid-column: 1 / -1; grid-row: 2; display: grid; gap: 16px; padding: 20px; border: 1px solid var(--aito-ai-line); border-radius: 16px; background: var(--aito-ai-panel); }
 .video-studio__master-overview header,.video-studio__master-overview header > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .video-studio__master-overview header { justify-content: space-between; }

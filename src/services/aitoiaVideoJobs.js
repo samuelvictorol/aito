@@ -14,6 +14,18 @@ export const videoGenerationExpiry = (value, fallback) => {
   return Number.isFinite(time) ? time : fallback
 }
 
+export function generationFileDeadline(job) {
+  // An unlinked clip can be purged before the provider's download window ends.
+  const deadline = Math.min(videoGenerationExpiry(job?.expiresAt, Infinity),
+    videoGenerationExpiry(job?.orphanExpiresAt, Infinity))
+  return Number.isFinite(deadline) ? deadline : null
+}
+
+export function generationFileAvailable(job, now = Date.now()) {
+  return Boolean(job?.id && job.status === 'completed' && job.available !== false &&
+    (generationFileDeadline(job) ?? Infinity) > now)
+}
+
 export async function listVideoGenerations(get, { source, projectId, requestId, signal }) {
   const response = await get('/aitoia/video/generations', { params: { source, projectId, requestId }, signal })
   const jobs = response?.data?.data?.jobs
