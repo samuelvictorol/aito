@@ -1,8 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
-const props = defineProps({ sources: { type: Array, default: () => [] }, disabled: Boolean })
-const emit = defineEmits(['crop'])
+const props = defineProps({ sources: { type: Array, default: () => [] }, signedIn: Boolean, disabled: Boolean })
+const emit = defineEmits(['crop', 'login'])
 const input = ref(null), stage = ref(null), original = ref(null), preview = ref(null)
 const bitmap = shallowRef(null), sourceId = ref(''), name = ref('')
 const busy = ref(false), loading = ref(false), error = ref('')
@@ -102,6 +102,7 @@ function movePointer(event) {
 }
 function stop(event) { if (drag?.id === event.pointerId) drag = null }
 async function load(item) {
+  if (!props.signedIn) { emit('login'); return }
   if (props.disabled || busy.value || !item?.file) return
   const ticket = ++revision
   error.value = ''; loading.value = true; drag = null
@@ -127,6 +128,7 @@ function choose(event) {
   if (file) void load({ file })
 }
 async function exportCrop(add) {
+  if (!props.signedIn) { emit('login'); return }
   if (!bitmap.value || locked.value) return
   error.value = ''; busy.value = true
   const ticket = revision
@@ -158,7 +160,7 @@ onBeforeUnmount(() => { ++revision; bitmap.value?.close() })
 <template>
   <section class="crop-tool" aria-label="Editor de recorte de imagem">
     <div class="crop-sources">
-      <q-btn outline no-caps icon="mdi-image-plus-outline" label="Escolher imagem" :disable="locked" :loading="loading" @click="input.click()" />
+      <q-btn outline no-caps icon="mdi-image-plus-outline" label="Escolher imagem" :disable="locked" :loading="loading" @click="signedIn ? input.click() : emit('login')" />
       <input ref="input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden @change="choose" />
       <label v-if="available.length">Imagens do projeto
         <select :value="sourceId" :disabled="locked" @change="load(available.find(item => item.id === $event.target.value))">

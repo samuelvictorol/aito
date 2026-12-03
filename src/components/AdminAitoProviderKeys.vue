@@ -15,7 +15,7 @@ const root = '/aito-tokens/admin/provider-credentials'
 const providers = [
   { id: 'openai', label: 'OpenAI', icon: 'mdi-creation-outline', description: 'Chat, roteiros e locução.' },
   { id: 'higgsfield', label: 'Higgsfield', icon: 'mdi-movie-open-outline', description: 'Geração de vídeo no chat e no estúdio.' },
-  { id: 'giphy', label: 'GIPHY', icon: 'mdi-file-gif-box', description: 'Chave do aplicativo para pesquisa no navegador e envio das produções da Aito.' },
+  { id: 'giphy', label: 'GIPHY', icon: 'mdi-file-gif-box', description: 'Chave pública do aplicativo GIPHY. Os navegadores dos visitantes a usam para pesquisar e visualizar GIFs.' },
   { id: 'giphyUpload', label: 'GIPHY Upload', icon: 'mdi-upload-outline', description: 'Chave opcional do canal para upload, usada exclusivamente pelo servidor.' },
   { id: 'infinitepay', label: 'InfinitePay', icon: 'mdi-wallet-plus-outline', description: 'Configuração de pagamentos do servidor.', readOnly: true },
 ]

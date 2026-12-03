@@ -273,6 +273,7 @@ const toolSources = computed(() => [
 ].filter(item => item.file instanceof Blob))
 
 function addCroppedImage(file, size) {
+  if (!signedIn.value) { showAuth('login'); return }
   if (!file || !size?.width || !size?.height || locked.value || projectLoading.value) return
   const image = localAsset({ id: crypto.randomUUID(), blob: file, label: file.name,
     format: { id: 'recorte', label: 'Recorte', width: size.width, height: size.height } })
@@ -737,7 +738,8 @@ onBeforeUnmount(() => {
           :active="toolsActive" :dark="isDark" :section="route.query.ferramenta" :access="wallet.access" :signed-in="signedIn"
           :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId" :sources="toolSources"
           @login="showAuth('login')" @wallet="showWallet" @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event">
-          <template #crop><AitoImageCropper :sources="toolSources" :disabled="locked || projectLoading" @crop="addCroppedImage" /></template>
+          <template #crop><AitoImageCropper :sources="toolSources" :signed-in="signedIn" :disabled="locked || projectLoading"
+            @login="showAuth('login')" @crop="addCroppedImage" /></template>
         </AitoStudioTools>
         <div v-show="!toolsActive" class="marketing__grid">
           <q-form class="marketing__panel marketing__form" @submit.prevent="quoteGeneration">

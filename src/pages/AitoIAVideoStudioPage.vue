@@ -76,6 +76,7 @@ const authMode = ref('register')
 const walletOpen = ref(false)
 const reelToCut = shallowRef(null)
 const savedReelInput = ref(null)
+const cutSourcesOpen = ref(false)
 const toolsBusy = ref(false)
 const tabs = [
   { id: 'ai', label: 'Vídeos com IA', icon: 'mdi-movie-open-play-outline' },
@@ -430,7 +431,7 @@ const galleryCards = computed(() => {
       maker: family?.maker || 'Higgsfield', type: 'video', modes: [] })
     const entries = extras.get(familyId).modes
     if (entries.some(entry => entry.id === model.id)) continue
-    entries.push({ id: model.id, label: model.label, estimatedAitoTokens: model.estimatedAitoTokensPerSecond,
+    entries.push({ id: model.id, label: model.label, unit: 'second', estimatedAitoTokens: model.estimatedAitoTokensPerSecond,
       resolutions: [...new Set((model.options || []).map(option => option.resolution).filter(Boolean))] })
   }
   const choices = new Map()
@@ -443,7 +444,8 @@ const galleryCards = computed(() => {
   }
   return [...families.values(), ...extras.values()].map(family => {
     const details = videoCatalog.find(item => item.id === family.id)
-    const prices = family.modes.map(mode => mode.estimatedAitoTokens).filter(Number.isFinite)
+    const prices = family.modes.filter(mode => (mode.unit || 'second') === 'second')
+      .map(mode => mode.estimatedAitoTokens).filter(Number.isFinite)
     return { ...family, summary: details?.summary, preview: videoModelPreview(family), poster: details?.poster,
       minimum: prices.length ? Math.min(...prices) : null, choice: choices.get(family.id) }
   })
@@ -534,16 +536,18 @@ function showReels() {
   closeMobilePanel(projectsOpen)
   if (tab.value !== 'ferramentas' || toolsSection.value !== 'reels') chooseEditorTab('ferramentas', 'reels')
 }
-function openReelCutter(reel, stayInMaster = false) {
+function openReelCutter(reel, keepTab = false) {
   if (!signedIn.value) { showAuth('login'); return }
   if (!mayEdit.value || !activeId.value) {
     notify({ type: 'warning', message: 'Aguarde o projeto ficar disponível para adicionar cenas.' })
     return
   }
-  if (!stayInMaster) showReels()
+  if (!keepTab) showReels()
+  cutSourcesOpen.value = false
   reelToCut.value = { ...reel, projectId: activeId.value, owner: accountId.value }
 }
 watch([accountId, activeId], () => {
+  cutSourcesOpen.value = false
   reelToCut.value = null
 }, { flush: 'sync' })
 watch([() => route.query.recortarReel, accountId, activeId, projectLoading, mayEdit],
@@ -576,11 +580,11 @@ watch([() => route.query.recortarReel, accountId, activeId, projectLoading, mayE
 function selectSavedReel(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
-  if (file) openReelCutter({ file, title: file.name.replace(/\.mp4$/i, '') || 'Reel' }, tab.value === 'scenes')
+  if (file) openReelCutter({ file, title: file.name.replace(/\.mp4$/i, '') || 'Vídeo' }, true)
 }
 async function saveReelScene(asset) {
   const reel = reelToCut.value
-  if (!reel || reel.owner !== accountId.value || reel.projectId !== activeId.value || !activeProject.value || !mayEdit.value) {
+  if (!signedIn.value || !reel || reel.owner !== accountId.value || reel.projectId !== activeId.value || !activeProject.value || !mayEdit.value) {
     throw Error('Abra o projeto para salvar a cena.')
   }
   storeClip({ ...asset, expiresAt: activeProject.value.expiresAt })
@@ -667,6 +671,8 @@ const stickerProjectSources = computed(() => [
   ...clipLibrary.value.filter(clip => clip.file && !clip.expired && (!clip.expiresAt || clip.expiresAt > Date.now()))
     .map(clip => ({ id: 'clip-' + clip.id, file: clip.file, title: clip.title || clip.file.name, start: 0, duration: clip.duration })),
 ])
+const videoCutSources = computed(() => stickerProjectSources.value.filter(({ file }) =>
+  file.type?.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|3gp)$/i.test(file.name)))
 async function addStickerScene(file) {
   if (!mayEdit.value || !activeId.value || !signedIn.value) return
   await run('media', signal => insertClip(file, signal))
@@ -2830,9 +2836,13 @@ onBeforeUnmount(() => {
           @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event"
           @edit-reel="openReelCutter" @scene="addStickerScene" @reference="useStickerReference">
           <template #crop>
-            <p class="video-studio__reel-hint">Escolha um MP4 e adicione os trechos que quiser como cenas do projeto.</p>
-            <q-btn outline no-caps icon="mdi-folder-open-outline" label="Escolher arquivo MP4"
-              @click="signedIn ? savedReelInput?.click() : showAuth('login')" />
+            <p class="video-studio__reel-hint">Selecione um vídeo e salve os trechos como novas cenas no projeto.</p>
+            <div class="row q-gutter-sm">
+              <q-btn outline no-caps icon="mdi-folder-open-outline" label="Escolher arquivo MP4"
+                @click="signedIn ? savedReelInput?.click() : showAuth('login')" />
+              <q-btn outline no-caps icon="mdi-filmstrip" label="Escolher cena do projeto"
+                @click="signedIn ? cutSourcesOpen = true : showAuth('login')" />
+            </div>
           </template>
         </AitoStudioTools>
 
@@ -3172,7 +3182,7 @@ onBeforeUnmount(() => {
       <button type="button" class="video-studio__secondary" :disabled="!mayEdit" aria-label="Ir para Vídeo Master" @click="chooseEditorTab('scenes')"><q-icon name="mdi-filmstrip" size="20px" /> Vídeo Master</button>
     </q-page-sticky>
     <AitoProjectScenesPanel :show-launcher="tab === 'scenes'" v-model="projectScenesOpen" :clips="clipLibrary" :disabled="!mayEdit || Boolean(busy)" :signed-in="signedIn"
-      @cut-mp4="signedIn ? savedReelInput?.click() : showAuth('login')"
+      @cut-mp4="signedIn ? cutSourcesOpen = true : showAuth('login')"
       @select="selectGenerated" @rename="renameProjectClip" @recover="recoverProjectClip"
       @use="projectClipAction('use', $event)" @add="projectClipAction('add', $event)" @save="projectClipAction('save', $event)"
       @variation="projectClipAction('variation', $event)" @download="projectClipAction('download', $event)" @remove="projectClipAction('remove', $event)">
@@ -3426,6 +3436,26 @@ onBeforeUnmount(() => {
         </q-card-actions>
       </q-card>
     </q-dialog>
+    <q-dialog v-model="cutSourcesOpen" aria-label="Escolher cena do projeto">
+      <q-card class="aito-ai-theme video-studio__cut-sources">
+        <q-card-section class="row items-center justify-between no-wrap">
+          <h2>Escolher cena do projeto</h2>
+          <q-btn flat round dense v-close-popup icon="mdi-close" aria-label="Fechar seleção de cena" />
+        </q-card-section>
+        <q-list v-if="videoCutSources.length" separator>
+          <q-item v-for="item in videoCutSources" :key="item.id" clickable tag="button" type="button" class="full-width text-left"
+            @click="openReelCutter(item, true)">
+            <q-item-section avatar><q-icon name="mdi-filmstrip" /></q-item-section>
+            <q-item-section><q-item-label>{{ item.title }}</q-item-label>
+              <q-item-label caption>{{ item.id.startsWith('scene-') ? 'Vídeo Master' : 'Cenas do projeto' }}</q-item-label>
+            </q-item-section>
+            <q-item-section side><q-icon name="mdi-content-cut" /></q-item-section>
+          </q-item>
+        </q-list>
+        <q-card-section v-else>Nenhuma cena de vídeo disponível neste projeto.</q-card-section>
+        <q-card-actions align="right"><q-btn outline no-caps icon="mdi-folder-open-outline" label="Escolher arquivo MP4" @click="savedReelInput?.click()" /></q-card-actions>
+      </q-card>
+    </q-dialog>
     <AitoReelCutter v-if="reelToCut" :reel="reelToCut" :project-title="projectTitle" :save-clip="saveReelScene" @close="reelToCut = null" />
     <AitoVideoModelGallery v-if="modelGalleryOpen" v-model="modelGalleryOpen" :cards="galleryCards" :loading="optionsLoading"
       :disabled="!mayEdit || Boolean(busy)" :error="optionsError" @choose="useGalleryModel" @retry="loadOptions" />
@@ -3487,6 +3517,10 @@ onBeforeUnmount(() => {
 .video-studio__tabs :deep(.q-tab--active) { color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
 .video-studio__tabs--ai :deep(.q-tab--active) { color: var(--aito-ai-purple); background: var(--aito-ai-purple-soft); }
 .video-studio__reel-hint { max-width: 60ch; color: var(--aito-ai-muted); line-height: 1.5; }
+.video-studio__cut-sources { width: min(480px, 100%); background: var(--aito-ai-panel); color: var(--aito-ai-text); }
+.video-studio__cut-sources h2 { font-size: 1.2rem; font-weight: 700; margin: 0; line-height: 1.3; }
+.video-studio__cut-sources .q-item { color: inherit; }
+.video-studio__cut-sources .q-item__label--caption { color: var(--aito-ai-muted); }
 .video-studio__grid--voice > .video-studio__editor,.video-studio__grid--voice > .video-studio__preview { grid-row: 3; }
 .video-studio__grid--code > .video-studio__editor { grid-area: 3 / 1; }
 .video-studio__grid--code > .video-studio__preview--code { grid-area: 3 / 2; border-color: var(--aito-ai-line); background: var(--aito-ai-surface); }

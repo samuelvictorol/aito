@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { cutReelExcerpt } from 'src/services/aitoiaVideoRemakeSplit'
 import { sampleLocalVideoFrames } from 'src/services/aitoiaVideoRemote'
 
@@ -10,6 +10,7 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 const sourceUrl = URL.createObjectURL(props.reel.file)
 const video = ref(null), duration = ref(0), selection = ref({ min: 0, max: 0 })
+const sourceOffset = Math.max(0, Number(props.reel.start) || 0)
 const ticks = computed(() => Math.ceil(duration.value * 10))
 const start = computed(() => selection.value.min / 10)
 const end = computed(() => Math.min(duration.value, selection.value.max / 10))
@@ -24,11 +25,6 @@ const label = t => {
 const proposedName = computed(() => (props.reel.title || 'Reel').slice(0, 85) + ' · ' + label(start.value) + '–' + label(end.value))
 const valid = computed(() => duration.value > 0 && end.value > start.value && progress.value === null)
 
-onMounted(() => {
-  sampleLocalVideoFrames(props.reel.file, lifetime.signal, {
-    maxSide: 120, fractions: [.04, .18, .32, .46, .60, .74, .88, .96], jpegQuality: .65,
-  }).then(items => { if (!lifetime.signal.aborted) frames.value = items }).catch(() => {})
-})
 onBeforeUnmount(() => {
   lifetime.abort()
   cancelAnimationFrame(frame)
@@ -37,9 +33,14 @@ onBeforeUnmount(() => {
 })
 function metadata() {
   const seconds = video.value?.duration
-  if (!Number.isFinite(seconds) || seconds <= 0) { error.value = 'O navegador não conseguiu ler a duração deste vídeo.'; return }
-  duration.value = seconds
+  if (!Number.isFinite(seconds) || seconds <= sourceOffset) { error.value = 'Não foi possível ler o intervalo do vídeo.'; return }
+  const sceneDuration = Number(props.reel.duration)
+  duration.value = Math.min(seconds - sourceOffset, sceneDuration > 0 ? sceneDuration : Infinity)
   selection.value = { min: 0, max: Math.min(50, ticks.value) }
+  video.value.currentTime = sourceOffset
+  const fractions = [.04, .18, .32, .46, .60, .74, .88, .96].map(part => (sourceOffset + part * duration.value) / seconds)
+  sampleLocalVideoFrames(props.reel.file, lifetime.signal, { maxSide: 120, fractions, jpegQuality: .65 })
+    .then(items => { if (!lifetime.signal.aborted) frames.value = items }).catch(() => {})
 }
 function stop() {
   video.value?.pause()
@@ -51,7 +52,7 @@ function choose(next) {
   expanded.value = ''
   const changedStart = selection.value.min !== next.min
   selection.value = next
-  if (video.value) video.value.currentTime = changedStart ? start.value : Math.max(start.value, end.value - .04)
+  if (video.value) video.value.currentTime = sourceOffset + (changedStart ? start.value : Math.max(start.value, end.value - .04))
 }
 function setSeconds(which, input) {
   if (input.value === '' || !Number.isFinite(input.valueAsNumber)) {
@@ -66,9 +67,9 @@ function setSeconds(which, input) {
 }
 function checkPlayback() {
   if (!playing.value || !video.value) return
-  if (video.value.ended || video.value.currentTime >= end.value) {
+  if (video.value.ended || video.value.currentTime >= sourceOffset + end.value) {
     stop()
-    video.value.currentTime = end.value
+    video.value.currentTime = sourceOffset + end.value
     return
   }
   frame = requestAnimationFrame(checkPlayback)
@@ -76,7 +77,7 @@ function checkPlayback() {
 async function playSelection() {
   if (playing.value) { stop(); return }
   expanded.value = ''
-  video.value.currentTime = start.value
+  video.value.currentTime = sourceOffset + start.value
   playing.value = true
   try { await video.value.play(); checkPlayback() }
   catch { stop(); if (!lifetime.signal.aborted) error.value = 'Não foi possível reproduzir este trecho.' }
@@ -89,10 +90,10 @@ async function addCut() {
   error.value = ''
   let asset
   try {
-    const file = await cutReelExcerpt(props.reel.file, { start: from, end: to, signal: lifetime.signal,
+    const file = await cutReelExcerpt(props.reel.file, { start: sourceOffset + from, end: sourceOffset + to, signal: lifetime.signal,
       onProgress: value => { progress.value = Math.round(100 * value) } })
     lifetime.signal.throwIfAborted()
-    asset = { id: crypto.randomUUID(), file, title, kind: 'reel' }
+    asset = { id: crypto.randomUUID(), file, title, duration: to - from, kind: 'reel' }
     const warning = await props.saveClip(asset)
     lifetime.signal.throwIfAborted()
     cuts.value = [...cuts.value, { id: asset.id, title, url: URL.createObjectURL(file), from, to }]
@@ -104,7 +105,7 @@ async function addCut() {
     expanded.value = asset.id
     if (warning) error.value = warning
   } catch (cause) {
-    if (!lifetime.signal.aborted) error.value = cause?.message || 'Não foi possível recortar o Reel.'
+    if (!lifetime.signal.aborted) error.value = cause?.message || 'Não foi possível recortar o vídeo.'
   } finally { progress.value = null }
 }
 </script>
@@ -112,15 +113,15 @@ async function addCut() {
 <template>
   <q-dialog :model-value="true" :maximized="$q.screen.lt.sm" @update:model-value="open => { if (!open) emit('close') }">
     <q-card class="aito-ai-theme reel-cutter">
-      <header><div><h2>Recortar Reel</h2><p>{{ projectTitle }}</p></div>
-        <q-btn flat round dense icon="mdi-close" aria-label="Fechar editor de Reel" @click="emit('close')" />
+      <header><div><h2>Recortar vídeo</h2><p>{{ reel.title }} · {{ projectTitle }}</p></div>
+        <q-btn flat round dense icon="mdi-close" aria-label="Fechar editor de recorte" @click="emit('close')" />
       </header>
       <video ref="video" class="reel-cutter__player" :src="sourceUrl" playsinline preload="auto" aria-label="Prévia do trecho selecionado"
         @loadedmetadata="metadata" @ended="stop" @error="error = 'Não foi possível abrir este vídeo no navegador.'" />
       <div v-if="duration" class="reel-cutter__timeline">
         <div class="reel-cutter__film" aria-hidden="true"><img v-for="(item, i) in frames" :key="i" :src="item.url" alt=""></div>
         <q-range :model-value="selection" :min="0" :max="ticks" :step="1" drag-range color="teal-7"
-          :disable="progress !== null" left-label-value="Início" right-label-value="Fim" aria-label="Intervalo do Reel" @update:model-value="choose" />
+          :disable="progress !== null" left-label-value="Início" right-label-value="Fim" aria-label="Intervalo do vídeo" @update:model-value="choose" />
       </div>
       <div class="reel-cutter__controls">
         <label>Início (s)<input type="number" min="0" :max="end" step="0.1" :value="start" :disabled="!duration || progress !== null" @change="setSeconds('min', $event.target)"></label>

@@ -39,11 +39,12 @@ watch([() => props.initialPackage, () => props.modelValue], () => {
         <router-link class="aito-wallet__action" to="/admin"><q-icon name="mdi-shield-account-outline" size="18px" /> Aito Admin</router-link>
       </section>
       <template v-else>
-      <section class="aito-wallet__summary" aria-label="Saldo disponível">
-        <div><span>Saldo convertido</span><strong>{{ status ? usd(status.balanceUsdCents) : '—' }}<small v-if="status?.exchangeRate?.rate"> · {{ brl(status.balanceUsdCents * status.exchangeRate.rate) }}</small></strong>
-          <small v-if="status?.reconcilingUsdCents > 0">{{ usd(status.reconcilingUsdCents) }} em conciliação</small></div>
-        <label v-if="wallets.length > 1">Carteira<select :value="walletId" :disabled="walletLoading || checkoutBusy" @change="state.selectWallet($event.target.value)"><option v-for="wallet in wallets" :key="wallet.id" :value="wallet.id">{{ wallet.label }}</option></select></label>
-      </section>
+      <label v-if="wallets.length > 1" class="aito-wallet__chooser">Carteira
+        <select :value="walletId" :disabled="walletLoading || checkoutBusy" @change="state.selectWallet($event.target.value)">
+          <option v-for="wallet in wallets" :key="wallet.id" :value="wallet.id">{{ wallet.label }}</option>
+        </select>
+      </label>
+      <p v-if="status?.reconcilingUsdCents > 0" class="aito-wallet__notice" role="status">{{ usd(status.reconcilingUsdCents) }} em conciliação</p>
       <section class="aito-wallet__section" aria-labelledby="aito-wallet-recharge">
         <h3 id="aito-wallet-recharge">Recarregar</h3>
         <div v-if="status?.checkoutConfigured === false" class="aito-wallet__notice">{{ status.checkoutState === 'missing_exchange_rate' ? 'A recarga aguarda uma cotação atualizada.' : 'A recarga aguarda a configuração da InfinitePay.' }}</div>
@@ -91,10 +92,10 @@ watch([() => props.initialPackage, () => props.modelValue], () => {
 .aito-wallet__icon { display: grid; width: 34px; height: 34px; padding: 0; place-items: center; border: 0; border-radius: 8px; color: var(--aito-ai-muted); background: transparent; cursor: pointer; }
 .aito-wallet__icon:hover { color: var(--aito-ai-text); background: var(--aito-ai-raised); }
 .aito-wallet__summary { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px; margin-top: 9px; padding: 8px 10px; border: 1px solid var(--aito-ai-gold-line); border-radius: 10px; background: var(--aito-ai-gold-soft); }
-.aito-wallet__summary > div, .aito-wallet__summary > label { display: grid; gap: 4px; color: var(--aito-ai-muted); font-size: .77rem; }
+.aito-wallet__summary > div, .aito-wallet__chooser { display: grid; gap: 4px; color: var(--aito-ai-muted); font-size: .77rem; }
 .aito-wallet__summary strong { color: var(--aito-ai-gold); font-size: 1.12rem; line-height: 1.2; }
-.aito-wallet__summary small { color: var(--aito-ai-muted); font-size: .72rem; }
-.aito-wallet__summary select { min-height: 34px; padding: 4px 6px; border: 1px solid var(--aito-ai-line); border-radius: 7px; color: var(--aito-ai-text); background: var(--aito-ai-raised); }
+.aito-wallet__chooser { margin-top: 12px; }
+.aito-wallet__chooser select { max-width: 100%; min-height: 40px; padding: 4px 8px; border: 1px solid var(--aito-ai-line); border-radius: 7px; color: var(--aito-ai-text); background: var(--aito-ai-raised); }
 .aito-wallet__section { margin-top: 13px; }
 .aito-wallet__section h3 { margin: 0 0 7px; color: var(--aito-ai-text); font-size: .94rem; font-weight: 720; line-height: 1.25; }
 .aito-wallet__section p { margin: 0; color: var(--aito-ai-muted); font-size: .8rem; }

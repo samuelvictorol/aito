@@ -66,6 +66,7 @@ watch([() => route.name, () => props.enabled, signedIn], () => {
   if (!props.enabled || !shouldOfferGuestRecharge(route.name, session())) return
   timer = setTimeout(() => {
     if (!props.enabled || !shouldOfferGuestRecharge(route.name, session())) return
+    if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return
     open.value = true
     if (!offers.value) void loadOffers()
   }, GUEST_RECHARGE_DELAY)
@@ -87,7 +88,6 @@ onBeforeUnmount(() => {
   <q-dialog v-model="open">
     <q-card class="guest-recharge">
       <header><img src="/aitotokens.svg" alt="" width="43" height="43" /><div><span>Uma carteira, várias possibilidades</span><h2>Crie com AitoTokens</h2></div><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar pacotes de AitoTokens" /></header>
-      <p>Use o chat, crie imagens e produza vídeos. Escolha uma recarga e entre ou crie sua conta para continuar.</p>
       <div v-if="loading" class="guest-recharge__status" role="status"><q-spinner size="26px" /> Carregando valores…</div>
       <div v-else-if="loadError || !plans.length" class="guest-recharge__status" role="alert">Não foi possível carregar os pacotes.<button type="button" @click="loadOffers">Tentar novamente</button></div>
       <div v-else class="guest-recharge__plans" role="group" aria-label="Pacotes de recarga">
@@ -107,11 +107,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .guest-recharge { width: min(760px, calc(100vw - 28px)); max-width: 100% !important; max-height: calc(100dvh - 28px); overflow: auto; padding: clamp(17px, 4vw, 28px); border: 1px solid #e5d8b9; border-radius: 23px; color: #17312b; background: linear-gradient(135deg, #fff 35%, #fff9e9); }
-.guest-recharge header { display: flex; align-items: center; gap: 12px; }
+.guest-recharge header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
 .guest-recharge header > div { flex: 1; }
 .guest-recharge header span { font-size: .73rem; color: #7b672d; }
 .guest-recharge h2 { margin: 4px 0 0; font-size: clamp(1.3rem, 4vw, 1.8rem); line-height: 1.15; font-weight: 800; }
-.guest-recharge p { margin: 19px 0; color: #58675f; font-size: .91rem; line-height: 1.6; }
 .guest-recharge__plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .guest-recharge__plans button { display: grid; align-content: start; gap: 8px; padding: 15px 11px; border: 1px solid #dcded0; border-radius: 14px; background: #fff; color: #214239; text-align: left; cursor: pointer; }
 .guest-recharge__plans button[aria-pressed=true] { border-color: #ad8537; background: #fff5d8; box-shadow: 0 0 0 1px #ad8537; }

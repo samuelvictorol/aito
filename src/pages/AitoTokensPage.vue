@@ -175,8 +175,8 @@ const questions = publicPages['/aitotokens'].faq
 .tokens-landing__brand { display: inline-flex; align-items: center; gap: .5rem; margin-right: auto; }
 .tokens-landing__brand img { object-fit: contain; }
 .tokens-landing__nav a:hover, .tokens-landing__footer a:hover { color: var(--gold); text-decoration: underline; }
-.tokens-landing__hero { display: grid; grid-template-columns: 1.05fr 1fr; align-items: center; gap: clamp(1.5rem, 5vw, 4rem); padding-block: clamp(2rem, 6vw, 5rem); }
-.tokens-landing__intro { position: relative; z-index: 1; }
+.tokens-landing__hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-areas: "intro video"; align-items: center; gap: clamp(1.5rem, 5vw, 4rem); padding-block: clamp(2rem, 6vw, 5rem); }
+.tokens-landing__intro { grid-area: intro; position: relative; z-index: 1; }
 .tokens-landing__intro .tokens-landing__tag { color: var(--gold); font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; }
 .tokens-landing h1 { margin: .25rem 0 .8rem; font-family: 'Instrument Sans', 'Inter', system-ui, sans-serif; font-size: clamp(3.3rem, 9vw, 7.5rem); font-weight: 750; line-height: .95; letter-spacing: -.09em; }
 .tokens-landing h1 span { color: var(--gold); }
@@ -187,7 +187,7 @@ const questions = publicPages['/aitotokens'].faq
 .tokens-landing__button, .tokens-landing__link { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 46px; font-weight: 720; }
 .tokens-landing__actions .tokens-landing__button { padding: .65rem 1rem; border: 1px solid #d6a14f; border-radius: .6rem; color: #281901; background: var(--button); text-decoration: none; }
 .tokens-landing__actions .tokens-landing__button:hover { background: #f6d591; }
-.tokens-landing__visual { display: grid; gap: 1.1rem; place-items: center; margin: 0; padding: 1rem 0 0; background: radial-gradient(ellipse at 50% 45%, #efd298aa, transparent 72%); }
+.tokens-landing__visual { grid-area: video; display: grid; gap: 1.1rem; place-items: center; margin: 0; padding: 1rem 0 0; background: radial-gradient(ellipse at 50% 45%, #efd298aa, transparent 72%); }
 .tokens-landing__visual :deep(.video-monitor) { filter: drop-shadow(0 20px 25px #67471926); }
 .tokens-landing__visual figcaption { position: relative; padding: .55rem .9rem; border: 1px solid var(--line); border-radius: 2rem; background: #fffaf0; color: var(--gold); text-align: center; font-size: .85rem; }
 .tokens-landing__section { padding-block: clamp(2rem, 6vw, 4rem); border-top: 1px solid var(--line); }
@@ -234,7 +234,7 @@ const questions = publicPages['/aitotokens'].faq
 .tokens-landing__footer { padding-block: 1.2rem; color: var(--muted); border-top: 1px solid var(--line); flex-wrap: wrap; }
 .tokens-landing :is(a, button, summary):focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 @media (max-width: 720px) {
-  .tokens-landing__hero { min-height: 0; grid-template-columns: 1fr; gap: 1rem; }
+  .tokens-landing__hero { min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-areas: "video" "intro"; gap: 1rem; }
   .tokens-landing__steps, .tokens-landing__faq { grid-template-columns: 1fr; }
   .tokens-landing__pack-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

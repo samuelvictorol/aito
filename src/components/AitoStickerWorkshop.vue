@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import AitoGiphyGallery from './AitoGiphyGallery.vue'
+import { api } from 'boot/axios'
 import { stickerRequestId } from 'src/services/aitoStickerIntent'
 
 const props = defineProps({ access: { type: Function, required: true }, signedIn: Boolean, accountId: String,
@@ -45,6 +46,7 @@ function clearSource() {
   sourceId.value = null; label.value = ''; licensed.value = false; audioStart.value = 0
 }
 function setSource(item, switchView = true) {
+  if (!props.signedIn) { emit('login'); return }
   if (!item?.file || busy.value) return
   if (!/^(image\/(gif|webp|jpeg|png)|video\/)/.test(item.file.type) || item.file.size > 35*1024*1024) { error.value = 'Escolha um vídeo, GIF, WebP, JPEG ou PNG de até 35 MB.'; return }
   clearSource()
@@ -90,6 +92,7 @@ function playPreview() {
   syncAudio(); if (audioEl.value) void audioEl.value.play().catch(() => {})
 }
 async function makeArt() {
+  if (!props.signedIn) { emit('login'); return }
   const words = lettering.value.trim()
   if (!words) return
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512
@@ -224,12 +227,18 @@ async function publish() {
   finally { if (controller===req) busy.value='' }
 }
 async function loadPosts() {
-  if (!props.signedIn || postRequest || !morePosts.value) return
-  const auth=props.access(), req=new AbortController(), attempt=version; postRequest=req; postsLoading.value=true; error.value=''
+  const ownPosts = feed.value === 'mine'
+  if ((ownPosts && !props.signedIn) || postRequest || !morePosts.value) return
+  const auth = ownPosts ? props.access() : null
+  const req = new AbortController(), attempt = version
+  const current = () => attempt === version && !req.signal.aborted && (!auth || auth.current())
+  postRequest=req; postsLoading.value=true; error.value=''
   try {
-    const {data}=await auth.get(feed.value==='gallery'?'/giphy/gallery':'/giphy/publications',{params:{page:nextPage.value},signal:req.signal})
-    if (attempt===version && auth.current()) {posts.value=[...posts.value,...data.data.items];nextPage.value++;morePosts.value=data.data.hasMore}
-  } catch(e) {if (!req.signal.aborted && attempt===version && auth.current()) error.value=await friendly(e)}
+    const options = { params: { page: nextPage.value }, signal: req.signal }
+    const { data } = auth ? await auth.get('/giphy/publications', options) :
+      await api.get('/giphy/gallery', { ...options, withCredentials: false })
+    if (current()) {posts.value=[...posts.value,...data.data.items];nextPage.value++;morePosts.value=data.data.hasMore}
+  } catch(e) {if (current()) error.value=await friendly(e)}
   finally { if (postRequest===req) {postRequest=null;postsLoading.value=false} }
 }
 watch([view,feed,()=>props.signedIn,()=>props.accountId],()=>{version++;postRequest?.abort();postRequest=null;posts.value=[];postsLoading.value=false;nextPage.value=0;morePosts.value=true;error.value='';if (view.value==='posts') void loadPosts()},{immediate:true})
@@ -253,7 +262,7 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
   <div v-if="view==='edit'" class="sticker-editor">
     <div class="sticker-fields">
       <h3>Origem da figurinha</h3>
-      <div class="sticker-actions"><q-btn no-caps outline icon="mdi-folder-open-outline" label="Escolher arquivo" :disable="!!busy" @click="input.click()" /><q-btn flat no-caps icon="mdi-format-text" label="Criar do zero" @click="templateOpen=true" :disable="!!busy" /><input ref="input" hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/*" @change="selectFile"/></div>
+      <div class="sticker-actions"><q-btn no-caps outline icon="mdi-folder-open-outline" label="Escolher arquivo" :disable="!!busy" @click="signedIn ? input.click() : emit('login')" /><q-btn flat no-caps icon="mdi-format-text" label="Criar do zero" @click="signedIn ? templateOpen=true : emit('login')" :disable="!!busy" /><input ref="input" hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/*" @change="selectFile"/></div>
       <label v-if="sources.length">{{ studio === 'marketing' ? 'Imagens do projeto' : 'Cenas do projeto' }}<select :value="sourceId || ''" :disabled="!!busy" @change="setSource(sources.find(s=>s.id===$event.target.value))"><option value="">Escolher mídia…</option><option v-for="s in sources" :key="s.id" :value="s.id">{{ s.title }}</option></select></label>
       <template v-if="source"><label>Nome<input v-model="label" maxlength="100" :disabled="!!busy" /></label>
         <label>Formato<select v-model="mode" :disabled="!!busy"><option value="sticker">Figurinha sem áudio · WebP</option><option value="sticker-audio">Figurinha com áudio · MP4</option><option value="gif">GIF animado</option></select></label>
@@ -277,7 +286,7 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
     <section v-if="source" class="sticker-publish"><div><h3>Publicar no GIPHY</h3><p>O GIF público leva uma pequena marca AitoSoftwares no canto inferior esquerdo.</p></div><q-checkbox v-model="licensed" label="Tenho os direitos para publicar esta mídia." :disable="!!busy"/><q-btn outline no-caps icon="mdi-cloud-upload-outline" label="Publicar GIF" :loading="busy==='publish'" :disable="!licensed || !!busy || !!publicationId || !label.trim() || !validCut" @click="publish"/></section>
   </div>
   <section v-if="view==='posts'" class="sticker-posts"><label>Exibir<select v-model="feed"><option value="gallery">Galeria AitoSoftwares</option><option value="mine">Minhas publicações</option></select></label>
-    <q-btn v-if="!signedIn" flat no-caps label="Entrar para ver publicações" @click="emit('login')"/>
+    <q-btn v-if="!signedIn && feed==='mine'" flat no-caps label="Entrar para ver minhas publicações" @click="emit('login')"/>
     <template v-else><p v-if="!posts.length && !morePosts">Nenhuma publicação por aqui ainda.</p><ul v-if="posts.length"><li v-for="post in posts" :key="post.id"><strong>{{ post.title }}</strong><a v-if="post.url" :href="post.url" target="_blank" rel="noopener noreferrer">Ver no GIPHY ↗</a><span v-else>{{ postStatus[post.status] || 'Em análise' }}</span></li></ul><q-btn v-if="morePosts" flat no-caps label="Carregar publicações" :loading="postsLoading" @click="loadPosts" /></template>
   </section>
   <p v-if="error || status" class="sticker-status" role="status">{{ error || status }}</p>

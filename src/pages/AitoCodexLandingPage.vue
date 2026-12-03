@@ -54,8 +54,10 @@ const actions = [
     </section>
     <section id="instalacao" class="codex-setup" aria-labelledby="codex-setup-title">
       <h2 id="codex-setup-title">Da instalação à primeira tarefa</h2>
-      <AitoCodexInstallVideo tutorial class="codex-setup__tutorial" />
-      <ol><li v-for="step in product.features" :key="step.title"><q-icon :name="step.icon" size="26px" /><strong>{{ step.title }}</strong><p>{{ step.text }}</p></li></ol>
+      <div class="codex-install-steps">
+        <ol><li v-for="step in product.features" :key="step.title"><q-icon :name="step.icon" size="26px" /><strong>{{ step.title }}</strong><p>{{ step.text }}</p></li></ol>
+        <AitoCodexInstallVideo tutorial class="codex-setup__tutorial" />
+      </div>
       <h2 class="codex-actions-title">Atalhos no Codex</h2>
       <ul class="codex-command-list"><li v-for="action in actions" :key="action.title"><q-icon :name="action.icon" size="24px" /><strong>{{ action.title }}</strong><code>{{ action.prompt }}</code><p>{{ action.text }}</p></li></ul>
       <h2 class="codex-actions-title">Dúvidas sobre o AitoCodex</h2>
@@ -84,7 +86,9 @@ const actions = [
 .codex-brand, .codex-account { font-weight: 700; text-decoration: none; color: #30283f; }
 .codex-account { border: 1px solid #d0c9e1; border-radius: 100px; padding: .6rem 1rem; background: #fff; }
 .codex-account:hover { background: #ede8fa; }
-.codex-hero { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.1fr); align-items: center; gap: clamp(2rem, 5vw, 5rem); padding-block: clamp(3rem, 8vw, 6.8rem); }
+.codex-hero, .codex-install-steps:has(.codex-setup__tutorial) { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.1fr); grid-template-areas: "copy video"; align-items: center; gap: clamp(2rem, 5vw, 5rem); }
+.codex-hero { padding-block: clamp(2rem, 8vw, 6.8rem); }
+.codex-copy, .codex-install-steps > ol { grid-area: copy; }
 .codex-identity { color: #513c78; font-weight: 750; }
 .codex-hero h1 { max-width: 15ch; margin: .8rem 0 1.3rem; font-size: clamp(2.65rem, 5vw, 4.85rem); line-height: 1; letter-spacing: -.055em; font-weight: 750; }
 .codex-copy p, .codex-setup p { color: #514d5c; line-height: 1.55; }
@@ -99,7 +103,7 @@ const actions = [
 .codex-copy :deep(.codex-downloads__official:hover) { background: #3b265b; }
 .codex-copy :deep(.codex-downloads__setup) { border-color: #b6a4ca; background: #fff; color: #3d2d54; }
 .codex-copy :deep(.codex-downloads__setup:hover) { background: #f0eaf8; }
-.codex-hero__monitor { min-width: 0; }
+.codex-hero__monitor, .codex-setup__tutorial { grid-area: video; min-width: 0; }
 .codex-setup { padding-top: clamp(1.75rem, 4vw, 3.5rem); border-top: 1px solid #dcd9e5; }
 .codex-setup h2 { margin: 0 0 1.2rem; font-size: clamp(1.6rem, 3.15vw, 2.6rem); line-height: 1.08; font-weight: 720; letter-spacing: -.04em; }
 .codex-setup :is(ol, ul) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
@@ -115,11 +119,13 @@ const actions = [
 .codex-question p { max-width: 72ch; padding-bottom: 1rem; }
 .codex-wallet { margin-top: 2rem; gap: 1rem; background: #f6f2fc; }
 .codex-wallet a { margin-left: auto; }
-.codex-setup__tutorial { width: min(100%, 40rem); margin: 0 auto 1rem; }
+.codex-install-steps:has(.codex-setup__tutorial) > ol { grid-template-columns: minmax(0, 1fr); }
+.codex-install-steps:has(.codex-setup__tutorial) li { display: grid; grid-template-columns: auto 1fr; gap: .3rem .8rem; }
+.codex-install-steps:has(.codex-setup__tutorial) li p { grid-column: 2; }
 .codex-landing :deep(:focus-visible) { outline: 3px solid #7657a2; outline-offset: 3px; }
 @media (max-width: 800px) {
-  .codex-hero { grid-template-columns: minmax(0, 1fr); }
-  .codex-hero__monitor { width: min(100%, 34rem); justify-self: center; }
+  .codex-hero, .codex-install-steps:has(.codex-setup__tutorial) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "video" "copy"; gap: 1.5rem; }
+  .codex-hero__monitor, .codex-setup__tutorial { width: min(100%, 34rem); justify-self: center; }
 }
 @media (max-width: 620px) {
   .codex-setup :is(ol, ul), .codex-setup .codex-command-list { grid-template-columns: minmax(0, 1fr); }

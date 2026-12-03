@@ -16,7 +16,7 @@ const emit = defineEmits(['login', 'source'])
     <summary>
       <q-icon name="mdi-file-gif-box" size="25px" aria-hidden="true" />
       <span>GIFs de referência</span>
-      <img class="giphy-references__brand" src="/giphy-attribution.gif" alt="Powered by GIPHY" width="100" height="28" />
+      <img class="giphy-references__brand" src="/giphy-attribution-horizontal.png" alt="Powered by GIPHY" width="76" height="16" />
       <q-icon class="giphy-references__chevron" name="mdi-chevron-down" size="22px" aria-hidden="true" />
     </summary>
     <AitoGiphyGallery :access="access" :signed-in="signedIn" :reference-format="format"
@@ -30,7 +30,7 @@ const emit = defineEmits(['login', 'source'])
 .giphy-references summary::-webkit-details-marker { display: none; }
 .giphy-references summary:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: -4px; border-radius: 14px; }
 .giphy-references summary .q-icon { flex-shrink: 0; color: var(--aito-ai-accent); }
-.giphy-references__brand { max-width: 22vw; height: auto; object-fit: contain; margin-inline-start: auto; background: #101010; border-radius: 4px; }
+.giphy-references__brand { width: min(76px, 22vw); height: auto; object-fit: contain; margin-inline-start: auto; }
 .giphy-references[open] .giphy-references__chevron { transform: rotate(180deg); }
 .giphy-gallery { padding: 0 clamp(14px, 2.3vw, 22px) 1rem; }
 </style>
