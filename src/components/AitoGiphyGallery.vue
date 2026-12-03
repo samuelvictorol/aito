@@ -17,7 +17,6 @@ const type = ref('gifs')
 const filters = [{ id: 'gifs', label: 'GIFs' }, { id: 'videos', label: 'Clips' }, { id: 'stickers', label: 'Figurinhas' }]
 const list = shallowRef([])
 const chosen = shallowRef(null)
-const licensed = ref(false)
 const error = ref('')
 const pickError = ref('')
 const picking = ref(false)
@@ -119,7 +118,7 @@ watch(sentinel, async el => {
   observer.observe(el)
 })
 function preview(item) {
-  chosen.value = item; licensed.value = false; pickError.value = ''; message.value = ''; track(item, 'onclick')
+  chosen.value = item; pickError.value = ''; message.value = ''; track(item, 'onclick')
 }
 function close() { mediaRequest?.abort(); chosen.value = null }
 function requestLogin() { close(); emit('login') }
@@ -131,7 +130,7 @@ async function copyLink() {
 async function pick() {
   if (!props.signedIn) return requestLogin()
   const item = chosen.value
-  if (!item || props.disabled || !licensed.value || picking.value) return
+  if (!item || props.disabled || picking.value) return
   const access = props.access()
   const controller = new AbortController()
   mediaRequest = controller; picking.value = true; pickError.value = ''
@@ -185,9 +184,8 @@ onBeforeUnmount(() => { ++epoch; clearTimeout(timer); observer?.disconnect(); si
         <img v-else :src="chosen.images?.original?.url || poster(chosen)" :alt="title(chosen)" />
         <div class="giphy-detail-links"><a :href="external" target="_blank" rel="noopener noreferrer">Ver {{ creator(chosen) }} no GIPHY ↗</a><q-btn v-if="signedIn && !referenceFormat" flat no-caps label="Copiar link" @click="copyLink" /></div>
         <template v-if="signedIn">
-          <q-checkbox v-model="licensed" :disable="disabled || picking" label="Tenho autorização para editar e usar esta mídia no projeto." />
           <p v-if="disabled && disabledReason" role="status">{{ disabledReason }}</p>
-          <q-btn unelevated no-caps :label="referenceFormat ? 'Usar como base' : 'Usar no Estúdio'" :disable="disabled || !licensed" :loading="picking" @click="pick" />
+          <q-btn unelevated no-caps :label="referenceFormat ? 'Usar como base' : 'Usar no Estúdio'" :disable="disabled" :loading="picking" @click="pick" />
         </template>
         <q-btn v-else unelevated no-caps icon="mdi-login" :label="referenceFormat ? 'Entrar para usar como base' : 'Entrar para usar no Estúdio'" @click="requestLogin" />
         <p v-if="message || pickError" role="status">{{ pickError || message }}</p>
