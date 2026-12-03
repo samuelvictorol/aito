@@ -4,6 +4,7 @@ import { api } from 'boot/axios'
 import { financeHeaders, purchaseMoney } from 'src/services/purchase-history'
 
 const state = ref(null)
+const refreshFailed = ref(false)
 const critical = computed(() => state.value?.severity === 'critical')
 const affected = computed(() => state.value?.providers?.filter(provider => provider.severity !== 'normal') || [])
 const accountNames = { openai: 'OpenAI', higgsfield: 'Higgsfield' }
@@ -16,8 +17,11 @@ async function refresh() {
   pending = controller
   try {
     const { data } = await api.get('/admin/push/provider-alerts', { ...financeHeaders(true), timeout: 8000, signal: controller.signal })
-    if (!controller.signal.aborted) state.value = data.data
-  } catch { /* Preserve the last confirmed balance while reconnecting. */ }
+    if (!controller.signal.aborted) {
+      state.value = data.data
+      refreshFailed.value = false
+    }
+  } catch { if (!controller.signal.aborted) refreshFailed.value = true }
   finally { if (pending === controller) pending = null }
 }
 onMounted(() => {
@@ -38,10 +42,12 @@ onBeforeUnmount(() => {
       :aria-label="critical ? 'Ver saldo crítico de provedores' : 'Ver alerta de saldo de provedores'">
       <q-menu dark anchor="top right" self="bottom right" :offset="[0, 8]">
         <q-list class="q-pa-sm">
+          <q-item-label v-if="refreshFailed" caption class="q-pa-sm">A atualização falhou. Exibindo o último alerta recebido.</q-item-label>
           <q-item v-for="row in affected" :key="row.provider">
             <q-item-section>
               <q-item-label>{{ accountNames[row.provider] }}</q-item-label>
-              <q-item-label caption>{{ purchaseMoney(row.estimatedBalanceUsdCents, 'USD') }} estimados · limite de {{ purchaseMoney(row.alertThresholdUsdCents, 'USD') }}</q-item-label>
+              <q-item-label v-if="Number.isFinite(row.estimatedBalanceUsdCents)" caption>Estimativa local de {{ purchaseMoney(row.estimatedBalanceUsdCents, 'USD') }}<span v-if="Number.isFinite(row.alertThresholdUsdCents)"> · limite de {{ purchaseMoney(row.alertThresholdUsdCents, 'USD') }}</span></q-item-label>
+              <q-item-label v-else caption>Estimativa indisponível. Confira a referência no painel de AitoTokens.</q-item-label>
               <q-item-label v-if="row.rapidDrop" caption>Queda rápida na última hora</q-item-label>
             </q-item-section>
           </q-item>

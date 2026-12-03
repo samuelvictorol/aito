@@ -5,6 +5,7 @@ import { api } from 'boot/axios'
 import { financeHeaders } from 'src/services/purchase-history'
 import { adminConfirmationHeaders } from 'src/services/adminConfirmation'
 import AdminPasswordDialog from './AdminPasswordDialog.vue'
+import AdminHiggsfieldUsageCheck from './AdminHiggsfieldUsageCheck.vue'
 
 const props = defineProps({ mode: { type: String, default: 'overview' } })
 const showLogs = computed(() => props.mode === 'logs')
@@ -74,7 +75,10 @@ const exchangeRate = ref(null)
 const funding = ref(null)
 const treasury = ref(null)
 const treasuryError = ref(false)
+const reportRevision = ref(0)
 const fundingDraft = reactive({ openai: undefined, higgsfield: undefined })
+const higgsfieldObservedAt = ref('')
+const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const savingFunding = ref('')
 const fundingPasswordOpen = ref(false)
 let pendingFunding = null
@@ -118,6 +122,7 @@ let pendingGrant
 
 const numbers = new Intl.NumberFormat('pt-BR')
 const dollars = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD', maximumFractionDigits: 6 })
+const balanceDollars = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' })
 const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 6 })
 const rates = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 6 })
 const money = (value, format = dollars) => typeof value === 'number' && Number.isFinite(value) ? format.format(value / 100) : '—'
@@ -176,19 +181,24 @@ const coverageMetrics = computed(() => {
   const data = summary.value || {}
   const totalTopUp = funding.value?.totalTopUpUsdCents
   return [
-    { label: 'Saldo estimado nos provedores', value: funding.value?.estimatedTotalUsdCents ?? funding.value?.totalUsdCents },
-    { label: 'Saldo AitoTokens dos clientes', value: data.outstandingUsdCents },
+    { label: 'Total estimado nos provedores', value: funding.value?.estimatedTotalUsdCents },
+    { label: 'Crédito nas carteiras de clientes (US$)', value: data.outstandingUsdCents },
     { label: 'Custo estimado para cobrir esse saldo', value: data.projectedProviderUsdCents },
     { label: totalTopUp == null ? 'Diferença no total' : 'Recarga estimada nos provedores', value: totalTopUp ?? data.fundingGapUsdCents },
   ]
 })
 const providerBalances = computed(() => funding.value?.providers || [])
-const balanceValue = row => fundingDraft[row.provider] ?? row.balanceUsdCents / 100
-const estimatedBalance = row => row.estimatedBalanceUsdCents ?? row.balanceUsdCents
-const alertLimitReached = row => Number.isFinite(row.alertThresholdUsdCents) && estimatedBalance(row) <= row.alertThresholdUsdCents
+const balanceValue = row => fundingDraft[row.provider] ?? ''
+const hasRecordedBalance = row => Boolean(row.asOf) && Number.isFinite(row.balanceUsdCents) &&
+  (row.provider === 'higgsfield' ? ['manual', 'credential_changed'].includes(row.balanceSource) : row.balanceSource !== 'unverified')
+const hasReference = row => hasRecordedBalance(row) && row.balanceSource !== 'credential_changed'
+const alertLimitReached = row => hasReference(row) && Number.isFinite(row.estimatedBalanceUsdCents) && Number.isFinite(row.alertThresholdUsdCents) && row.estimatedBalanceUsdCents <= row.alertThresholdUsdCents
 function validBalance(value) {
   const cents = usdCents(value)
   return Number.isSafeInteger(cents) && cents <= 100000000
+}
+function validObservation(value) {
+  return !value || Date.parse(value) <= Date.now()
 }
 function validGrantAmount(value) {
   const cents = usdCents(value)
@@ -299,6 +309,7 @@ async function load(page = 1, applyFilters = false, background = false, rowsPerP
   const request = new AbortController()
   controller = request
   if (!background) {
+    reportRevision.value++
     needsReview.value = false
     loading.value = true
     error.value = ''
@@ -339,7 +350,12 @@ async function refreshTreasury(signal) {
   try {
     const { data } = await api.get('/aito-tokens/admin/treasury', { ...financeHeaders(true), timeout: 10000, signal })
     if (!signal.aborted) { treasury.value = data.data; treasuryError.value = false }
-  } catch { if (!signal.aborted) treasuryError.value = true }
+  } catch {
+    if (!signal.aborted) {
+      treasury.value = null
+      treasuryError.value = true
+    }
+  }
 }
 
 async function pollLive() {
@@ -392,7 +408,13 @@ async function saveProviderBalance(row) {
   const key = providerBalanceKeys[row.provider]
   const amount = balanceValue(row)
   if (!key || savingFunding.value || fundingPasswordOpen.value || !validBalance(amount)) return
-  pendingFunding = { provider: row.provider, body: { [key]: usdCents(amount) } }
+  const body = { [key]: usdCents(amount) }
+  if (row.provider === 'higgsfield') {
+    if (!validObservation(higgsfieldObservedAt.value)) return
+    body.higgsfieldBalanceAsOf = (higgsfieldObservedAt.value ? new Date(higgsfieldObservedAt.value) : new Date()).toISOString()
+    body.expectedHiggsfieldBalanceAsOf = row.asOf ?? null
+  }
+  pendingFunding = { provider: row.provider, body }
   fundingPasswordOpen.value = true
 }
 
@@ -403,10 +425,13 @@ async function applyFunding(confirmation) {
   savingFunding.value = operation.provider
   try {
     await api.put('/aito-tokens/admin/billing', operation.body, adminConfirmationHeaders(confirmation))
-    if (await load(pagination.value.page)) fundingDraft[operation.provider] = undefined
+    fundingDraft[operation.provider] = undefined
+    if (operation.provider === 'higgsfield') higgsfieldObservedAt.value = ''
     $q.notify({ type: 'positive', message: `Saldo de referência da ${providerName(operation.provider)} atualizado.` })
+    await load(pagination.value.page)
   } catch (cause) {
     $q.notify({ type: 'negative', message: cause.response?.data?.message || 'Não foi possível atualizar o saldo de referência.' })
+    if (cause.response?.status === 409) await load(pagination.value.page)
   } finally { savingFunding.value = '' }
 }
 
@@ -542,8 +567,9 @@ onBeforeUnmount(() => {
     <section v-if="!showLogs && treasury" class="token-usage__treasury token-usage__metrics" aria-label="Saldo geral da plataforma">
       <article class="token-usage__metric token-usage__treasury-main">
         <img src="/aitotokens.svg" alt="" width="38" height="38" />
-        <h4>Saldo geral da plataforma</h4><strong>{{ money(treasury.balanceUsdCents) }}</strong>
-        <small>{{ money(treasury.balanceBrlCents, reais) }} · ≈ {{ numbers.format(treasury.approximateTokens || 0) }} AitoTokens<template v-if="treasury.estimateModel"> · {{ treasury.estimateModel }}</template></small>
+        <h4>Capacidade livre estimada da plataforma</h4><strong>{{ money(treasury.balanceUsdCents) }}</strong>
+        <small>{{ money(treasury.balanceBrlCents, reais) }}<template v-if="Number.isFinite(treasury.approximateTokens)"> · ≈ {{ numbers.format(treasury.approximateTokens) }} AitoTokens</template><template v-if="treasury.estimateModel"> · {{ treasury.estimateModel }}</template></small>
+        <small v-if="treasury.providers?.some(row => !Number.isFinite(row.estimatedBalanceUsdCents))">A capacidade considera apenas os provedores com saldo estimável.</small>
         <small>{{ money(treasury.customerBalanceUsdCents) }} em carteiras · {{ money(treasury.reservedUsdCents) }} reservados</small>
         <small>{{ money(treasury.promoGrantedUsdCents) }} em boas-vindas · {{ money(treasury.reclaimedUsdCents) }} devolvidos</small>
         <small v-if="treasury.unallocatedPaidUsdCents > 0" class="text-orange-3">{{ money(treasury.unallocatedPaidUsdCents) }} em recargas pagas sem carteira ativa</small>
@@ -551,15 +577,21 @@ onBeforeUnmount(() => {
       <article v-if="treasury.adminBalanceUsdCents != null" class="token-usage__metric token-usage__metric--internal">
         <q-icon name="mdi-shield-account-outline" size="23px" />
         <h4>Saldo administrativo</h4><strong>{{ money(treasury.adminBalanceUsdCents) }}</strong>
-        <small>{{ money(treasury.adminBalanceBrlCents, reais) }} · ≈ {{ numbers.format(treasury.adminApproximateTokens) }} AitoTokens</small>
+        <small>{{ money(treasury.adminBalanceBrlCents, reais) }}<template v-if="Number.isFinite(treasury.adminApproximateTokens)"> · ≈ {{ numbers.format(treasury.adminApproximateTokens) }} AitoTokens</template></small>
         <small>Disponível para uso no AitoIA e nos estúdios.</small>
       </article>
       <article v-for="row in treasury.providers" :key="row.provider" class="token-usage__metric">
         <q-icon :name="providerIcons[row.provider]" size="23px" />
-        <h4>{{ providerName(row.provider) }} · saldo estimado</h4><strong>{{ money(row.estimatedBalanceUsdCents) }}</strong>
-        <small>{{ money(row.estimatedBalanceBrlCents, reais) }}</small>
-        <small v-if="Number.isFinite(row.approximateTokens)">≈ {{ numbers.format(row.approximateTokens) }} tokens OpenAI de saída</small>
-        <small>Até {{ money(row.coveredAitoUsdCents) }} em uso de AitoTokens</small>
+        <h4>{{ providerName(row.provider) }} · {{ row.balanceSource === 'credential_changed' ? 'referência da chave anterior' : 'última referência' }}</h4>
+        <template v-if="hasRecordedBalance(row)">
+          <strong>{{ money(row.balanceUsdCents, balanceDollars) }}</strong>
+          <small>{{ formatEvent(row.asOf) }} (Brasília)</small>
+          <small v-if="Number.isFinite(row.estimatedBalanceUsdCents)">Estimativa local de {{ money(row.estimatedBalanceUsdCents, balanceDollars) }}<template v-if="Number.isFinite(row.estimatedBalanceBrlCents)"> · {{ money(row.estimatedBalanceBrlCents, reais) }}</template></small>
+          <small v-else>Estimativa local indisponível.</small>
+          <small v-if="Number.isFinite(row.estimatedBalanceUsdCents) && Number.isFinite(row.coveredAitoTokens)">Capacidade estimada de {{ numbers.format(row.coveredAitoTokens) }} AitoTokens</small>
+          <small v-if="row.provider === 'openai' && Number.isFinite(row.approximateTokens)">≈ {{ numbers.format(row.approximateTokens) }} tokens OpenAI de saída</small>
+        </template>
+        <small v-else>Sem referência confirmada.</small>
       </article>
     </section>
     <q-banner v-else-if="!showLogs && treasuryError" rounded class="bg-yellow-10 text-white" role="status">O saldo geral está indisponível. Atualize para tentar novamente.</q-banner>
@@ -567,7 +599,7 @@ onBeforeUnmount(() => {
       <div class="token-usage__provider-head">
         <div>
           <h4 id="token-forecast-title">Caixa dos provedores</h4>
-          <p>Registre o saldo exibido em cada provedor após reabastecer. O consumo registrado a partir desse valor atualiza a estimativa.</p>
+          <p>Informe o saldo que você consultou no provedor. O painel desconta dessa referência o consumo liquidado pela Aito. Usos por fora da Aito, recargas e estornos no provedor podem alterar o saldo real.</p>
         </div>
       </div>
       <div class="token-usage__funding-grid">
@@ -584,22 +616,35 @@ onBeforeUnmount(() => {
             </div>
           </header>
           <dl class="token-usage__amounts">
-            <div><dt>Saldo estimado</dt><dd>{{ money(estimatedBalance(row)) }}</dd></div>
-            <div v-if="row.alertThresholdUsdCents != null"><dt>Limite de alerta</dt><dd>{{ money(row.alertThresholdUsdCents) }}</dd></div>
+            <div><dt>{{ row.balanceSource === 'credential_changed' ? 'Último saldo da chave anterior' : 'Último saldo informado' }}</dt><dd>{{ hasRecordedBalance(row) ? money(row.balanceUsdCents, balanceDollars) : 'Sem referência' }}</dd>
+              <small v-if="hasRecordedBalance(row)">{{ formatEvent(row.asOf) }} (Brasília)</small></div>
+            <div v-if="row.provider === 'higgsfield' || Number.isFinite(row.localSpendSinceReferenceUsdCents)"><dt>{{ row.unpricedLocalCount > 0 ? 'Consumo com custo conhecido após a referência' : 'Consumo local após a referência' }}</dt><dd>{{ hasReference(row) ? money(row.localSpendSinceReferenceUsdCents) : '—' }}</dd></div>
+            <div><dt>Saldo estimado pela Aito</dt><dd>{{ hasReference(row) && Number.isFinite(row.estimatedBalanceUsdCents) ? money(row.estimatedBalanceUsdCents, balanceDollars) : 'Indisponível' }}</dd></div>
+            <div v-if="row.alertThresholdUsdCents != null"><dt>Limite de alerta</dt><dd>{{ money(row.alertThresholdUsdCents, balanceDollars) }}</dd></div>
           </dl>
-          <q-input :model-value="balanceValue(row)" dark outlined dense :label="`Saldo de referência ${providerName(row.provider)}`" prefix="US$"
-            type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required :disable="Boolean(savingFunding)"
-            :rules="[value => validBalance(value) || 'Informe um valor válido em dólares.']" hide-bottom-space
-            @update:model-value="fundingDraft[row.provider] = $event ?? ''" />
-          <small v-if="row.asOf">Saldo de referência registrado em {{ formatEvent(row.asOf) }}.</small>
+          <small v-if="row.balanceSource === 'credential_changed'" class="text-amber-3">A chave da Higgsfield mudou. Confira o saldo da organização no console e registre uma nova referência.</small>
+          <small v-if="row.unpricedLocalCount > 0" class="text-amber-3">{{ numbers.format(row.unpricedLocalCount) }} {{ row.unpricedLocalCount === 1 ? 'operação sem custo conhecido' : 'operações sem custo conhecido' }} após a referência. Consulte o saldo do provedor e registre uma nova referência para retomar a estimativa.</small>
+          <small v-if="row.crossingReferenceCount > 0">{{ money(row.crossingReferenceUsdCents) }} correspondem a pedidos enviados antes da referência e liquidados depois. A estimativa desconta esse valor por precaução. Confira no extrato se ele já estava incluído no saldo informado.</small>
           <dl class="token-usage__amounts">
-            <div><dt>Capacidade em AitoTokens</dt><dd>{{ money(row.coveredAitoUsdCents) }}</dd></div>
-            <div v-if="row.projectedCostUsdCents != null"><dt>Custo estimado</dt><dd>{{ money(row.projectedCostUsdCents) }}</dd></div>
-            <div v-if="row.topUpUsdCents != null"><dt>Recarga sugerida</dt><dd>{{ money(row.topUpUsdCents) }}</dd></div>
+            <div><dt>Capacidade estimada</dt><dd>{{ hasReference(row) && Number.isFinite(row.estimatedBalanceUsdCents) && Number.isFinite(row.coveredAitoTokens) ? numbers.format(row.coveredAitoTokens) + ' AitoTokens' : 'Indisponível' }}</dd></div>
+            <div v-if="row.adminReservedUsdCents > 0"><dt>Reserva administrativa</dt><dd>{{ money(row.adminReservedUsdCents) }}</dd></div>
+            <div v-if="row.customerReservedUsdCents > 0"><dt>Reserva de clientes no provedor</dt><dd>{{ money(row.customerReservedUsdCents) }}</dd></div>
+            <div v-if="(row.customerReservedUsdCents > 0 || row.adminReservedUsdCents > 0) && Number.isFinite(row.uncommittedUsdCents)"><dt>Saldo estimado após reservas</dt><dd>{{ money(row.uncommittedUsdCents) }}</dd></div>
+            <div v-if="row.projectedCostUsdCents != null"><dt>Custo projetado para cobrir as carteiras</dt><dd>{{ money(row.projectedCostUsdCents) }}</dd></div>
+            <div v-if="hasReference(row) && row.topUpUsdCents != null"><dt>Recarga sugerida</dt><dd>{{ money(row.topUpUsdCents, balanceDollars) }}</dd></div>
           </dl>
           <small v-if="row.provider === 'openai' && Number.isFinite(row.capacityMultiplier)">AitoIA web e Codex consomem do mesmo saldo OpenAI, com tarifas próprias. A estimativa de capacidade usa a menor tarifa ({{ numbers.format(row.capacityMultiplier) }}×).</small>
-          <q-btn outline no-caps color="teal-3" type="submit" icon="mdi-content-save-outline" label="Atualizar saldo de referência"
-            :loading="savingFunding === row.provider" :disable="Boolean(savingFunding)" />
+          <a v-if="row.provider === 'higgsfield'" href="https://open.higgsfield.ai/billing" target="_blank" rel="noopener noreferrer" class="token-usage__billing-link">Consultar saldo na Higgsfield <q-icon name="mdi-open-in-new" /></a>
+          <AdminHiggsfieldUsageCheck v-if="row.provider === 'higgsfield' && hasReference(row)" :key="`${row.asOf}-${reportRevision}`" />
+          <q-input :model-value="balanceValue(row)" dark outlined dense label="Novo saldo observado no provedor" prefix="US$"
+            inputmode="decimal" placeholder="0,00" required :disable="Boolean(savingFunding)"
+            :rules="[value => validBalance(value) || 'Informe o saldo em dólares, com até duas casas decimais.']" lazy-rules hide-bottom-space
+            @update:model-value="fundingDraft[row.provider] = $event ?? ''" />
+          <q-input v-if="row.provider === 'higgsfield'" v-model="higgsfieldObservedAt" dark outlined dense stack-label type="datetime-local" step="1"
+            label="Data e hora da consulta" :hint="`Horário de ${deviceTimeZone}. Em branco, usa o momento do registro.`"
+            :rules="[value => validObservation(value) || 'A consulta deve ter ocorrido até agora.']" :disable="Boolean(savingFunding)" />
+          <q-btn outline no-caps color="teal-3" type="submit" icon="mdi-content-save-outline" label="Registrar saldo observado"
+            :loading="savingFunding === row.provider" :disable="Boolean(savingFunding) || !validBalance(balanceValue(row))" />
         </q-form>
       </div>
       <dl class="token-usage__forecast">
@@ -791,7 +836,10 @@ onBeforeUnmount(() => {
       </q-card>
     </q-dialog>
     <AdminPasswordDialog v-model="reconciliationPasswordOpen" @verified="applyReconciliation" />
-    <AdminPasswordDialog v-model="fundingPasswordOpen" @verified="applyFunding" />
+    <AdminPasswordDialog v-model="fundingPasswordOpen" @verified="applyFunding">
+      <p v-if="pendingFunding">Registrar <strong>{{ money(pendingFunding.body[providerBalanceKeys[pendingFunding.provider]], balanceDollars) }}</strong>
+        como referência de {{ providerName(pendingFunding.provider) }}<template v-if="pendingFunding.body.higgsfieldBalanceAsOf"> em {{ formatEvent(pendingFunding.body.higgsfieldBalanceAsOf) }} (Brasília)</template>.</p>
+    </AdminPasswordDialog>
   </section>
 </template>
 
@@ -845,6 +893,7 @@ onBeforeUnmount(() => {
 .token-usage__funding-provider { padding: .85rem; border: 1px solid #345857; border-radius: .6rem; }
 .token-usage__tariffs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3rem; }
 .token-usage__funding-provider > .q-btn { justify-self: start; }
+.token-usage__billing-link { justify-self: start; color: #91f4d6; text-underline-offset: .2em; }
 .token-usage__funding-provider .token-usage__amounts { margin: 0; }
 .token-usage__forecast { margin: .1rem 0; }
 .token-usage__forecast dd { margin: .15rem 0 0; font-size: 1.18rem; }

@@ -55,6 +55,7 @@ onBeforeUnmount(reset)
       <q-form @submit.prevent="confirm">
         <q-card-section>
           <h2>Confirmar alteração</h2>
+          <slot />
           <q-input v-model="password" outlined autofocus type="password" autocomplete="current-password"
             label="Senha do administrador" :disable="busy" :error="Boolean(error)" :error-message="error" />
         </q-card-section>

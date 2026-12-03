@@ -86,6 +86,47 @@ test('provider funding keeps the reviewed amount and does not reapply duplicate 
   assert.equal(writes[0].config.headers['X-Aito-Admin-Confirmation'], 'password-proof')
 })
 
+test('Higgsfield accepts an observed zero, preserves the cutoff and guards concurrent reference changes', async () => {
+  const component = new Function(`${operations('AdminAitoTokenUsage', ['usdCents', 'validBalance', 'validObservation', 'saveProviderBalance'])}
+    let pendingFunding=null;
+    const savingFunding={value:''},fundingPasswordOpen={value:false},higgsfieldObservedAt={value:''};
+    const providerBalanceKeys={higgsfield:'higgsfieldBalanceUsdCents'},fundingDraft={};
+    const balanceValue=row=>fundingDraft[row.provider] ?? '';
+    return {saveProviderBalance,fundingDraft,higgsfieldObservedAt,get pending(){return pendingFunding}};
+  `)()
+  const row = { provider: 'higgsfield', asOf: '2020-01-01T06:58:02.000Z', balanceUsdCents: 4900 }
+  await component.saveProviderBalance(row)
+  assert.equal(component.pending, null)
+  component.fundingDraft.higgsfield = '0,00'
+  component.higgsfieldObservedAt.value = '2099-01-01T00:00'
+  await component.saveProviderBalance(row)
+  assert.equal(component.pending, null)
+  component.higgsfieldObservedAt.value = '2020-01-02T15:04:05'
+  await component.saveProviderBalance(row)
+  assert.deepEqual(component.pending.body, {
+    higgsfieldBalanceUsdCents: 0,
+    higgsfieldBalanceAsOf: new Date('2020-01-02T15:04:05').toISOString(),
+    expectedHiggsfieldBalanceAsOf: row.asOf,
+  })
+})
+
+test('analytical usage check preserves zero, invalidates old results on failure and requires both amounts', async () => {
+  let result
+  const ui = new Function('api', `${operations('AdminHiggsfieldUsageCheck', ['check'])}
+    const checking={value:false},report={value:null},error={value:''};
+    let request; const financeHeaders=()=>({});
+    return {check,report,error};
+  `)({ get: async () => ({ data: { data: result } }) })
+  result = { start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z', localSpendUsdMicros: 0,
+    providerSpendUsdMicros: 0, differenceUsdMicros: 0 }
+  await ui.check()
+  assert.deepEqual(ui.report.value, result)
+  result = { ...result, providerSpendUsdMicros: null }
+  await ui.check()
+  assert.equal(ui.report.value, null)
+  assert.ok(ui.error.value)
+})
+
 test('different financial forms cannot race while a verified mutation is in flight', async () => {
   let resolveWrite
   let writes = 0
