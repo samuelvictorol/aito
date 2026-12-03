@@ -2,7 +2,14 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { GiphyFetch } from '@giphy/js-fetch-api'
 
-const props = defineProps({ access: { type: Function, required: true }, signedIn: Boolean, compact: Boolean })
+const props = defineProps({
+  access: { type: Function, required: true },
+  signedIn: Boolean,
+  compact: Boolean,
+  referenceFormat: { type: String, validator: value => ['image', 'video'].includes(value) },
+  disabled: Boolean,
+  disabledReason: String,
+})
 const emit = defineEmits(['login', 'open', 'source'])
 const query = ref('')
 const type = ref('gifs')
@@ -80,15 +87,20 @@ async function more() {
       if (!r.data?.data?.apiKey) throw Error('A busca GIPHY ainda não foi configurada.')
       client = new GiphyFetch(r.data.data.apiKey)
     }
-    const options = { type: type.value, limit: 10, offset, rating: 'pg-13' }
+    const limit = props.referenceFormat ? 15 : 10
+    const options = { type: type.value, limit, offset, rating: 'pg-13' }
     const term = query.value.trim()
     const result = term ? await client.search(term, { ...options, lang: 'pt' }) : await client.trending(options)
     if (attempt !== epoch || !access.current()) return
-    const rows = result.data || []
+    const rows = (result.data || []).slice(0, limit)
     const ids = new Set(list.value.map(item => item.id))
-    list.value = [...list.value, ...rows.filter(item => !ids.has(item.id))]
+    const additions = []
+    for (const row of rows) {
+      if (row.id && !ids.has(row.id)) { ids.add(row.id); additions.push(row) }
+    }
+    list.value = [...list.value, ...additions]
     offset += rows.length
-    hasNext.value = rows.length === 10 && offset <= (term ? 4999 : 499) && (result.pagination?.total_count == null || offset < result.pagination.total_count)
+    hasNext.value = !props.referenceFormat && rows.length === limit && offset <= (term ? 4999 : 499) && (result.pagination?.total_count == null || offset < result.pagination.total_count)
   } catch (cause) {
     if (attempt === epoch) error.value = cause?.status === 429 ? 'Limite de consultas do GIPHY atingido. Tente novamente em alguns minutos.'
       : type.value === 'videos' ? 'Os clips estão indisponíveis para esta consulta ou chave GIPHY.' : 'A busca GIPHY está indisponível. Tente novamente.'
@@ -116,11 +128,12 @@ async function copyLink() {
 }
 async function pick() {
   const item = chosen.value
-  if (!item || !licensed.value || picking.value) return
+  if (!item || !props.signedIn || props.disabled || !licensed.value || picking.value) return
   const controller = new AbortController()
   mediaRequest = controller; picking.value = true; pickError.value = ''
   try {
-    const url = movie(item) || item.images?.original?.url
+    const image = item.images?.original?.url || item.images?.fixed_width?.url
+    const url = props.referenceFormat === 'image' ? image : movie(item) || image
     if (!url) throw Error('Esta mídia não está disponível.')
     const res = await fetch(url, { credentials: 'omit', signal: controller.signal })
     if (!res.ok) throw Error('O GIPHY não liberou este arquivo para importação.')
@@ -128,12 +141,17 @@ async function pick() {
     if (Number(res.headers.get('Content-Length')) > max) throw Error('Escolha uma mídia de até 35 MB.')
     const blob = await res.blob()
     if (!blob.size || blob.size > max) throw Error('Escolha uma mídia de até 35 MB.')
-    if (chosen.value !== item || controller.signal.aborted) return
     const contentType = blob.type.split(';')[0]
     const ext = { 'video/mp4': 'mp4', 'image/webp': 'webp', 'image/gif': 'gif' }[contentType]
     if (!ext) throw Error('Este formato não está disponível para edição.')
+    let file = new File([blob], 'giphy-' + item.id + '.' + ext, { type: contentType })
+    if (props.referenceFormat === 'video' && ext === 'gif') {
+      const { visualComponentFile } = await import('src/services/aitoiaComponentMedia')
+      file = await visualComponentFile(file, { signal: controller.signal })
+    }
+    if (chosen.value !== item || controller.signal.aborted || !props.signedIn || props.disabled) return
     track(item, 'onsent')
-    emit('source', { file: new File([blob], 'giphy-' + item.id + '.' + ext, { type: contentType }), title: title(item), origin: 'giphy' })
+    emit('source', { file, title: title(item), origin: 'giphy' })
     chosen.value = null
   } catch (e) { if (!controller.signal.aborted) pickError.value = e.message }
   finally { if (mediaRequest === controller) picking.value = false }
@@ -141,30 +159,31 @@ async function pick() {
 onBeforeUnmount(() => { ++epoch; clearTimeout(timer); observer?.disconnect(); sizeObserver?.disconnect(); impressionObserver?.disconnect(); mediaRequest?.abort() })
 </script>
 <template>
-  <section class="giphy-gallery" aria-label="Biblioteca GIPHY">
-    <div class="giphy-tools">
+  <section class="giphy-gallery" :aria-label="referenceFormat ? 'Seleção de GIFs' : 'Biblioteca GIPHY'">
+    <div v-if="!referenceFormat" class="giphy-tools">
       <label class="giphy-search"><q-icon name="mdi-magnify" aria-hidden="true"/><input v-model="query" maxlength="50" type="search" aria-label="Buscar no GIPHY" placeholder="Buscar no GIPHY" /></label>
       <div class="giphy-filters" aria-label="Tipo de mídia"><button v-for="f in filters" :key="f.id" type="button" :aria-pressed="f.id === type" @click="type = f.id">{{ f.label }}</button></div>
       <a href="https://giphy.com" target="_blank" rel="noopener noreferrer" class="giphy-brand"><img src="/giphy-attribution.gif" alt="Powered by GIPHY" width="100" height="28" /></a>
       <q-btn v-if="compact" flat dense no-caps icon-right="mdi-arrow-top-right" label="Abrir biblioteca" @click="emit('open')" />
     </div>
     <div v-if="!signedIn" class="giphy-state"><q-btn unelevated no-caps label="Entrar para explorar" @click="emit('login')" /></div>
-    <div v-else class="giphy-results" :class="{ 'giphy-results--compact': compact }">
+    <div v-else class="giphy-results" :class="{ 'giphy-results--compact': compact || referenceFormat }">
       <div ref="grid" class="giphy-grid"><button v-for="item in list" :key="item.id" v-impression="item" :style="tileStyle(item)" type="button" :aria-label="title(item) + ' por ' + creator(item)" @click="preview(item)">
         <img :src="poster(item)" :alt="title(item)" loading="lazy" decoding="async" :width="item.images?.fixed_width?.width || 200" :height="item.images?.fixed_width?.height || 150" />
         <span>{{ creator(item) }}</span></button></div>
       <div v-if="error" class="giphy-state" role="status">{{ error }} <q-btn flat dense no-caps label="Tentar novamente" @click="more" /></div>
       <p v-else-if="loading" class="giphy-state" role="status">Buscando…</p>
-      <p v-else-if="!list.length && !hasNext" class="giphy-state" role="status">Nenhum resultado. Tente outro termo.</p>
+      <p v-else-if="!list.length && !hasNext" class="giphy-state" role="status">{{ referenceFormat ? 'Nenhum GIF disponível no momento.' : 'Nenhum resultado. Tente outro termo.' }}</p>
       <div v-if="list.length && hasNext && !error" ref="sentinel" class="giphy-state"><q-btn flat dense no-caps label="Carregar mais 10" :disable="loading" @click="more" /></div>
     </div>
     <q-dialog :model-value="!!chosen" @update:model-value="v => { if (!v) close() }">
       <q-card v-if="chosen" class="giphy-detail aito-ai-theme"><div class="giphy-detail-head"><h3>{{ title(chosen) }}</h3><q-btn flat round dense icon="mdi-close" aria-label="Fechar" @click="close" /></div>
-        <video v-if="movie(chosen)" :src="movie(chosen)" controls playsinline :poster="poster(chosen)" />
-        <img v-else :src="chosen.images.original.url" :alt="title(chosen)" />
-        <div class="giphy-detail-links"><a :href="external" target="_blank" rel="noopener noreferrer">Ver {{ creator(chosen) }} no GIPHY ↗</a><q-btn flat no-caps label="Copiar link" @click="copyLink" /></div>
-        <q-checkbox v-model="licensed" label="Tenho autorização para editar e usar esta mídia no projeto." />
-        <q-btn unelevated no-caps label="Usar no Estúdio" :disable="!licensed" :loading="picking" @click="pick" /><p v-if="message || pickError" role="status">{{ pickError || message }}</p>
+        <video v-if="!referenceFormat && movie(chosen)" :src="movie(chosen)" controls playsinline :poster="poster(chosen)" />
+        <img v-else :src="chosen.images?.original?.url || poster(chosen)" :alt="title(chosen)" />
+        <div class="giphy-detail-links"><a :href="external" target="_blank" rel="noopener noreferrer">Ver {{ creator(chosen) }} no GIPHY ↗</a><q-btn v-if="!referenceFormat" flat no-caps label="Copiar link" @click="copyLink" /></div>
+        <q-checkbox v-model="licensed" :disable="disabled || picking" label="Tenho autorização para editar e usar esta mídia no projeto." />
+        <p v-if="disabled && disabledReason" role="status">{{ disabledReason }}</p>
+        <q-btn unelevated no-caps :label="referenceFormat ? 'Usar como base' : 'Usar no Estúdio'" :disable="disabled || !licensed" :loading="picking" @click="pick" /><p v-if="message || pickError" role="status">{{ pickError || message }}</p>
       </q-card>
     </q-dialog>
   </section>

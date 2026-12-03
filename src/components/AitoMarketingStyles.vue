@@ -54,7 +54,6 @@ async function copyStyle(style) {
       <q-icon class="style-guide__chevron" name="mdi-chevron-down" size="22px" aria-hidden="true" />
     </summary>
     <div v-if="expanded" class="style-guide__body">
-      <p v-if="medium !== 'scene'">Escolha um estilo para adicioná-lo à descrição da imagem e copiar o prompt.</p>
       <ul class="style-guide__grid">
         <li>
           <figure class="style-guide__original">
@@ -86,7 +85,6 @@ async function copyStyle(style) {
 .style-guide[open] .style-guide__chevron { transform: rotate(180deg); }
 .style-guide summary:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: -4px; border-radius: 14px; }
 .style-guide__body { padding: 0 clamp(14px, 2.3vw, 22px) clamp(14px, 2.3vw, 22px); }
-.style-guide__body > p { margin: 0 0 1rem; color: var(--aito-ai-muted); line-height: 1.55; }
 .style-guide__grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(8px, 1.4vw, 16px); margin: 0; padding: 0; list-style: none; }
 .style-guide__original, .style-guide__card { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; margin: 0; padding: 0; border: 1px solid var(--aito-ai-line); border-radius: 10px; color: var(--aito-ai-text); background: var(--aito-ai-panel); text-align: left; font: inherit; }
 .style-guide__card { cursor: pointer; }

@@ -28,6 +28,7 @@ import 'src/css/aitoia-theme.css'
 const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'))
 const AitoIAWallet = defineAsyncComponent(() => import('components/AitoIAWallet.vue'))
 const AitoStudioTools = defineAsyncComponent(() => import('components/AitoStudioTools.vue'))
+const AitoGiphyReferences = defineAsyncComponent(() => import('components/AitoGiphyReferences.vue'))
 const AitoImageCropper = defineAsyncComponent(() => import('components/AitoImageCropper.vue'))
 const route = useRoute()
 const router = useRouter()
@@ -130,6 +131,11 @@ const availableKit = computed(() => [...kit.value, ...projectKit.value])
 const activeKit = computed(() => availableKit.value.filter(item => selectedKit.value.includes(item.id)))
 const componentReferences = computed(() => activeKit.value.flatMap(item => filesForComponent(item)))
 const referenceCount = computed(() => references.value.length + componentReferences.value.length)
+const giphyLimitMessage = computed(() => {
+  if (!maxReferences.value) return 'Escolha um modelo que aceite imagens de referência.'
+  if (referenceCount.value >= maxReferences.value) return 'Remova uma referência para adicionar este GIF.'
+  return ''
+})
 const selectionHint = computed(() => {
   const min = selectedModel.value?.minReferences || 0
   if (referenceCount.value < min) return 'Adicione pelo menos ' + min + (min === 1 ? ' referência.' : ' referências.')
@@ -358,23 +364,27 @@ watch(adminMode, loadCatalog)
 function showAuth(mode = 'login') { authMode.value = mode; authOpen.value = true }
 function showWallet() { walletOpen.value = true; wallet.refreshStatus(); wallet.loadHistory() }
 
-async function addReferences(files) {
-  if (locked.value || !files.length) return
+async function addReferences(files, giphyTitle = '') {
+  if (locked.value || projectLoading.value || !files.length) return
   uploading.value = true
   error.value = ''
   const epoch = kitEpoch
+  const projectAtStart = projectId.value
   try {
     const room = Math.max(0, maxReferences.value - referenceCount.value)
     if (files.length > room) throw Error(`O limite é de ${maxReferences.value} referências, incluindo todos os anexos dos componentes selecionados. Remova imagens ou escolha menos arquivos.`)
     for (const file of files) {
       try {
         const blob = await prepareMarketingReference(await visualComponentFile(file), maxReferenceBytes.value)
-        if (epoch !== kitEpoch) return
-        references.value = [...references.value, localAsset({ id: crypto.randomUUID(), label: file.name || 'Imagem', blob })]
+        if (epoch !== kitEpoch || projectId.value !== projectAtStart) return
+        references.value = [...references.value, localAsset({ id: crypto.randomUUID(), label: giphyTitle || file.name || 'Imagem', blob })]
       } catch (cause) { error.value = cause.message || 'Não foi possível abrir a referência.' }
     }
   } catch (cause) { error.value = cause.message || 'Não foi possível adicionar as referências.' }
   finally { uploading.value = false }
+  if (giphyTitle && epoch === kitEpoch && projectAtStart === projectId.value) {
+    $q.notify({ type: error.value ? 'negative' : 'positive', message: error.value || 'GIF adicionado às referências da imagem.' })
+  }
 }
 
 function pickReferences(event) {
@@ -797,6 +807,9 @@ onBeforeUnmount(() => {
             </section>
           </section>
         </div>
+        <AitoGiphyReferences v-if="!toolsActive" :key="'giphy-refs:' + accountId + ':' + projectId" :access="wallet.access" :signed-in="signedIn"
+          :disabled="locked || projectLoading || !!giphyLimitMessage" :disabled-reason="giphyLimitMessage"
+          @login="showAuth()" @source="item => addReferences([item.file], item.title)" />
         <AitoMarketingStyles v-show="!toolsActive" v-model="prompt" :disabled="locked || projectLoading" @applied="imagePromptInput?.focus()" />
       </q-page>
     </q-page-container>

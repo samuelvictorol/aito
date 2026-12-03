@@ -16,6 +16,7 @@ import { vGrabScroll } from 'src/directives/grabScroll'
 import AitoProjectScenesPanel from 'components/AitoProjectScenesPanel.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
 import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
+import AitoGiphyReferences from 'components/AitoGiphyReferences.vue'
 import AitoStudioGenerationFooter from 'components/AitoStudioGenerationFooter.vue'
 import AitoVideoUpscale from 'components/AitoVideoUpscale.vue'
 import AitoVoiceClone from 'components/AitoVoiceClone.vue'
@@ -687,6 +688,70 @@ async function useStickerReference(file) {
   chooseTool('reference')
   referenceModelId.value = model.id
   openGenerationComposer()
+}
+const preparingGif = ref(false)
+const gifSlot = computed(() => gifReferenceSlot(true))
+function gifReferenceSlot(hasMovie) {
+  if (transitionMode.value && !sourceFrames.value.length) {
+    const index = transitionClips.value.findIndex(clip => !clip)
+    return hasMovie && index !== -1 ? { type: 'transition', index } : null
+  }
+  if (continuationMode.value && !sourceFrames.value.length) return null
+  const hasVideo = Boolean(reference.value || componentVideos.value.length)
+  if (hasMovie && !needsFrames.value && supportsVideoReference.value && !hasVideo) return { type: 'video' }
+  const imageCount = referenceImages.value.length + componentImages.value.length + (needsFrames.value ? componentVideos.value.length : 0)
+  if (imageCount < maxImageReferences.value) return { type: 'image' }
+  if (generationMode.value !== 'text') return null
+  const candidates = studioVideoModels(options.value, { mode: 'reference', hasVideo,
+    imageCount: imageCount + 1, hasAudio: Boolean(voiceReference.value || componentAudios.value.length), maxSeconds: maxClipSeconds.value })
+  const model = candidates.find(item => item.familyId === selectedConfig.value?.familyId) || candidates[0]
+  return model ? { type: 'image', model } : null
+}
+async function useGiphyReference({ file }) {
+  if (!mayEdit.value || busy.value || preparingGif.value || !signedIn.value || !activeId.value) return
+  const project = activeId.value
+  const mode = generationMode.value
+  const model = selectedConfig.value?.id
+  const access = wallet.access()
+  const current = () => mounted && access.current() && mayEdit.value && !busy.value && composerVisible.value &&
+    activeId.value === project && generationMode.value === mode && selectedConfig.value?.id === model
+  preparingGif.value = true
+  try {
+    const signal = AbortSignal.timeout(20000)
+    let slot = gifReferenceSlot(file.type.startsWith('video/'))
+    if (slot?.type === 'video' && selectedConfig.value.sourceDuration) {
+      const media = await openStudioMedia(file, 0, signal)
+      const duration = media.element.duration
+      closeStudioMedia(media)
+      if (!current()) return
+      if (gifSlot.value?.type !== 'video') throw Error('As referências mudaram. Selecione o GIF novamente.')
+      const min = selectedConfig.value.sourceSecondsMin ?? 4
+      const max = Math.min(selectedConfig.value.sourceSecondsMax ?? maxClipSeconds.value, maxClipSeconds.value)
+      if (duration < min || duration > max) {
+        slot = gifReferenceSlot(false)
+        if (!slot) throw Error(`Este modelo exige um vídeo-base de ${min} a ${max} segundos. Escolha outro GIF ou modelo.`)
+      }
+    }
+    if (!slot) throw Error('Sem espaço para este GIF nas referências do modo atual. Remova um anexo ou escolha outro modelo.')
+    if (slot.type === 'image') {
+      const frame = await visualComponentFile(file, { post: access.post, signal })
+      if (!current()) return
+      const available = gifReferenceSlot(false)
+      if (!available) throw Error('O limite de imagens de referência foi atingido.')
+      if (available.model) {
+        // Switching a text-only model to its reference mode keeps the selected scene and script.
+        generationMode.value = 'reference'
+        referenceModelId.value = available.model.id
+      }
+      chooseReferenceImages([frame])
+    } else if (slot.type === 'transition') setTransitionClip(slot.index, file)
+    else chooseReference(file)
+    if (error.value) return
+    openGenerationComposer()
+    notify({ type: 'positive', message: slot.type === 'image' ? 'Quadro do GIF adicionado às referências da cena.' : 'GIF adicionado como vídeo-base.' })
+  } catch (cause) {
+    if (current()) notify({ type: 'warning', message: cause.message || 'Não foi possível usar este GIF como referência.' })
+  } finally { preparingGif.value = false }
 }
 const inventory = computed(() => {
   const local = clipLibrary.value.map(clip => ({ ...clip, projectId: activeId.value, project: title.value }))
@@ -2983,6 +3048,11 @@ onBeforeUnmount(() => {
           <p v-if="!signedIn" class="video-studio__hint"><q-icon name="mdi-shield-lock-outline" size="17px" /> Entre para salvar projetos por até 7 dias.</p>
         </section>
       </div>
+      <AitoGiphyReferences v-if="composerVisible" :key="'giphy-refs:' + accountId + ':' + activeId"
+        :format="gifSlot?.type === 'image' ? 'image' : 'video'" :access="wallet.access" :signed-in="signedIn"
+        :disabled="!mayEdit || Boolean(busy) || preparingGif || optionsLoading || !gifSlot"
+        :disabled-reason="!gifSlot && !optionsLoading ? 'Escolha um modelo com espaço para mais uma referência.' : ''"
+        @login="showAuth('login')" @source="useGiphyReference" />
       <AitoMarketingStyles v-if="composerVisible"
         v-model="prompt" medium="scene" :disabled="!mayEdit || Boolean(busy)" @applied="openGenerationComposer" />
     </main>
