@@ -411,7 +411,7 @@ async function saveProviderBalance(row) {
   const body = { [key]: usdCents(amount) }
   if (row.provider === 'higgsfield') {
     if (!validObservation(higgsfieldObservedAt.value)) return
-    body.higgsfieldBalanceAsOf = (higgsfieldObservedAt.value ? new Date(higgsfieldObservedAt.value) : new Date()).toISOString()
+    if (higgsfieldObservedAt.value) body.higgsfieldBalanceAsOf = new Date(higgsfieldObservedAt.value).toISOString()
     body.expectedHiggsfieldBalanceAsOf = row.asOf ?? null
   }
   pendingFunding = { provider: row.provider, body }
@@ -625,6 +625,16 @@ onBeforeUnmount(() => {
           <small v-if="row.balanceSource === 'credential_changed'" class="text-amber-3">A chave da Higgsfield mudou. Confira o saldo da organização no console e registre uma nova referência.</small>
           <small v-if="row.unpricedLocalCount > 0" class="text-amber-3">{{ numbers.format(row.unpricedLocalCount) }} {{ row.unpricedLocalCount === 1 ? 'operação sem custo conhecido' : 'operações sem custo conhecido' }} após a referência. Consulte o saldo do provedor e registre uma nova referência para retomar a estimativa.</small>
           <small v-if="row.crossingReferenceCount > 0">{{ money(row.crossingReferenceUsdCents) }} correspondem a pedidos enviados antes da referência e liquidados depois. A estimativa desconta esse valor por precaução. Confira no extrato se ele já estava incluído no saldo informado.</small>
+          <div v-if="hasReference(row) && (row.prepaidReservedCount > 0 || row.prepaidSettledCount > 0)" class="token-usage__reconciled">
+            <strong>Pedidos já concluídos quando o saldo foi consultado</strong>
+            <span v-if="row.prepaidReservedCount > 0">{{ numbers.format(row.prepaidReservedCount) }} {{ row.prepaidReservedCount === 1 ? 'pedido com reserva em aberto' : 'pedidos com reserva em aberto' }} na Aito.</span>
+            <dl class="token-usage__amounts">
+              <div v-if="row.adminPrepaidReservedUsdCents > 0"><dt>Reserva administrativa</dt><dd>{{ money(row.adminPrepaidReservedUsdCents) }}</dd></div>
+              <div v-if="row.customerPrepaidReservedUsdCents > 0"><dt>Reserva de clientes</dt><dd>{{ money(row.customerPrepaidReservedUsdCents) }}</dd></div>
+              <div v-if="row.prepaidSettledCount > 0"><dt>Liquidação local posterior ({{ numbers.format(row.prepaidSettledCount) }} {{ row.prepaidSettledCount === 1 ? 'pedido' : 'pedidos' }})</dt><dd>{{ money(row.prepaidSettledSinceReferenceUsdCents) }}</dd></div>
+            </dl>
+            <small>O saldo observado já refletia esses pedidos. A estimativa evita um segundo desconto.<template v-if="row.prepaidReservedCount > 0"> As reservas mostram o limite previsto pela Aito.</template></small>
+          </div>
           <dl class="token-usage__amounts">
             <div><dt>Capacidade estimada</dt><dd>{{ hasReference(row) && Number.isFinite(row.estimatedBalanceUsdCents) && Number.isFinite(row.coveredAitoTokens) ? numbers.format(row.coveredAitoTokens) + ' AitoTokens' : 'Indisponível' }}</dd></div>
             <div v-if="row.adminReservedUsdCents > 0"><dt>Reserva administrativa</dt><dd>{{ money(row.adminReservedUsdCents) }}</dd></div>
@@ -641,7 +651,7 @@ onBeforeUnmount(() => {
             :rules="[value => validBalance(value) || 'Informe o saldo em dólares, com até duas casas decimais.']" lazy-rules hide-bottom-space
             @update:model-value="fundingDraft[row.provider] = $event ?? ''" />
           <q-input v-if="row.provider === 'higgsfield'" v-model="higgsfieldObservedAt" dark outlined dense stack-label type="datetime-local" step="1"
-            label="Data e hora da consulta" :hint="`Horário de ${deviceTimeZone}. Em branco, usa o momento do registro.`"
+            label="Data e hora da consulta" :hint="`Horário de ${deviceTimeZone}. Em branco, usa a hora do servidor ao registrar.`"
             :rules="[value => validObservation(value) || 'A consulta deve ter ocorrido até agora.']" :disable="Boolean(savingFunding)" />
           <q-btn outline no-caps color="teal-3" type="submit" icon="mdi-content-save-outline" label="Registrar saldo observado"
             :loading="savingFunding === row.provider" :disable="Boolean(savingFunding) || !validBalance(balanceValue(row))" />
@@ -895,6 +905,7 @@ onBeforeUnmount(() => {
 .token-usage__funding-provider > .q-btn { justify-self: start; }
 .token-usage__billing-link { justify-self: start; color: #91f4d6; text-underline-offset: .2em; }
 .token-usage__funding-provider .token-usage__amounts { margin: 0; }
+.token-usage__reconciled { display: grid; gap: .45rem; padding: .7rem; background: #16302e; border-radius: .4rem; }
 .token-usage__forecast { margin: .1rem 0; }
 .token-usage__forecast dd { margin: .15rem 0 0; font-size: 1.18rem; }
 .token-usage__forecast .token-usage__conversion { font-size: .8rem; font-weight: 400; color: #c2d9d3; }
