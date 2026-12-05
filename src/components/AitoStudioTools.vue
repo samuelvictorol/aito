@@ -61,7 +61,7 @@ function audioBusyChanged(value) {
           </q-item-section>
         </template>
         <AitoReelDownloader v-if="reelsOpen && active" :signed-in="signedIn" :account-id="accountId" :wallet-id="walletId" :access="access"
-          edit-label="Recortar no Estúdio" @edit-reel="editReel"
+          edit-label="Analisar, recortar ou salvar no projeto" @edit-reel="editReel"
           @login="emit('login')" @wallet="emit('wallet')" @balance="emit('balance')" />
       </q-expansion-item>
       <q-expansion-item v-model="cropOpen" class="studio-tools__panel studio-tools__panel--crop" :dark="dark" :inert="audioWorking"

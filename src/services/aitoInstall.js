@@ -1,6 +1,6 @@
 export const AITO_INSTALL_PATH = '/'
 
-const offerRoutes = new Set(['aito-tokens-product', 'user-app', 'aito-ia', 'aito-ia-marketing-studio'])
+const offerRoutes = new Set(['aito-tokens-product', 'user-app', 'aito-ia', 'aito-ia-marketing-studio', 'aito-ia-video-studio'])
 
 export function offersAitoInstall(route) {
   return offerRoutes.has(route.name) && !(route.name === 'user-app' && route.query?.tab === 'profile')

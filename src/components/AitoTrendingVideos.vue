@@ -122,7 +122,7 @@ function downloadVideo(item) {
     </summary>
     <div v-if="expanded" class="aito-trending__body">
       <div class="aito-trending__toolbar">
-        <p>Referências de vídeo selecionadas <span>· {{ available.length }} vídeos</span></p>
+        <p>{{ available.length }} vídeos</p>
         <div class="aito-trending__actions">
           <button class="aito-trending__view" type="button" :aria-pressed="showAll" @click="toggleGallery">{{ showAll ? 'Ver carrossel' : 'Ver todos' }}</button>
           <template v-if="!showAll">

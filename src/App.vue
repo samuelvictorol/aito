@@ -13,7 +13,10 @@
   <AitoGuestRecharge v-if="!affiliateWorkspace" :enabled="Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
   <AdminProviderAlert v-if="route.meta.requiresAuth === 'admin'" />
   <AitoSupportShortcut v-if="showSupportShortcut" :signed-in="customerSession" />
-  <div v-if="canPromoteInstall && !inlineInstall" class="aito-install-button" :class="{ 'aito-install-button--workspace': route.name?.startsWith('aito-ia') }"><button type="button" class="aito-install-action" @click="installOpen = true"><q-icon name="mdi-download-box-outline" size="18px" /> Instalar Aito IA</button><button type="button" class="aito-install-close" aria-label="Ocultar botão Instalar Aito IA" @click="installDismissed = true"><q-icon name="mdi-close" size="16px" /></button></div>
+  <div v-if="canPromoteInstall && !inlineInstall" ref="floatingInstall" class="aito-install-button" :class="{ 'aito-install-button--workspace': route.name?.startsWith('aito-ia') }" :style="installPosition ? { left: `${installPosition.x}px`, top: `${installPosition.y}px`, right: 'auto' } : undefined">
+    <button type="button" class="aito-install-grip" aria-label="Mover botão Instalar Aito IA" @pointerdown="startInstallDrag" @pointermove="moveInstallDrag" @pointerup="endInstallDrag" @pointercancel="endInstallDrag" @lostpointercapture="endInstallDrag" @keydown="moveInstallWithKeyboard"><q-icon name="mdi-drag-vertical" size="18px" /></button>
+    <button type="button" class="aito-install-action" @click="installOpen = true"><q-icon name="mdi-download-box-outline" size="18px" /> Instalar Aito IA</button><button type="button" class="aito-install-close" aria-label="Ocultar botão Instalar Aito IA" @click="installDismissed = true"><q-icon name="mdi-close" size="16px" /></button>
+  </div>
 </template>
 
 <script setup>
@@ -54,13 +57,38 @@ const AitoSupportShortcut = defineAsyncComponent(() => import('./components/Aito
 const installEvent = shallowRef(null)
 const installOpen = ref(false)
 const installDismissed = ref(false)
+const floatingInstall = ref(null), installPosition = ref(null)
+let installDrag = null
+function placeInstall(x, y) {
+  const box = floatingInstall.value?.getBoundingClientRect()
+  if (!box) return
+  installPosition.value = { x: Math.max(4, Math.min(x, innerWidth - box.width - 4)), y: Math.max(4, Math.min(y, innerHeight - box.height - 4)) }
+}
+function startInstallDrag(event) {
+  if (!event.isPrimary || event.button !== 0) return
+  const box = floatingInstall.value?.getBoundingClientRect()
+  if (!box) return
+  installDrag = { id: event.pointerId, x: event.clientX - box.left, y: event.clientY - box.top }
+  event.currentTarget.setPointerCapture(event.pointerId)
+}
+function moveInstallDrag(event) {
+  if (installDrag?.id === event.pointerId) placeInstall(event.clientX - installDrag.x, event.clientY - installDrag.y)
+}
+function endInstallDrag(event) { if (installDrag?.id === event.pointerId) installDrag = null }
+function moveInstallWithKeyboard(event) {
+  const directions = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }
+  const delta = directions[event.key], box = floatingInstall.value?.getBoundingClientRect()
+  if (!delta || !box) return
+  event.preventDefault(); placeInstall(box.left + delta[0], box.top + delta[1])
+}
+function clampInstallPosition() { if (installPosition.value) placeInstall(installPosition.value.x, installPosition.value.y) }
 const installing = ref(false)
 const installed = ref(typeof window !== 'undefined' && isInstalledAito(window))
 const platform = typeof navigator === 'undefined' ? 'desktop' : installPlatform(navigator)
 const inlineInstall = computed(() => route.name === 'landing-3d' || route.name === 'bio-links')
 const isAitoManifest = computed(() => siteManifest(route).url === '/aitoia.webmanifest')
 const hasInstallShortcut = computed(() => route.name === 'landing-3d' || offersAitoInstall(route) ||
-  (!['aito-ia-video-studio', 'aito-ia-gifs'].includes(route.name) && Boolean(installEvent.value)))
+  (route.name !== 'aito-ia-gifs' && Boolean(installEvent.value)))
 const floatingActionsAllowed = computed(() => route.name !== 'landing-3d' || landingEdgeActionsVisible.value)
 const canPromoteInstall = computed(() => floatingActionsAllowed.value && !installDismissed.value && isAitoManifest.value && !installed.value && !screenLoading.value && !maintenance.value && !checkingAvailability.value && hasInstallShortcut.value)
 const customerSession = ref(false)
@@ -119,6 +147,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('storage', refreshCustomerSession)
   window.addEventListener('beforeinstallprompt', captureInstall)
   window.addEventListener('appinstalled', markInstalled)
+  window.addEventListener('resize', clampInstallPosition)
 }
 onBeforeUnmount(() => {
   if (typeof document !== 'undefined') applyLiquidGlassScope(document.documentElement, null)
@@ -127,11 +156,14 @@ onBeforeUnmount(() => {
   window.removeEventListener('storage', refreshCustomerSession)
   window.removeEventListener('beforeinstallprompt', captureInstall)
   window.removeEventListener('appinstalled', markInstalled)
+  window.removeEventListener('resize', clampInstallPosition)
 })
 </script>
 
 <style scoped>
-.aito-install-button { position: fixed; top: calc(72px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 20; display: flex; align-items: stretch; border: 1px solid #5ead9e; border-radius: .55rem; background: #0c2a28; color: #c0fcf0; cursor: pointer; font: inherit; font-size: .75rem; }
+.aito-install-button { position: fixed; top: calc(72px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 40; display: flex; align-items: stretch; border: 1px solid #5ead9e; border-radius: .55rem; background: #0c2a28; color: #c0fcf0; cursor: pointer; font: inherit; font-size: .75rem; }
+.aito-install-grip { display:flex; align-items:center; justify-content:center; padding:0 3px; border:0; border-right:1px solid currentColor; background:transparent; color:inherit; touch-action:none; cursor:grab; }
+.aito-install-grip:active { cursor:grabbing; }
 .aito-install-action, .aito-install-close { display: flex; align-items: center; gap: .4rem; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .aito-install-action { padding: .45rem .65rem; }
 .aito-install-close { padding: 0 .45rem; border-left: 1px solid #5ead9e; }

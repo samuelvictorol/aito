@@ -18,20 +18,21 @@ test('scene and transition composer starts closed and allows explicit manual ope
   assert.match(video, /function openGenerationComposer\(\) \{\s*composerOpen.value = true/)
 })
 
-test('explicit selection of a new tool reveals its fixed composer without fullscreen', async () => {
+test('explicit selection of a new tool closes its fixed composer', async () => {
   const video = await read('AitoIAVideoStudioPage')
-  assert.match(video, /function openComposerForSelectedTool\(previousTool\)[\s\S]*?if \(previousTool === activeTool.value \|\| !\(composerVisible.value \|\| \(tab.value === 'ai' && remakeMode.value\)\)\) return\s+composerFullscreen.value = false\s+composerOpen.value = true/)
+  assert.match(video, /function closeComposerForSelectedTool\(previousTool\)[\s\S]*?if \(previousTool === activeTool.value\) return\s+composerFullscreen.value = false\s+composerOpen.value = false/)
   assert.match(video, /function selectEditorTab\(value\)\s*\{\s*const previousTool = activeTool.value/)
   assert.match(video, /function selectStudioTool\(id\)\s*\{\s*const previousTool = activeTool.value/)
   assert.match(video, /@update:model-value="selectEditorTab"/)
   assert.match(video, /@click="selectStudioTool\(item.id\)/)
 })
 
-test('navigation scrolls away above the reference galleries and toolbar uses the footer material', async () => {
+test('navigation stays sticky above reference galleries on mobile and toolbar uses footer material', async () => {
   const video = await read('AitoIAVideoStudioPage')
   const theme = await readFile(new URL('../src/css/aitoia-theme.css', import.meta.url), 'utf8')
   assert.match(video, /'video-studio__grid--references': composerVisible/)
   assert.match(video, /\.video-studio__grid--references > :is\(\.video-studio__tabs, \.video-studio__generation-toolbar\) \{ position: static; \}/)
+  assert.match(video, /@media \(max-width: 900px\)[\s\S]*?\.video-studio__grid--references > :is\(\.video-studio__tabs, \.video-studio__generation-toolbar\) \{ position: sticky; \}/)
   assert.match(video, /class="video-studio__generation-toolbar aito-ai-theme-inverse"/)
   assert.match(theme, /\.video-studio__generation-toolbar\s*\{[^}]*--aito-glass-float: var\(--aito-glass-footer, var\(--aito-ai-surface\)\)/)
   assert.match(video, /<label>Descrição<textarea :value="componentForm.prompt"/)

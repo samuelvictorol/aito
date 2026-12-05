@@ -55,6 +55,7 @@ import { canRetryVideoSubmission, listVideoGenerations, sameVideoGeneration, upd
 import { closeStudioMedia, cutDuration, cutStudioScene, drawStudioFrame, maxStudioScenes, openStudioMedia,
   recordStudioVideo, sceneSeconds, splitStudioClip, studioFrame, studioNarration, studioRenderSize, studioSubtitles, studioTimeline, studioVideoExports, videoFormats } from 'src/services/aitoiaVideo'
 import { cleanSceneScript, normalizeVoiceReference, parseVideoPlan, sceneScriptSeconds, studioAiSeconds, voiceComponentType } from 'src/services/aitoiaVideoPlan'
+import { factoryOffers, factoryQuoteTotal, factorySceneCount, parseFactoryPlan } from 'src/services/aitoContentFactory'
 import { captureTransitionFrame, checkImageReference, normalizeVideoReference, putImageReference, putVideoReference, putVoiceReference, readGeneratedClipForJob, safeVideoUrl, sampleVideoFrames } from 'src/services/aitoiaVideoRemote'
 import 'src/css/aitoia-theme.css'
 
@@ -356,8 +357,9 @@ const AitoVideoReferencesGallery = defineAsyncComponent(() => import('components
 const generationModes = [
   { id: 'text', label: 'Criar por texto', icon: 'mdi-text-box-outline' },
   ...(referenceGalleryEnabled ? [{ id: 'gallery', label: 'Referências', icon: 'mdi-play-box-multiple-outline' }] : []),
-  { id: 'remake', label: 'Refazer vídeos', icon: 'mdi-movie-roll' },
   { id: 'storyboard', label: 'Criar Storyboard', icon: 'mdi-view-dashboard-edit-outline' },
+  { id: 'remake', label: 'Refazer vídeos', icon: 'mdi-movie-roll' },
+  { id: 'content-factory', label: 'Content Factory', icon: 'mdi-movie-open-star-outline' },
   { id: 'upscale', label: 'Upscale Video', icon: 'mdi-arrow-expand-all' },
   { id: 'edit', label: 'Editar vídeo-base', icon: 'mdi-filmstrip-box-multiple' },
   { id: 'reference', label: 'Remixar com referência', icon: 'mdi-movie-open-edit-outline' },
@@ -379,11 +381,20 @@ const storyboardMode = computed(() => generationMode.value === 'storyboard')
 const galleryMode = computed(() => generationMode.value === 'gallery')
 const upscaleMode = computed(() => generationMode.value === 'upscale')
 const cartoonMode = computed(() => generationMode.value === 'cartoon')
-const composerVisible = computed(() => tab.value === 'ai' && !remakeMode.value && !galleryMode.value && !upscaleMode.value && !storyboardMode.value)
+const factoryMode = computed(() => generationMode.value === 'content-factory')
+const composerVisible = computed(() => tab.value === 'ai' && !remakeMode.value && !galleryMode.value && !upscaleMode.value && !storyboardMode.value && !factoryMode.value)
+const factoryTopic = ref(''), factoryStyle = ref('Curiosidades'), factoryAudio = ref(true), factoryModel = ref('')
+const factoryRows = shallowRef([]), factoryQuotes = shallowRef([]), factorySent = ref(false)
+const factoryTotal = computed(() => factoryQuoteTotal(factoryQuotes.value))
+const factoryReady = computed(() => factoryRows.value.length === factorySceneCount && factoryRows.value.every(row => row.title.trim() && row.prompt.trim() && row.narration.trim()))
+watch([factoryTopic, factoryStyle], () => { factoryRows.value = []; factoryQuotes.value = []; factorySent.value = false })
 const remakeBusy = ref(false)
 const studioOffers = model => (model?.options || []).filter(item => model.sourceDuration || studioAiSeconds.includes(item.seconds))
 const maxClipSeconds = computed(() => options.value?.maxStudioSeconds || studioAiSeconds.at(-1))
 const textModels = computed(() => studioVideoModels(options.value, { mode: 'text', maxSeconds: maxClipSeconds.value }))
+const factoryChoices = computed(() => factoryOffers(textModels.value, '9:16', factoryAudio.value))
+const factoryChoice = computed(() => factoryChoices.value.find(choice => choice.model.id === factoryModel.value) || factoryChoices.value[0])
+watch([factoryChoice, factoryAudio, walletId], () => { factoryQuotes.value = [] })
 const transitionModels = computed(() => options.value?.transitionModels || (options.value?.transitionModel ? [options.value.transitionModel] : []))
 const transitionDialogModels = computed(() => transitionModels.value.filter(model =>
   studioOffers(model).some(item => item.format === format.value.label && item.seconds === 3)))
@@ -634,9 +645,31 @@ async function saveReelScene(asset) {
   if (!signedIn.value || !reel || reel.owner !== accountId.value || reel.projectId !== activeId.value || !activeProject.value || !mayEdit.value) {
     throw Error('Abra o projeto para salvar a cena.')
   }
-  storeClip({ ...asset, expiresAt: activeProject.value.expiresAt })
+  if (clipLibrary.value.length >= 200 || projectComponents.value.length >= 200) throw Error('Remova uma cena ou componente antes de salvar outro vídeo.')
+  const clip = storeClip({ ...asset, expiresAt: activeProject.value.expiresAt })
+  addClipComponent(clip, asset.analysis || '')
   await saveProject()
   return storageError.value || ''
+}
+async function analyzeReel(file, signal) {
+  if (!useCredits()) throw Error('Entre na conta e recarregue seus AitoTokens para analisar o vídeo.')
+  const model = models.value.find(item => item.id === 'gpt-6.2-sol') || models.value.find(item => item.id === 'gpt-6.2-astra')
+  if (!model) throw Error('GPT-6.2 está temporariamente indisponível.')
+  const access = wallet.access(), project = activeId.value, selectedWallet = walletId.value
+  try {
+    const compatible = await prepareCompatibleVideo(file, { post: access.post, signal })
+    const frames = await sampleVideoFrames(compatible, signal)
+    const content = [{ type: 'input_text', text: 'Analise os quadros amostrados deste Reel em português. Descreva o estilo, ações visíveis, cenário, ritmo aparente, câmera e sugestões de edição. Não invente falas nem eventos entre quadros.' },
+      ...frames.flatMap(frame => [{ type: 'input_text', text: `Quadro em ${frame.second}s` }, { type: 'input_image', image_url: frame.url }])]
+    const { data } = await access.post('/aitoia/responses', { model: model.id, walletId: selectedWallet,
+      reasoning: { effort: model.efforts.includes('medium') ? 'medium' : model.efforts[0] }, input: [{ role: 'user', content }] },
+    { headers: { 'X-Aito-Request-Id': crypto.randomUUID() }, signal })
+    signal.throwIfAborted()
+    if (!access.current() || project !== activeId.value) throw Error('O projeto mudou durante a análise.')
+    const answer = readAnswer(data).trim().slice(0, 20000)
+    if (!answer) throw Error('A IA não retornou uma análise.')
+    return answer
+  } finally { if (mounted && access.current()) wallet.refreshStatus({ silent: true }) }
 }
 const compactViewport = () => window.matchMedia('(max-width: 900px)').matches
 function closeMobilePanel(panel) {
@@ -671,22 +704,20 @@ function chooseTool(id) {
   changeGenerationMode(id)
   chooseEditorTab('ai')
 }
-function openComposerForSelectedTool(previousTool) {
-  // Only explicit selections of a different tool reveal its fixed form. Route
-  // loads, project restoration and repeated clicks retain the user's choice.
-  if (previousTool === activeTool.value || !(composerVisible.value || (tab.value === 'ai' && remakeMode.value))) return
+function closeComposerForSelectedTool(previousTool) {
+  if (previousTool === activeTool.value) return
   composerFullscreen.value = false
-  composerOpen.value = true
+  composerOpen.value = false
 }
 function selectEditorTab(value) {
   const previousTool = activeTool.value
   chooseEditorTab(value === 'ai' ? lastAiTool : value)
-  openComposerForSelectedTool(previousTool)
+  closeComposerForSelectedTool(previousTool)
 }
 function selectStudioTool(id) {
   const previousTool = activeTool.value
   chooseTool(id)
-  openComposerForSelectedTool(previousTool)
+  closeComposerForSelectedTool(previousTool)
 }
 async function showMasterPreview() {
   if (!mayEdit.value) return
@@ -1601,6 +1632,95 @@ function useCredits() {
   if (status.value.balanceUsdCents <= 0) { showWallet(); return false }
   return true
 }
+watch([accountId, activeId], () => { factoryRows.value = []; factoryQuotes.value = []; factorySent.value = false; factoryTopic.value = '' })
+function factoryPrompt(row) {
+  return `${row.prompt}\nVídeo vertical de 5 segundos, estilo ${factoryStyle.value}. Não inclua texto na imagem. ${factoryAudio.value ? `Narração em português brasileiro, voz clara: "${row.narration}". Evite música que cubra a voz.` : 'Sem áudio.'}`
+}
+function updateFactoryScene(id, field, value) {
+  if (busy.value || factorySent.value) return
+  factoryRows.value = factoryRows.value.map(row => row.id === id ? { ...row, [field]: value } : row)
+  factoryQuotes.value = []
+}
+async function planFactory() {
+  if (!factoryTopic.value.trim() || !useCredits() || busy.value || factorySent.value) return
+  if (!mayEdit.value || !activeId.value) { error.value = 'Abra um projeto para criar o roteiro.'; return }
+  const model = models.value.find(item => item.id === 'gpt-6.2-sol') || models.value.find(item => item.id === 'gpt-6.2-astra')
+  if (!model) { error.value = 'GPT-6.2 está temporariamente indisponível.'; return }
+  const access = wallet.access(), project = activeId.value
+  await run('factory-plan', async signal => {
+    try {
+      factoryRows.value = []; factoryQuotes.value = []
+      const { data } = await access.post('/aitoia/responses', { model: model.id, walletId: walletId.value,
+        reasoning: { effort: model.efforts.includes('low') ? 'low' : model.efforts[0] },
+        input: [{ role: 'user', content: `Crie um vídeo vertical faceless de 15 segundos em português brasileiro, no estilo ${factoryStyle.value}. Retorne somente JSON {"scenes":[{"title":"","prompt":"","narration":""}]}, exatamente 3 cenas de 5 segundos com continuidade visual, abertura chamativa, desenvolvimento e conclusão. Cada fala deve caber em 5 segundos (até 10 palavras). Mantenha personagens e direção de arte consistentes, prompts visuais autossuficientes. Tema: ${factoryTopic.value.trim().slice(0, 2000)}` }] },
+      { headers: { 'X-Aito-Request-Id': crypto.randomUUID() }, signal })
+      signal.throwIfAborted()
+      if (!access.current() || project !== activeId.value) return
+      factoryRows.value = parseFactoryPlan(readAnswer(data))
+    } finally { if (mounted && access.current()) wallet.refreshStatus({ silent: true }) }
+  })
+}
+async function quoteFactory() {
+  if (!factoryReady.value || !factoryChoice.value || factorySent.value || !useCredits() || busy.value || !mayEdit.value || videoInMaintenance.value) return
+  const access = wallet.access(), project = activeId.value, selectedWallet = walletId.value, choice = factoryChoice.value
+  await run('factory-quote', async signal => {
+    factoryQuotes.value = []
+    const quotes = []
+    for (const row of factoryRows.value) {
+      const body = { model: choice.model.id, option: choice.offer.id, prompt: factoryPrompt(row), walletId: selectedWallet,
+        ...(choice.model.generateAudio === true && { generateAudio: factoryAudio.value }) }
+      const { data } = await access.post('/aitoia/video/studio/generations/quote', body, { signal })
+      signal.throwIfAborted()
+      if (!access.current() || project !== activeId.value || selectedWallet !== walletId.value) return
+      const quote = data.data
+      if (!quote?.quoteToken || !Number.isFinite(quote.billedUsdCents)) throw Error('Não foi possível consultar o preço completo.')
+      quotes.push({ ...quote, quotedAt: Date.now(), body: { ...body, maxBilledUsdCents: quote.billedUsdCents }, requestId: crypto.randomUUID() })
+    }
+    factoryQuotes.value = quotes
+  })
+}
+async function generateFactory() {
+  if (factorySent.value || factoryTotal.value === null || !useCredits() || busy.value || !activeId.value || !mayEdit.value || videoInMaintenance.value) return
+  const empty = scenes.value.length === 1 && !scenes.value[0].media && !scenes.value[0].heading && !scenes.value[0].caption && !scenes.value[0].missingMedia
+  if (scenes.value.length - Number(empty) + factorySceneCount > maxStudioScenes || sceneScripts.value.length + factorySceneCount > maxStudioScenes) {
+    error.value = 'Abra um projeto com três espaços livres para o roteiro e as cenas.'; return
+  }
+  if (!empty && formatId.value !== 'portrait') { error.value = 'Use um projeto vertical ou um projeto vazio.'; return }
+  if (trackedJobs.value.length) { error.value = 'Aguarde as gerações anteriores deste projeto antes de enviar o Content Factory.'; return }
+  // The provider quote is signed for ten minutes. Refresh conservatively so
+  // there is time to submit the three requests before expiry.
+  if (factoryQuotes.value.some(quote => Date.now() - quote.quotedAt >= 8 * 60_000)) {
+    factoryQuotes.value = []; error.value = 'A cotação expirou. Consulte o preço novamente.'; return
+  }
+  const access = wallet.access(), project = activeId.value, rows = factoryRows.value, quotes = factoryQuotes.value
+  const balance = status.value?.wallets?.find(item => item.id === walletId.value)?.balanceUsdCents ?? status.value?.balanceUsdCents
+  if (!adminMode.value && Number.isFinite(balance) && balance < factoryTotal.value) { showWallet(); return }
+  await run('factory-submit', async signal => {
+    factorySent.value = true
+    factoryQuotes.value = []
+    formatId.value = 'portrait'
+    sceneScripts.value = [...sceneScripts.value, ...rows.map((row, index) => cleanSceneScript({ ...row, prompt: quotes[index].body.prompt, modelId: quotes[index].body.model }))]
+    const placeholders = rows.map(row => freshScene({ scriptId: row.id, duration: row.duration, heading: row.title, caption: row.narration }))
+    replaceScenes([...(empty ? [] : scenes.value), ...placeholders])
+    if (empty) selectScene(placeholders[0].id)
+    await saveProject()
+    if (storageError.value) throw Error('O roteiro não pôde ser salvo; nenhuma geração foi enviada.')
+    let sent = 0
+    try {
+      for (let index = 0; index < rows.length; index++) {
+        signal.throwIfAborted()
+        if (!access.current() || project !== activeId.value) return
+        const row = rows[index]
+        await submitStudioJob(quotes[index], { kind: 'scene', scriptTarget: { id: row.id, sceneId: placeholders[index].id, title: row.title, duration: row.duration, factory: true } }, access, signal)
+        sent++
+      }
+      notice.value = 'Content Factory enviado à fila. As cenas serão preenchidas no Vídeo Master conforme ficarem prontas.'
+    } catch (cause) {
+      notice.value = `${sent} de 3 pedidos confirmados. Confira a fila e o roteiro antes de gerar as cenas restantes individualmente.`
+      throw cause
+    } finally { if (mounted && access.current()) wallet.refreshStatus({ silent: true }) }
+  })
+}
 function openProjectScript() {
   closeMobilePanel(projectsOpen)
   scriptError.value = ''
@@ -2089,6 +2209,7 @@ async function readJob(job, signal, { get, post, current: stillOwner } = wallet.
     }
   }
   if (job.scriptTarget && asset.file) {
+    if (job.scriptTarget.factory) addClipComponent(asset, sceneScripts.value.find(item => item.id === job.scriptTarget.id)?.prompt || '')
     try { applied = await applyGeneratedScriptScene(job.scriptTarget, asset, signal) }
     catch { signal.throwIfAborted() }
   }
@@ -3242,6 +3363,35 @@ onBeforeUnmount(() => {
         <AitoVideoReferencesGallery v-if="tab === 'ai' && galleryMode"
           @explore="changeGenerationMode('text'); modelListOpen = true" />
 
+        <section v-if="tab === 'ai' && factoryMode" class="video-studio__panel video-studio__section video-studio__factory" aria-label="Aito Content Factory">
+          <div><h2><q-icon name="mdi-movie-open-star-outline" size="24px" /> Aito Content Factory</h2>
+            <p class="video-studio__hint">Crie um vídeo vertical de 15 segundos com três cenas, roteiro, narração (quando habilitada) e legendas no Vídeo Master.</p></div>
+          <label>Tema<textarea v-model="factoryTopic" rows="3" maxlength="2000" placeholder="E se a gravidade desaparecesse por um dia?" :disabled="Boolean(busy)" /></label>
+          <div class="video-studio__fields">
+            <label>Estilo<select v-model="factoryStyle" :disabled="Boolean(busy)"><option v-for="style in ['Curiosidades', 'Histórias', 'Educativo', 'Animação 3D', 'Documentário', 'Humor', 'Suspense']" :key="style">{{ style }}</option></select></label>
+            <label>Modelo de vídeo<select v-model="factoryModel" :disabled="Boolean(busy) || !factoryChoices.length"><option value="">Automático (menor preço de catálogo)</option><option v-for="choice in factoryChoices" :key="choice.model.id" :value="choice.model.id">{{ choice.model.label }} · {{ choice.offer.resolution }}</option></select></label>
+          </div>
+          <q-checkbox v-model="factoryAudio" :disable="Boolean(busy)" :label="`Gerar com áudio? ${factoryAudio ? 'Sim' : 'Não'}`" />
+          <p class="video-studio__hint">A preparação é cobrada pelo uso do GPT-6.2 em AitoTokens. Antes de gerar os vídeos, você verá a cotação individual e total com a precificação Higgsfield vigente.</p>
+          <div class="video-studio__reel-actions">
+            <q-btn no-caps outline icon="mdi-script-text-outline" :label="factoryRows.length ? 'Refazer roteiro com IA' : 'Preparar roteiro com IA'" :loading="busy === 'factory-plan'" :disable="!factoryTopic.trim() || Boolean(busy) || factorySent || !mayEdit" @click="planFactory" />
+            <q-btn no-caps outline icon="mdi-calculator" label="Consultar preço das 3 cenas" :loading="busy === 'factory-quote'" :disable="!factoryReady || !factoryChoice || Boolean(busy) || factorySent || videoInMaintenance || !mayEdit" @click="quoteFactory" />
+          </div>
+          <div v-for="(row, index) in factoryRows" :key="row.id" class="video-studio__analysis">
+            <h3>Cena {{ index + 1 }} · 5 s</h3>
+            <label>Título<input :value="row.title" maxlength="100" :disabled="Boolean(busy) || factorySent" @input="updateFactoryScene(row.id, 'title', $event.target.value)" /></label>
+            <label>Descrição<textarea :value="row.prompt" rows="3" maxlength="4000" :disabled="Boolean(busy) || factorySent" @input="updateFactoryScene(row.id, 'prompt', $event.target.value)" /></label>
+            <label>Narração e legenda<input :value="row.narration" maxlength="140" :disabled="Boolean(busy) || factorySent" @input="updateFactoryScene(row.id, 'narration', $event.target.value)" /></label>
+            <strong v-if="factoryQuotes[index]">{{ tokenCost(factoryQuotes[index].billedUsdCents) }}</strong>
+          </div>
+          <div v-if="factoryTotal !== null" class="video-studio__scene-heading">
+            <strong>Total máximo: {{ tokenCost(factoryTotal) }}</strong>
+            <q-btn unelevated no-caps color="teal-8" icon="mdi-movie-open-play-outline" label="Confirmar e gerar" :disable="Boolean(busy) || factorySent || videoInMaintenance || !mayEdit" @click="generateFactory" />
+          </div>
+          <p v-if="factorySent" class="video-studio__hint">Acompanhe as cenas na fila e no Vídeo Master. Para regenerar individualmente, use o roteiro do projeto.</p>
+          <p v-if="!factoryChoices.length" class="video-studio__hint">Nenhum modelo compatível no catálogo atual. <button type="button" class="video-studio__secondary" :disabled="optionsLoading" @click="loadOptions">Atualizar catálogo</button></p>
+        </section>
+
         <section v-if="composerVisible" class="video-studio__catalog" aria-label="Modo de geração">
           <q-expansion-item v-model="modelListOpen" class="video-studio__catalog-models" icon="mdi-movie-open-outline" label="Modelos de vídeo" :caption="selectedModelName">
             <div class="video-studio__catalog-browse"><button class="video-studio__secondary" type="button" @click="modelGalleryOpen = true">
@@ -3422,18 +3572,20 @@ onBeforeUnmount(() => {
           <video v-if="recording" class="video-studio__rendered" :src="recording.url" controls playsinline preload="metadata" aria-label="Vídeo exportado" />
           <p v-if="!signedIn" class="video-studio__hint"><q-icon name="mdi-shield-lock-outline" size="17px" /> Entre para salvar projetos por até 7 dias.</p>
         </section>
-      </div>
-      <AitoTrendingVideos v-if="composerVisible" :key="'aito-trending:' + accountId + ':' + activeId"
+      <div v-if="composerVisible" class="video-studio__reference-galleries">
+      <AitoTrendingVideos :key="'aito-trending:' + accountId + ':' + activeId"
         :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
         :importing-id="importingTrendingId" @login="showAuth('login')" @recreate="addTrendingScene" />
-      <AitoMarketingStyles v-if="composerVisible"
+      <AitoMarketingStyles
         v-model="prompt" medium="scene" :disabled="!mayEdit || Boolean(busy)" @applied="openGenerationComposer" />
-      <AitoGiphyReferences v-if="composerVisible" :key="'giphy-refs:' + accountId + ':' + activeId"
+      <AitoGiphyReferences :key="'giphy-refs:' + accountId + ':' + activeId"
         :format="gifSlot?.type === 'image' ? 'image' : 'video'" :access="wallet.access" :signed-in="signedIn"
         :disabled="!mayEdit || Boolean(busy) || preparingGif || optionsLoading || !gifSlot"
         :scene-disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
         :disabled-reason="!gifSlot && !optionsLoading ? 'Escolha um modelo com espaço para mais uma referência.' : ''"
         @login="showAuth('login')" @source="useGiphyReference" @scene="addStickerScene" @open="chooseEditorTab('ferramentas', 'giphy')" />
+      </div>
+      </div>
     </main>
     </q-page-container>
     <AitoStudioGenerationFooter v-if="composerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" model-note
@@ -3833,7 +3985,7 @@ onBeforeUnmount(() => {
         <q-card-actions align="right"><q-btn outline no-caps icon="mdi-folder-open-outline" label="Escolher arquivo MP4" @click="savedReelInput?.click()" /></q-card-actions>
       </q-card>
     </q-dialog>
-    <AitoReelCutter v-if="reelToCut" :reel="reelToCut" :project-title="projectTitle" :save-clip="saveReelScene" @close="reelToCut = null" />
+    <AitoReelCutter v-if="reelToCut" :reel="reelToCut" :project-title="projectTitle" :save-clip="saveReelScene" :analyze="analyzeReel" @close="reelToCut = null" />
     <AitoVideoModelGallery v-if="modelGalleryOpen" v-model="modelGalleryOpen" :cards="galleryCards" :loading="optionsLoading"
       :disabled="!mayEdit || Boolean(busy)" :error="optionsError" @choose="useGalleryModel" @retry="loadOptions" />
     <AuthDialog v-if="authOpen" v-model="authOpen" :initial-mode="authMode" :return-path="route.fullPath" :show-project-login="false" @authenticated="wallet.syncSession()" />
@@ -3921,6 +4073,8 @@ onBeforeUnmount(() => {
 .video-studio__grid--generate > .aito-references { grid-column: 1 / -1; grid-row: 3; order: 3; }
 .video-studio__grid--generate > .video-upscale { grid-column: 1 / -1; grid-row: 3; order: 3; }
 .video-studio__grid--generate > .storyboard { grid-column: 1 / -1; grid-row: 3; order: 3; }
+.video-studio__grid--generate > .video-studio__factory { grid-column: 1 / -1; grid-row: 3; order: 3; }
+.video-studio__reference-galleries { grid-column: 1 / -1; grid-row: 4; display: grid; min-width: 0; gap: 14px; }
 .video-studio__scene-heading, .video-studio__preview header, .video-studio__audio-meta { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
 .video-studio h2 { font-size: 1.13rem; font-weight: 730; line-height: 1.2; }
 .video-studio h3 { font-size: 1rem; font-weight: 700; line-height: 1.2; }
@@ -4080,8 +4234,10 @@ html[data-aito-ia-theme='light'] .video-studio__delete-clip:hover:not(:disabled)
 @media (max-width: 900px) {
   .video-studio__grid, .video-studio__grid--generate { grid-template-columns: minmax(0, 1fr); }
   .video-studio__grid > * { grid-column: 1 !important; grid-row: auto !important; order: 3; }
-  .video-studio__grid > .video-studio__tabs { order: 1; width: 100%; }
-  .video-studio__grid > .video-studio__generation-toolbar { order: 2; }
+  .video-studio__grid > .video-studio__tabs { order: 1; width: 100%; position: sticky; z-index: 32; }
+  .video-studio__grid > .video-studio__generation-toolbar { order: 2; position: sticky; z-index: 31; }
+  .video-studio__grid--references > :is(.video-studio__tabs, .video-studio__generation-toolbar) { position: sticky; }
+  .video-studio__grid > .video-studio__reference-galleries { order: 6; }
   .video-studio__catalog { order: 3; }
   .video-studio__preview { order: 3; }
   .video-studio__master-overview { order: 2; padding: 14px; }

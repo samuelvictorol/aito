@@ -6,6 +6,7 @@ import { sampleLocalVideoFrames } from 'src/services/aitoiaVideoRemote'
 const props = defineProps({
   reel: { type: Object, required: true }, projectTitle: { type: String, required: true },
   saveClip: { type: Function, required: true },
+  analyze: { type: Function, required: true },
 })
 const emit = defineEmits(['close'])
 const sourceUrl = URL.createObjectURL(props.reel.file)
@@ -15,6 +16,7 @@ const ticks = computed(() => Math.ceil(duration.value * 10))
 const start = computed(() => selection.value.min / 10)
 const end = computed(() => Math.min(duration.value, selection.value.max / 10))
 const name = ref(''), progress = ref(null), error = ref(''), playing = ref(false)
+const analyzing = ref(false), analysis = ref(''), savedOriginal = ref(false)
 const frames = shallowRef([]), cuts = shallowRef([]), expanded = ref('')
 const lifetime = new AbortController()
 let frame = 0
@@ -23,7 +25,7 @@ const label = t => {
   return Math.floor(tenths / 600) + ':' + String(Math.floor(tenths / 10) % 60).padStart(2, '0') + ',' + tenths % 10
 }
 const proposedName = computed(() => (props.reel.title || 'Reel').slice(0, 85) + ' · ' + label(start.value) + '–' + label(end.value))
-const valid = computed(() => duration.value > 0 && end.value > start.value && progress.value === null)
+const valid = computed(() => duration.value > 0 && end.value > start.value && progress.value === null && !analyzing.value)
 
 onBeforeUnmount(() => {
   lifetime.abort()
@@ -93,7 +95,7 @@ async function addCut() {
     const file = await cutReelExcerpt(props.reel.file, { start: sourceOffset + from, end: sourceOffset + to, signal: lifetime.signal,
       onProgress: value => { progress.value = Math.round(100 * value) } })
     lifetime.signal.throwIfAborted()
-    asset = { id: crypto.randomUUID(), file, title, duration: to - from, kind: 'reel' }
+    asset = { id: crypto.randomUUID(), file, title, duration: to - from, kind: 'reel', analysis: analysis.value }
     const warning = await props.saveClip(asset)
     lifetime.signal.throwIfAborted()
     cuts.value = [...cuts.value, { id: asset.id, title, url: URL.createObjectURL(file), from, to }]
@@ -107,6 +109,22 @@ async function addCut() {
   } catch (cause) {
     if (!lifetime.signal.aborted) error.value = cause?.message || 'Não foi possível recortar o vídeo.'
   } finally { progress.value = null }
+}
+async function analyzeVideo() {
+  if (!valid.value || analyzing.value) return
+  stop(); error.value = ''; analyzing.value = true
+  try { analysis.value = await props.analyze(props.reel.file, lifetime.signal) }
+  catch (cause) { if (!lifetime.signal.aborted) error.value = cause.response?.data?.message || cause.message || 'Não foi possível analisar o vídeo.' }
+  finally { analyzing.value = false }
+}
+async function saveOriginal() {
+  if (!valid.value || savedOriginal.value || sourceOffset || duration.value < video.value.duration - .1) return
+  stop(); error.value = ''; progress.value = 0
+  try {
+    const warning = await props.saveClip({ id: crypto.randomUUID(), file: props.reel.file, title: props.reel.title || 'Reel', duration: duration.value, kind: 'reel', analysis: analysis.value })
+    if (!lifetime.signal.aborted) { savedOriginal.value = true; if (warning) error.value = warning }
+  } catch (cause) { if (!lifetime.signal.aborted) error.value = cause.message || 'Não foi possível salvar o vídeo.' }
+  finally { progress.value = null }
 }
 </script>
 
@@ -129,6 +147,9 @@ async function addCut() {
         <q-btn outline dense no-caps :disable="!valid" :icon="playing ? 'mdi-pause' : 'mdi-play'" :label="playing ? 'Pausar' : 'Ver trecho'" @click="playSelection" />
       </div>
       <label>Nome da cena<input v-model="name" type="text" maxlength="120" :placeholder="proposedName" :disabled="progress !== null"></label>
+      <q-btn outline no-caps icon="mdi-creation-outline" label="Analisar vídeo com GPT-6.2 · AitoTokens" :loading="analyzing" :disable="!valid" @click="analyzeVideo" />
+      <div v-if="analysis" class="reel-cutter__analysis"><strong>Análise do vídeo</strong><p>{{ analysis }}</p><small>A análise será incluída na descrição do componente salvo.</small></div>
+      <q-btn v-if="!sourceOffset && duration >= (video?.duration || Infinity) - .1" outline no-caps icon="mdi-content-save-outline" :label="savedOriginal ? 'Vídeo completo salvo' : 'Salvar vídeo completo como cena'" :disable="!valid || savedOriginal" @click="saveOriginal" />
       <q-btn unelevated no-caps color="teal-8" icon="mdi-playlist-plus" :disable="!valid"
         :label="progress !== null ? 'Recortando… ' + progress + '%' : 'Adicionar cena ao projeto'" @click="addCut" />
       <p v-if="error" class="reel-cutter__error" role="alert">{{ error }}</p>
@@ -153,6 +174,8 @@ async function addCut() {
 .reel-cutter h2 { font-size:1.35rem; font-weight:750; }.reel-cutter h3 { font-size:1rem; font-weight:700; }
 .reel-cutter header p,.reel-cutter__cuts span { color:var(--aito-ai-muted); font-size:.85rem; }
 .reel-cutter__player { width:100%; height:clamp(165px,27vh,320px); flex:none; background:#101217; border-radius:10px; }
+.reel-cutter__analysis { display:grid; gap:5px; padding:12px; border:1px solid var(--aito-ai-line); border-radius:10px; }
+.reel-cutter__analysis p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:180px; overflow:auto; }
 .reel-cutter__timeline { position:relative; border-radius:7px; background:#233842; height:46px; padding:0 12px; flex:none; }
 .reel-cutter__film { position:absolute; inset:0; display:flex; overflow:hidden; border-radius:inherit; opacity:.75; }
 .reel-cutter__film img { width:12.5%; object-fit:cover; }.reel-cutter__timeline .q-slider { height:46px; width:100%; }

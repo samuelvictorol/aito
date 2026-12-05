@@ -58,6 +58,7 @@ test('the app installation offer adapts to the current device', () => {
   assert.equal(isInstalledAito({ navigator: {}, matchMedia: () => ({ matches: true }) }), true)
   assert.equal(isInstalledAito({ navigator: {}, matchMedia: () => ({ matches: false }) }), false)
   assert.equal(offersAitoInstall({ name: 'aito-ia' }), true)
+  assert.equal(offersAitoInstall({ name: 'aito-ia-video-studio' }), true)
   assert.equal(offersAitoInstall({ name: 'user-app', query: { tab: 'profile' } }), false)
   assert.equal(offersAitoInstall({ name: 'communication-admin' }), false)
 })
