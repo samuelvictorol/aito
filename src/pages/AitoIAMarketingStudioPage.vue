@@ -11,6 +11,7 @@ import AitoProjectZipActions from 'components/AitoProjectZipActions.vue'
 import AitoIAThemeToggle from 'components/AitoIAThemeToggle.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
 import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
+import AitoMarketingReferences from 'components/AitoMarketingReferences.vue'
 import { aitoTokenCost, aitoTokens, useAitoIA } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
@@ -31,7 +32,6 @@ const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'
 const AitoIAWallet = defineAsyncComponent(() => import('components/AitoIAWallet.vue'))
 const AitoStudioTools = defineAsyncComponent(() => import('components/AitoStudioTools.vue'))
 const AitoStudioComponentsPanel = defineAsyncComponent(() => import('components/AitoStudioComponentsPanel.vue'))
-const AitoGiphyReferences = defineAsyncComponent(() => import('components/AitoGiphyReferences.vue'))
 const AitoImageCropper = defineAsyncComponent(() => import('components/AitoImageCropper.vue'))
 const route = useRoute()
 const router = useRouter()
@@ -143,11 +143,6 @@ const toolComponentGroups = computed(() => [{
 const activeKit = computed(() => availableKit.value.filter(item => selectedKit.value.includes(item.id)))
 const componentReferences = computed(() => activeKit.value.flatMap(item => filesForComponent(item)))
 const referenceCount = computed(() => references.value.length + componentReferences.value.length)
-const giphyLimitMessage = computed(() => {
-  if (!maxReferences.value) return 'Escolha um modelo que aceite imagens de referência.'
-  if (referenceCount.value >= maxReferences.value) return 'Remova uma referência para adicionar este GIF.'
-  return ''
-})
 const selectionHint = computed(() => {
   const min = selectedModel.value?.minReferences || 0
   if (referenceCount.value < min) return 'Adicione pelo menos ' + min + (min === 1 ? ' referência.' : ' referências.')
@@ -851,10 +846,8 @@ onBeforeUnmount(() => {
             </section>
           </section>
         </div>
+        <AitoMarketingReferences v-show="!toolsActive" v-model="prompt" :dark="isDark" :disabled="locked || projectLoading" @applied="imagePromptInput?.focus()" />
         <AitoMarketingStyles v-show="!toolsActive" v-model="prompt" :disabled="locked || projectLoading" @applied="imagePromptInput?.focus()" />
-        <AitoGiphyReferences v-if="!toolsActive" :key="'giphy-refs:' + accountId + ':' + projectId" :access="wallet.access" :signed-in="signedIn"
-          :disabled="locked || projectLoading || !!giphyLimitMessage" :disabled-reason="giphyLimitMessage"
-          @login="showAuth()" @source="item => addReferences([item.file], item.title)" />
       </q-page>
     </q-page-container>
 

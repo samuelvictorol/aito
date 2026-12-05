@@ -1,0 +1,118 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { copyToClipboard, useQuasar } from 'quasar'
+import { marketingReferences, filterMarketingReferences, marketingReferencePrompt } from 'src/data/marketingReferences'
+import RevealImage from './RevealImage.vue'
+
+const props = defineProps({ disabled: Boolean, dark: Boolean })
+const prompt = defineModel({ type: String, required: true })
+const emit = defineEmits(['applied'])
+const $q = useQuasar()
+const expanded = ref(true)
+const query = ref('')
+const category = ref('')
+const limit = ref(12)
+const preview = ref(null)
+const categories = [...new Set(marketingReferences.map(item => item.category))]
+const filtered = computed(() => filterMarketingReferences(query.value, category.value))
+watch([query, category], () => { limit.value = 12 })
+const source = item => '/marketing-referencias/' + item.id + '.webp'
+
+async function apply(item) {
+  if (props.disabled) return
+  const instruction = marketingReferencePrompt(item)
+  const current = prompt.value.trimEnd()
+  const previous = marketingReferences.map(marketingReferencePrompt).find(text => current === text || current.endsWith('\n\n' + text))
+  const brief = previous ? current.slice(0, -previous.length).trimEnd() : current
+  const next = brief ? brief + '\n\n' + instruction : instruction
+  if (next.length > 20000) {
+    $q.notify({ type: 'warning', message: 'Encurte a descrição para aplicar esta referência.' })
+    return
+  }
+  prompt.value = next
+  preview.value = null
+  emit('applied')
+  try {
+    await copyToClipboard(instruction)
+    $q.notify({ type: 'positive', message: 'Referência aplicada e prompt copiado.' })
+  } catch {
+    $q.notify({ type: 'positive', message: 'Referência aplicada à descrição.' })
+  }
+}
+</script>
+
+<template>
+  <details class="marketing-refs" :open="expanded" @toggle="expanded = $event.currentTarget.open">
+    <summary>
+      <q-icon name="mdi-bullhorn-outline" size="24px" />
+      <span>Referências de Marketing</span>
+      <span class="marketing-refs__count">{{ marketingReferences.length }} ideias</span>
+      <q-icon class="marketing-refs__chevron" name="mdi-chevron-down" size="22px" />
+    </summary>
+    <div v-if="expanded" class="marketing-refs__body">
+      <p>Inspire-se em anúncios de diferentes segmentos e aplique uma direção de arte à sua descrição.</p>
+      <q-input v-model="query" :dark="dark" outlined dense clearable label="Buscar referências de marketing" placeholder="Ex.: dentista, oficina, festa eletrônica" class="marketing-refs__search">
+        <template #prepend><q-icon name="mdi-magnify" /></template>
+      </q-input>
+      <div class="marketing-refs__filters" aria-label="Filtrar por segmento">
+        <button v-for="option in ['', ...categories]" :key="option" type="button" :aria-pressed="category === option" @click="category = option">{{ option || 'Todas' }}</button>
+      </div>
+      <p class="marketing-refs__results" aria-live="polite">{{ filtered.length }} {{ filtered.length === 1 ? 'referência encontrada' : 'referências encontradas' }}</p>
+      <ul v-if="filtered.length" class="marketing-refs__grid">
+        <li v-for="item in filtered.slice(0, limit)" :key="item.id" class="marketing-refs__card">
+          <button type="button" class="marketing-refs__image" :aria-label="'Ampliar ' + item.label" @click="preview = item">
+            <RevealImage :src="source(item)" :alt="item.label" />
+            <q-icon name="mdi-arrow-expand" size="18px" />
+          </button>
+          <div class="marketing-refs__info">
+            <strong>{{ item.label }}</strong>
+            <p>{{ item.description }}</p>
+            <div class="marketing-refs__tags"><button v-for="tag in item.tags" :key="tag" type="button" @click="query = tag; category = ''">{{ tag }}</button></div>
+            <q-btn outline dense no-caps icon="mdi-content-copy" label="Usar prompt" :disable="disabled" @click="apply(item)" />
+          </div>
+        </li>
+      </ul>
+      <p v-else>Nenhuma referência corresponde à busca. Experimente outras palavras.</p>
+      <q-btn v-if="limit < filtered.length" class="marketing-refs__more" outline no-caps label="Ver mais referências" icon="mdi-chevron-down" @click="limit += 12" />
+    </div>
+  </details>
+  <q-dialog :model-value="!!preview" @update:model-value="value => { if (!value) preview = null }">
+    <q-card v-if="preview" :dark="dark" class="marketing-refs__dialog aito-ai-theme">
+      <q-card-section class="row items-center justify-between"><strong>{{ preview.label }}</strong><q-btn flat round dense icon="mdi-close" aria-label="Fechar" v-close-popup /></q-card-section>
+      <img :src="source(preview)" :alt="preview.label" />
+      <q-card-section>{{ preview.description }}</q-card-section>
+      <q-card-actions align="right"><q-btn outline no-caps icon="mdi-content-copy" label="Usar prompt" :disable="disabled" @click="apply(preview)" /></q-card-actions>
+    </q-card>
+  </q-dialog>
+</template>
+
+<style scoped>
+.marketing-refs { margin-block-start: 1rem; overflow: hidden; color: var(--aito-ai-text); background: var(--aito-ai-surface); border: 1px solid var(--aito-ai-line); border-radius: 18px; }
+.marketing-refs summary { display: flex; align-items: center; gap: .6rem; min-height: 56px; padding: 14px 20px; list-style: none; font-weight: 730; cursor: pointer; }
+.marketing-refs summary::-webkit-details-marker { display: none; }
+.marketing-refs summary .q-icon { color: var(--aito-ai-accent); }
+.marketing-refs__count { margin-left: auto; font-size: .75rem; color: var(--aito-ai-muted); white-space: nowrap; }
+.marketing-refs[open] .marketing-refs__chevron { transform: rotate(180deg); }
+.marketing-refs__body { padding: 0 clamp(12px, 2vw, 22px) 20px; }
+.marketing-refs__body > p { color: var(--aito-ai-muted); margin: 0 0 12px; }
+.marketing-refs__search { max-width: 480px; }
+.marketing-refs__filters, .marketing-refs__tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.marketing-refs__filters { margin: 12px 0; }
+.marketing-refs__filters button, .marketing-refs__tags button { border: 1px solid var(--aito-ai-line); border-radius: 999px; background: var(--aito-ai-panel); color: var(--aito-ai-text); padding: 5px 10px; font: inherit; cursor: pointer; }
+.marketing-refs__filters button[aria-pressed="true"] { border-color: var(--aito-ai-accent); color: var(--aito-ai-accent); font-weight: 700; }
+.marketing-refs__filters button:focus-visible, .marketing-refs__tags button:focus-visible, .marketing-refs__image:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: 2px; }
+.marketing-refs__results { font-size: .8rem; }
+.marketing-refs__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 14px; padding: 0; list-style: none; margin: 0; }
+.marketing-refs__card { min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--aito-ai-line); background: var(--aito-ai-panel); border-radius: 14px; overflow: hidden; }
+.marketing-refs__image { position: relative; display: block; width: 100%; padding: 0; border: 0; background: var(--aito-ai-bg); cursor: zoom-in; }
+.marketing-refs__image img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: contain; }
+.marketing-refs__image .q-icon { position: absolute; right: 8px; top: 8px; background: #151515c7; color: white; border-radius: 8px; padding: 5px; box-sizing: content-box; }
+.marketing-refs__info { display: flex; flex: 1; flex-direction: column; gap: 9px; padding: 12px; }
+.marketing-refs__info p { font-size: .82rem; line-height: 1.4; color: var(--aito-ai-muted); margin: 0; }
+.marketing-refs__tags { font-size: .72rem; margin-bottom: 4px; }
+.marketing-refs__tags button { padding: 3px 7px; }
+.marketing-refs__info .q-btn { margin-top: auto; color: var(--aito-ai-accent); }
+.marketing-refs__more { display: flex; margin: 16px auto 0; color: var(--aito-ai-accent); }
+.marketing-refs__dialog { width: min(650px, 94vw); color: var(--aito-ai-text); background: var(--aito-ai-panel); }
+.marketing-refs__dialog img { display: block; width: 100%; max-height: 65vh; object-fit: contain; }
+</style>
