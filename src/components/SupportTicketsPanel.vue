@@ -34,19 +34,22 @@
       <template #body-cell-status="props"><q-td :props="props"><span class="portal-module__tag">{{ statusLabel(props.row.status) }}</span></q-td></template>
       <template #body-cell-type="props"><q-td :props="props">{{ typeLabel(props.row.type) }}</q-td></template>
       <template #body-cell-createdAt="props"><q-td :props="props">{{ formatDate(props.row.createdAt) }}</q-td></template>
-      <template #body-cell-actions="props"><q-td :props="props"><q-btn flat round dense icon="mdi-eye-outline" aria-label="Ver descricao do chamado" @click="openDetails(props.row)"><q-tooltip>Ver detalhes</q-tooltip></q-btn><q-btn flat round dense icon="mdi-pencil" aria-label="Editar chamado" @click="openEdit(props.row)" /><q-btn v-if="admin" flat round dense color="negative" icon="mdi-delete-outline" aria-label="Excluir chamado" @click="remove(props.row)" /></q-td></template>
+      <template #body-cell-actions="props"><q-td :props="props"><q-btn flat round dense icon="mdi-eye-outline" aria-label="Ver descricao do chamado" @click="openDetails(props.row)"><q-tooltip>Ver detalhes</q-tooltip></q-btn><q-btn flat round dense icon="mdi-pencil" aria-label="Editar chamado" @click="openEdit(props.row)" /><q-btn v-if="admin && props.row.type !== 'withdrawal'" flat round dense color="negative" icon="mdi-delete-outline" aria-label="Excluir chamado" @click="remove(props.row)" /></q-td></template>
     </q-table>
 
     <q-dialog v-model="dialog">
       <q-card class="portal-module__dialog">
         <q-card-section class="portal-module__dialog-head"><div><span class="portal-module__eyebrow">{{ admin ? 'Chamado interno' : 'Atendimento' }}</span><h3>{{ form._id ? 'Editar chamado' : 'Abrir chamado' }}</h3></div><q-btn flat round dense icon="mdi-close" aria-label="Fechar" @click="dialog = false" /></q-card-section>
         <q-card-section>
-          <q-form @submit.prevent="save">
+          <q-form @submit.prevent="save()">
             <q-select v-if="admin && !form._id" v-model="form.targetUserId" outlined label="Vincular a cliente ou afiliado" :options="targetOptions" emit-value map-options :rules="[requiredRule]" />
             <q-select v-if="admin && !projectId && selectedTarget?.role === 'customer'" v-model="form.projectId" outlined clearable label="Projeto" :options="projectOptions" emit-value map-options class="q-mt-sm" />
             <q-input v-model="form.title" outlined label="Titulo" class="q-mt-sm" :rules="[requiredRule]" />
-            <q-select v-if="admin" v-model="form.status" outlined label="Status" class="q-mt-sm" :options="statusOptions" emit-value map-options />
-            <q-select v-model="form.type" outlined label="Tipo" class="q-mt-sm" :options="admin?typeOptions:typeOptions.filter(t=>['support','bug','access','financial','other'].includes(t.value))" emit-value map-options />
+            <div v-if="admin && originalTicket?.type === 'withdrawal'" class="tickets-panel__notice q-mt-sm">
+              <q-icon name="mdi-cash-check" /><span><strong>{{ formatMoney(originalTicket.amount) }}</strong> · {{ withdrawalOrigin(originalTicket) }} · {{ originalTicket.requesterAffiliate?.name || 'Afiliado' }}</span>
+            </div>
+            <q-select v-if="admin" v-model="form.status" outlined label="Status" class="q-mt-sm" :options="editableStatusOptions" emit-value map-options />
+            <q-select v-model="form.type" outlined label="Tipo" class="q-mt-sm" :options="editableTypeOptions" :disable="originalTicket?.type === 'withdrawal'" emit-value map-options />
             <q-input v-model="form.description" outlined type="textarea" autogrow label="Descricao" class="q-mt-sm" :rules="[requiredRule]" />
             <q-file v-if="admin && form.type === 'withdrawal'" v-model="proofFile" outlined label="Comprovante de pagamento" accept="image/*,.pdf" class="q-mt-sm" />
             <q-btn unelevated no-caps class="portal-module__primary full-width q-mt-md" type="submit" label="Salvar chamado" :loading="saving" />
@@ -54,11 +57,16 @@
         </q-card-section>
       </q-card>
     </q-dialog>
+    <AdminPasswordDialog v-if="admin" v-model="passwordOpen" @verified="save">
+      <p>Confirme a decisão financeira: {{ statusLabel(pendingDecision?.status) }} · {{ formatMoney(pendingDecision?.amount) }} · {{ pendingDecision?.affiliate }}.</p>
+      <p v-if="pendingDecision?.status === 'withdrawal_completed'">Confirme somente após verificar o pagamento realizado externamente. Esta ação não envia dinheiro ao afiliado.</p>
+      <p>Esta decisão será registrada e não poderá ser revertida pelo painel de chamados.</p>
+    </AdminPasswordDialog>
 
     <q-dialog v-model="detailDialog">
       <q-card class="portal-module__dialog">
         <q-card-section class="portal-module__dialog-head"><div><span class="portal-module__eyebrow">Detalhes do chamado</span><h3>{{ selectedDetail.title || 'Chamado' }}</h3></div><q-btn flat round dense icon="mdi-close" aria-label="Fechar" @click="detailDialog = false" /></q-card-section>
-        <q-card-section class="tickets-panel__detail-body"><p>{{ selectedDetail.description || 'Sem descricao cadastrada.' }}</p><section class="ticket-thread"><article v-for="(message,index) in selectedDetail.messages||[]" :key="index" :class="{'ticket-thread-admin':message.authorRole==='admin'}"><strong>{{message.authorRole==='admin'?'Equipe AitoSoftwares':message.authorName}}</strong><p>{{message.body}}</p><small>{{new Date(message.at).toLocaleString('pt-BR')}}</small></article><q-form @submit.prevent="sendReply"><q-input v-model.trim="reply" outlined type="textarea" autogrow maxlength="10000" label="Adicionar uma mensagem" :rules="[v=>Boolean(v?.trim())||'Escreva uma mensagem.']"/><q-btn unelevated no-caps color="teal-8" type="submit" icon="mdi-send" label="Enviar mensagem" :loading="replying"/></q-form></section><div><span>Status</span><strong>{{ statusLabel(selectedDetail.status) }}</strong></div><a v-if="selectedDetail.attachment?.publicId" :href="`${apiBaseURL}/files/${selectedDetail.attachment.publicId}`" target="_blank" rel="noopener noreferrer">Abrir comprovante</a></q-card-section>
+        <q-card-section class="tickets-panel__detail-body"><p>{{ selectedDetail.description || 'Sem descricao cadastrada.' }}</p><div v-if="selectedDetail.type === 'withdrawal'"><span>Valor · {{ withdrawalOrigin(selectedDetail) }}</span><strong>{{ formatMoney(selectedDetail.amount) }}</strong></div><section class="ticket-thread"><article v-for="(message,index) in selectedDetail.messages||[]" :key="index" :class="{'ticket-thread-admin':message.authorRole==='admin'}"><strong>{{message.authorRole==='admin'?'Equipe AitoSoftwares':message.authorName}}</strong><p>{{message.body}}</p><small>{{new Date(message.at).toLocaleString('pt-BR')}}</small></article><q-form @submit.prevent="sendReply"><q-input v-model.trim="reply" outlined type="textarea" autogrow maxlength="10000" label="Adicionar uma mensagem" :rules="[v=>Boolean(v?.trim())||'Escreva uma mensagem.']"/><q-btn unelevated no-caps color="teal-8" type="submit" icon="mdi-send" label="Enviar mensagem" :loading="replying"/></q-form></section><div><span>Status</span><strong>{{ statusLabel(selectedDetail.status) }}</strong></div><a v-if="selectedDetail.attachment?.publicId" :href="`${apiBaseURL}/files/${selectedDetail.attachment.publicId}`" target="_blank" rel="noopener noreferrer">Abrir comprovante</a></q-card-section>
       </q-card>
     </q-dialog>
   </section>
@@ -68,6 +76,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { api, apiBaseURL } from 'boot/axios'
+import AdminPasswordDialog from './AdminPasswordDialog.vue'
+import { adminConfirmationHeaders } from 'src/services/adminConfirmation'
 
 const props = defineProps({ admin: { type: Boolean, default: false }, affiliate: Boolean, projectId: { type: String, default: '' }, project: { type: Object, default: null } })
 const projectId = props.projectId
@@ -87,6 +97,8 @@ const reply = ref(''), replying = ref(false)
 const form = ref(emptyForm())
 const selectedDetail = ref({})
 const proofFile = ref(null)
+const passwordOpen = ref(false)
+const pendingDecision = ref(null)
 const search = ref('')
 const filterStatus = ref('')
 const filterType = ref('')
@@ -110,6 +122,14 @@ const typeOptions = [
   { label: 'Candidatura de afiliado', value: 'affiliate_application' },
   { label: 'Outro', value: 'other' },
 ]
+const originalTicket = computed(() => tickets.value.find(ticket => ticket._id === form.value._id))
+const editableStatusOptions = computed(() => originalTicket.value?.type === 'withdrawal'
+  ? statusOptions.filter(status => originalTicket.value.status === 'withdrawal_requested' ? status.value.startsWith('withdrawal_') : status.value === originalTicket.value.status)
+  : statusOptions.filter(status => !status.value.startsWith('withdrawal_')))
+const editableTypeOptions = computed(() => originalTicket.value?.type === 'withdrawal'
+  ? typeOptions.filter(type => type.value === 'withdrawal')
+  : props.admin ? typeOptions.filter(type => !['withdrawal', 'affiliate_application'].includes(type.value) || type.value === originalTicket.value?.type)
+    : typeOptions.filter(type => ['support', 'bug', 'access', 'financial', 'other'].includes(type.value)))
 const projectClientIds = computed(() => (props.project?.clients || []).map((item) => item.id || item._id || item))
 const targetOptions = computed(() => targets.value.filter((item) => !projectId || item.role !== 'customer' || !projectClientIds.value.length || projectClientIds.value.includes(item._id)).map((item) => ({ label: `${item.name} - ${item.role === 'affiliate' ? 'afiliado' : item.role === 'customer' ? 'cliente' : 'usuário'}`, value: item._id })))
 const selectedTarget = computed(() => targets.value.find((item) => item._id === form.value.targetUserId) || null)
@@ -124,6 +144,7 @@ const columns = computed(() => props.admin
       { name: 'targetUser', label: 'Vinculado a', field: row => row.targetUser?.name || '-', align: 'left' },
       { name: 'project', label: 'Projeto', field: row => row.project?.title || '-', align: 'left' },
       { name: 'type', label: 'Tipo', field: 'type', align: 'left' },
+      { name: 'amount', label: 'Valor do saque', field: row => row.type === 'withdrawal' ? formatMoney(row.amount) : '—', align: 'right' },
       { name: 'description', label: 'Descricao', field: 'description', align: 'left' },
       { name: 'status', label: 'Status', field: 'status', align: 'left' },
       { name: 'createdAt', label: 'Criado', field: 'createdAt', align: 'left' },
@@ -142,6 +163,8 @@ const columns = computed(() => props.admin
 function emptyForm() { return { _id: '', targetUserId: '', projectId, title: '', status: 'open', type: 'support', description: '' } }
 function requiredRule(value) { return Boolean(String(value || '').trim()) || 'Preencha este campo.' }
 function formatDate(value) { return value ? new Date(value).toLocaleDateString('pt-BR') : '-' }
+function formatMoney(value) { return Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) }
+function withdrawalOrigin(ticket) { return ticket.metadata?.product === 'aito-tokens' ? 'AitoTokens' : 'Comissões anteriores' }
 function preview(value) { const text = String(value || '').trim(); return text.length > 48 ? `${text.slice(0, 48)}...` : text || '-' }
 function statusLabel(value) { return statusOptions.find((item) => item.value === value)?.label || value || '-' }
 function typeLabel(value) { return typeOptions.find((item) => item.value === value)?.label || value || '-' }
@@ -176,13 +199,21 @@ async function markRead(notification) {
     } catch (error) { notifyError(error) }
   }
 }
-async function save() {
+async function save(confirmation = null) {
   if (saving.value) return
+  const decision = props.admin && originalTicket.value?.type === 'withdrawal' && originalTicket.value.status !== form.value.status
+  if (decision && !confirmation) {
+    pendingDecision.value = { id: form.value._id, status: form.value.status, amount: originalTicket.value.amount, affiliate: originalTicket.value.requesterAffiliate?.name || 'Afiliado' }
+    passwordOpen.value = true
+    return
+  }
+  if (decision && (pendingDecision.value?.id !== form.value._id || pendingDecision.value?.status !== form.value.status)) return
+  const requestHeaders = decision ? adminConfirmationHeaders(confirmation) : headers
   saving.value = true
   try {
     const endpoint = props.admin ? '/admin/tickets' : '/tickets'
     const response = form.value._id
-      ? await api.put(`${endpoint}/${form.value._id}`, {title:form.value.title,description:form.value.description,type:form.value.type,...(props.admin?{status:form.value.status}:{})}, headers)
+      ? await api.put(`${endpoint}/${form.value._id}`, {title:form.value.title,description:form.value.description,type:form.value.type,...(props.admin?{status:form.value.status}:{})}, requestHeaders)
       : await api.post(endpoint, props.admin ? {title:form.value.title,description:form.value.description,type:form.value.type,status:form.value.status,...(selectedTarget.value?.role==='affiliate'?{targetAffiliateId:form.value.targetUserId}:{targetUserId:form.value.targetUserId,projectId:form.value.projectId})} : { title: form.value.title, type: form.value.type, description: form.value.description, projectId: form.value.projectId }, headers)
     if (form.value._id) tickets.value = tickets.value.map((item) => item._id === form.value._id ? response.data.data : item)
     else {

@@ -25,7 +25,12 @@ const requestedPackage = ref(null)
 const packAmounts = [500, 1000, 1500, 2500, 5000, 10000]
 const packs = computed(() => (offers.value?.plans || packAmounts.map(usdCents => ({ usdCents })))
   .map(pack => ({ ...pack, ...aitoTokenPackagePresentation(pack) })))
-const returnPath = computed(() => `/aitotokens${requestedPackage.value ? `?pacote=${requestedPackage.value}` : ''}`)
+const returnPath = computed(() => {
+  const query = new URLSearchParams()
+  if (requestedPackage.value) query.set('pacote', requestedPackage.value)
+  if (typeof route.query.cupom === 'string' && route.query.cupom.trim()) query.set('cupom', route.query.cupom.trim().slice(0, 32))
+  return '/aitotokens' + (query.size ? '?' + query : '')
+})
 
 async function loadOffers() {
   offerError.value = false
@@ -91,9 +96,10 @@ const questions = publicPages['/aitotokens'].faq
         <p>Use AitoTokens no Chat IA, no AitoCodex para programar com o Codex sem assinatura, nos estúdios de Vídeo e Marketing e nos agentes de IA das Soluções para WhatsApp Desktop. Recarregue em reais conforme o uso.</p>
         <div class="tokens-landing__actions">
           <a class="tokens-landing__button" href="#pacotes">Ver pacotes <q-icon name="mdi-arrow-down" /></a>
-          <router-link class="tokens-landing__link" to="/aitoia">Abrir AitoIA <q-icon name="mdi-message-text-outline" /></router-link>
+          <router-link class="tokens-landing__link" to="/chat">Abrir Chat IA <q-icon name="mdi-message-text-outline" /></router-link>
           <router-link class="tokens-landing__link" to="/estudio-de-video">Estúdio de vídeo <q-icon name="mdi-movie-open-play-outline" /></router-link>
           <router-link class="tokens-landing__link" to="/aitoia-marketing-studio">Estúdio de Marketing <q-icon name="mdi-image-multiple-outline" /></router-link>
+          <router-link class="tokens-landing__link" to="/afiliados">Programa de afiliados <q-icon name="mdi-account-star-outline" /></router-link>
           <a class="tokens-landing__link" :href="contact" target="_blank" rel="noopener noreferrer">Conectar meu projeto <q-icon name="mdi-arrow-top-right" /></a>
         </div>
       </div>

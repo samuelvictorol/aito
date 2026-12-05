@@ -620,7 +620,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     await loadHistory()
   }
 
-  async function checkout(plan) {
+  async function checkout(plan, couponQuote = null) {
     if (adminMode.value || checkoutBusy.value) return
     const epoch = sessionEpoch
     const id = walletId.value
@@ -628,7 +628,8 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     walletError.value = ''
     paymentNotice.value = ''
     try {
-      const { data } = await generationApi.post('/aitoia/checkout', { usdCents: plan.usdCents, walletId: id })
+      const { data } = await generationApi.post('/aitoia/checkout', { usdCents: plan.usdCents, walletId: id,
+        ...(couponQuote ? { couponCode: couponQuote.couponCode, expectedBrlCents: couponQuote.brlCents } : {}) })
       if (sessionEpoch !== epoch || walletId.value !== id) return
       const order = data.data
       const url = checkoutLink(order?.url)
@@ -638,8 +639,10 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
       pending.value = { ...order, url, walletId: id, usdCents: plan.usdCents,
         brlCents: Number.isSafeInteger(order.brlCents) && order.brlCents > 0 ? order.brlCents : plan.brlCents }
       loadHistory()
+      return true
     } catch (cause) {
       if (sessionEpoch === epoch) walletError.value = errorMessage(cause, 'Não foi possível preparar o pagamento. Tente novamente.')
+      return false
     } finally {
       if (sessionEpoch === epoch) checkoutBusy.value = false
     }

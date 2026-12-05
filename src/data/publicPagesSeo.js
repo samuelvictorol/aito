@@ -18,6 +18,7 @@ export const homeLinks = [
   { path: '/aito-codex', label: 'Aito Codex para Windows' },
   { path: '/whatsapp-solucoes', label: 'Soluções para WhatsApp' },
   { path: '/sobre', label: 'Desenvolvimento sob medida' },
+  { path: '/afiliados', label: 'Programa de afiliados AitoTokens' },
 ]
 
 const organization = {
@@ -39,7 +40,7 @@ export const publicPages = {
     features: topic.sections.map(({ title, text }) => ({ title, text })),
     links: [{ path: topic.route, label: `Abrir ${topic.label}` }, { path: '/ajuda', label: 'Todos os guias da Aito IA' }],
   }])),
-  '/': {
+  '/chat': {
     title: 'Aito IA | Chat com modelos GPT sem assinatura',
     heading: 'Chat Aito IA',
     description: 'Use modelos GPT sem assinar o ChatGPT. No Chat Aito IA da AitoSoftwares, você analisa PDFs, cria imagens e paga pelo uso com créditos pré-pagos em reais.',
@@ -54,7 +55,7 @@ export const publicPages = {
     sections: [{ title: 'Quem fundou a AitoSoftwares?', summary: 'Samuel Victor e Dion Vitor são os fundadores da empresa.',
       features: institutionalFounders.map(({ name, role }) => ({ title: name, text: role })) }],
     links: [
-      { path: '/', label: 'Chat Aito IA' }, { path: '/aito-codex', label: 'Aito Codex para Windows' },
+      { path: '/chat', label: 'Chat Aito IA' }, { path: '/aito-codex', label: 'Aito Codex para Windows' },
       { path: '/sobre#cases', label: 'Cases e produtos' }, { path: '/sobre#contato', label: 'Solicitar diagnóstico gratuito' },
     ],
   },
@@ -67,7 +68,7 @@ export const publicPages = {
     faq: desktopSolutionsFaq,
     links: [{ path: '/whatsapp-solucoes/teste-gratis', label: 'Experimentar a demonstração' }],
   },
-  '/estudio-de-video': {
+  '/': {
     title: 'Estúdio de Vídeo Aito IA | Criar vídeos com Higgsfield',
     heading: 'Estúdio de Vídeo da Aito IA',
     description: 'Crie vídeos a partir de texto, refaça cenas, gere locução em português e monte o Vídeo Master no navegador. Consulte o custo de cada geração em AitoTokens.',
@@ -76,7 +77,9 @@ export const publicPages = {
       { title: 'Refazer vídeos', text: 'Divida o vídeo de referência em cenas para editar e regenerar trechos.' },
       { title: 'Composição por código', text: 'Use modelos de motion para renderizar cenas e adicionar ao vídeo master.' },
     ],
-    links: [{ path: '/ajuda/video', label: 'Como criar e refazer vídeos com IA' }, { path: '/aitotokens', label: 'Como funcionam os AitoTokens' }],
+    links: [{ path: '/ajuda/video', label: 'Como criar e refazer vídeos com IA' }, { path: '/aitotokens', label: 'Como funcionam os AitoTokens' },
+      { path: '/chat', label: 'Chat Aito IA' }, { path: '/aitoia-marketing-studio', label: 'Estúdio de Marketing' },
+      { path: '/whatsapp-solucoes', label: 'Soluções para WhatsApp' }, { path: '/afiliados', label: 'Programa de afiliados' }],
   },
   '/aitoia-marketing-studio': {
     title: 'Estúdio de Marketing Aito IA | Criar posts e stories com IA',
@@ -97,7 +100,7 @@ export const publicPages = {
       { question: 'Os créditos têm validade?', answer: 'O saldo pode expirar após 60 dias sem consumo ou entrada de créditos. Recargas, bônus e estornos também contam como movimentação. Abrir o aplicativo, por si só, não reinicia esse prazo.' },
       { question: 'Como recarrego um projeto que usa AitoKey?', answer: 'Use o link de recarga do próprio projeto para que os créditos entrem na carteira dele. A chave identifica o projeto. Se ela for substituída, o saldo e o histórico continuam na mesma carteira.' },
     ],
-    links: [{ path: '/', label: 'Abrir Aito IA' }, { path: '/aito-codex', label: 'Conhecer Aito IA para Codex' }],
+    links: [{ path: '/chat', label: 'Abrir Chat IA' }, { path: '/aito-codex', label: 'Conhecer Aito IA para Codex' }, { path: '/afiliados', label: 'Programa de afiliados' }],
   },
   '/aito-codex': {
     title: 'Aito Codex | Use o Codex sem assinatura no Windows',
@@ -110,7 +113,13 @@ export const publicPages = {
       { question: 'O que pago para usar o Codex com a AitoKey?', answer: 'O uso dos modelos é cobrado em AitoTokens da carteira vinculada à chave. Você escolhe quando recarregar e pode consultar o saldo pelo próprio Codex. As assinaturas do ChatGPT são oferecidas separadamente pela OpenAI.' },
       { question: 'Posso usar a Aito IA sem instalar o Codex?', answer: 'Sim. Para conversar sobre um arquivo ou um trecho de código, abra o Chat Aito IA no navegador. Para trabalhar diretamente nas pastas do seu computador com o plugin, use o aplicativo Codex para Windows.' },
     ],
-    links: [{ path: '/', label: 'Abrir o Chat Aito IA' }, { path: '/estudio-de-video', label: 'Estúdio de vídeo' }, { path: '/aitotokens', label: 'Ver recargas de AitoTokens' }],
+    links: [{ path: '/chat', label: 'Abrir o Chat Aito IA' }, { path: '/', label: 'Estúdio de vídeo' }, { path: '/aitotokens', label: 'Ver recargas de AitoTokens' }],
+  },
+  '/afiliados': {
+    title: 'Aito Afiliados | Indique AitoTokens e ganhe comissões',
+    heading: 'Programa de afiliados AitoSoftwares',
+    description: 'Indique recargas AitoTokens, ofereça 5% de desconto em compras elegíveis e participe da campanha temporária de aquisição com até 30% na primeira recarga com cupom e 1% nas seguintes, sujeito às condições do programa.',
+    links: [{ path: '/aitotokens', label: 'Conhecer AitoTokens' }, { path: '/affiliate/login', label: 'Entrar como afiliado' }, { path: '/', label: 'Estúdio de vídeo com IA' }],
   },
   '/links': {
     title: 'Links da AitoSoftwares | Aito IA, AitoTokens e WhatsApp',
@@ -141,15 +150,15 @@ export const publicPages = {
 }
 
 export const publicPageAliases = {
-  ...productRouteAliases,
-  '/aitoia': '/', '/gn': '/generate-notifications', '/quem-somos': '/sobre',
+  ...Object.fromEntries(Object.entries(productRouteAliases).map(([alias, destination]) => [alias, destination === '/estudio-de-video' ? '/' : destination])),
+  '/estudio-de-video': '/', '/aitoia': '/chat', '/ia': '/chat', '/gn': '/generate-notifications', '/quem-somos': '/sobre',
   '/whatsappbotbuilder': '/whatsapp-solucoes', '/cursos': '/aitolearn',
 }
 
 const products = {
-  '/': { name: 'Aito IA', alternateName: 'Aito IA Chat', applicationCategory: 'ProductivityApplication' },
+  '/chat': { name: 'Aito IA', alternateName: 'Aito IA Chat', applicationCategory: 'ProductivityApplication' },
   '/aito-codex': { name: 'AitoCodex', alternateName: 'Aito Codex', applicationCategory: 'DeveloperApplication', operatingSystem: 'Windows' },
-  '/estudio-de-video': { name: 'Estúdio de Vídeo Aito IA', applicationCategory: 'MultimediaApplication' },
+  '/': { name: 'Estúdio de Vídeo Aito IA', applicationCategory: 'MultimediaApplication' },
   '/aitoia-marketing-studio': { name: 'Estúdio de Marketing Aito IA', applicationCategory: 'DesignApplication' },
 }
 

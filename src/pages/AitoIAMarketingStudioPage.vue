@@ -16,7 +16,6 @@ import { aitoTokenCost, aitoTokens, useAitoIA } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
-import { useStudioDrawerAutoOpen } from 'src/composables/useStudioDrawerAutoOpen'
 import { downloadAitoIAFile } from 'src/services/aitoiaArchive'
 import { checkImageReference, putImageReference } from 'src/services/aitoiaVideoRemote'
 import { setMarketingJobStatus } from 'src/services/aitoiaGenerationActivity'
@@ -47,9 +46,6 @@ const drawerButton = ref(null)
 const drawerCloseButton = ref(null)
 const mobileDrawer = computed(() => $q.screen.width > 0 && $q.screen.width <= drawerBreakpoint)
 const drawerWidth = computed(() => mobileDrawer.value ? Math.min(320, Math.round($q.screen.width * .9)) : 304)
-useStudioDrawerAutoOpen(drawerOpen, () => route.name, () => {
-  if (mobileDrawer.value) nextTick(() => drawerCloseButton.value?.$el?.focus())
-})
 const wallet = useAitoIA({ chatHistory: false, allowAdmin: true })
 const { accountId, signedIn, adminMode, status, walletId } = wallet
 const catalog = ref(null)

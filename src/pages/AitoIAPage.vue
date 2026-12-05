@@ -236,7 +236,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
     <button v-if="sidebarOpen" type="button" class="aito-studio__scrim" aria-label="Fechar conversas" @click="sidebarOpen = false" />
     <aside class="aito-studio__sidebar" aria-label="Conversas">
       <div class="aito-studio__brand-row">
-        <router-link to="/" class="aito-studio__brand" aria-label="Chat AitoIA"><img src="/ia.gif" width="42" height="42" alt="" /><span>Aito<span>IA</span></span></router-link>
+        <router-link to="/chat" class="aito-studio__brand" aria-label="Chat AitoIA"><img src="/ia.gif" width="42" height="42" alt="" /><span>Aito<span>IA</span></span></router-link>
         <button type="button" class="aito-studio__icon aito-studio__sidebar-close" aria-label="Fechar conversas" @click="sidebarOpen = false"><q-icon name="mdi-close" size="21px" /></button>
       </div>
       <button type="button" class="aito-studio__new" :disabled="chatLimitReached" @click="newChat"><q-icon name="mdi-plus" size="20px" /> Nova conversa</button>
@@ -313,7 +313,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
 
       <section v-else class="aito-studio__welcome" aria-labelledby="aito-ia-title">
         <div class="aito-studio__orb"><img src="/ia.gif" alt="" width="88" height="88" /></div>
-        <h1 id="aito-ia-title">{{ publicPages['/'].heading }}</h1>
+        <h1 id="aito-ia-title">{{ publicPages['/chat'].heading }}</h1>
         <p v-if="homeIntro">{{ homeIntro }}</p>
         <div class="aito-studio__ideas">
           <button v-for="idea in promptIdeas" :key="idea.title" type="button" @click="selectIdea(idea)"><q-icon :name="idea.icon" size="19px" /> {{ idea.title }}<q-icon name="mdi-arrow-top-right" size="13px" /></button>
@@ -355,7 +355,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
       </div>
     </main>
 
-    <AuthDialog v-if="authOpen" v-model="authOpen" :initial-mode="authMode" return-path="/aitoia" :show-project-login="false" @authenticated="state.syncSession({ keepDraft: true })" />
+    <AuthDialog v-if="authOpen" v-model="authOpen" :initial-mode="authMode" return-path="/chat" :show-project-login="false" @authenticated="state.syncSession({ keepDraft: true })" />
     <AitoIAWallet v-if="walletOpen" v-model="walletOpen" :state="state" />
 
     <q-dialog :model-value="Boolean(newChatAction)" @update:model-value="value => { if (!value) newChatAction = '' }">

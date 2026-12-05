@@ -36,7 +36,7 @@ onMounted(async () => {
     await router.replace(target || (data.user.role === 'customer' ? '/customer' : '/app'))
   } catch (error) {
     $q.notify({ type: 'negative', message: params.get('error') || error.response?.data?.message || 'Não foi possível concluir o acesso com o Google.' })
-    await router.replace(target === '/produto/acesso' ? target : '/?auth=login')
+    await router.replace(target === '/produto/acesso' ? target : '/chat?auth=login')
   }
 })
 </script>

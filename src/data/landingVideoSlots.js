@@ -23,6 +23,9 @@ export const landingVideoPages = [
   { title: 'AitoTokens', path: '/aitotokens', slots: [
     { id: 'aitotokens-presentation', section: 'Um saldo para criar com IA', anchor: 'apresentacao' },
   ] },
+  { title: 'Programa de Afiliados', path: '/afiliados', slots: [
+    { id: 'affiliate-presentation', section: 'Conheça o programa Aito Afiliados', anchor: 'apresentacao' },
+  ] },
   { title: 'Plugin AitoIA para Codex', path: '/aito-codex', slots: [
     { id: 'codex-presentation', section: 'Demonstração do AitoCodex · página e janelas do aplicativo', anchor: 'demonstracao' },
     { id: 'codex-installation', section: 'Instalação do plugin', anchor: 'instalacao' },

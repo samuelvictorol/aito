@@ -33,6 +33,7 @@
         <q-item clickable to="/admin/comunicacao"><q-item-section avatar><q-icon name="mdi-forum-outline"/></q-item-section><q-item-section>Comunicação</q-item-section></q-item>
         <q-item clickable :active="tab === 'projects'" @click="openDetail('projects')"><q-item-section avatar><q-icon name="mdi-folder-star-outline"/></q-item-section><q-item-section>Projetos</q-item-section></q-item>
         <q-item clickable :active="tab === 'overview'" @click="openDetail('overview')"><q-item-section avatar><q-icon name="mdi-finance"/></q-item-section><q-item-section>Dashboard</q-item-section></q-item>
+        <q-item clickable :active="['affiliates','coupons','affiliate-purchases'].includes(tab)" @click="openDetail('affiliates')"><q-item-section avatar><q-icon name="mdi-account-star-outline"/></q-item-section><q-item-section>Afiliados</q-item-section></q-item>
         <q-item clickable :active="tab === 'insta-downloader'" @click="openDetail('insta-downloader')"><q-item-section avatar><q-icon name="mdi-instagram"/></q-item-section><q-item-section>InstaDownloader</q-item-section></q-item>
         <q-item clickable :active="tab === 'giphy'" @click="openDetail('giphy')"><q-item-section avatar><q-icon name="mdi-file-gif-box"/></q-item-section><q-item-section>GIPHY</q-item-section></q-item>
         <q-expansion-item v-model="detailExpanded" icon="mdi-view-grid-outline" label="Detalhar" class="business-detail" @before-show="tab = 'detail'">
@@ -95,9 +96,9 @@
             <q-tab-panel name="purchases"><CoursePurchaseManager :initial-course-id="purchaseCourseId" /></q-tab-panel>
             <q-tab-panel name="certificates"><CertificateManager /></q-tab-panel>
             <q-tab-panel name="course-comments"><CourseCommentManager /></q-tab-panel>
-            <q-tab-panel name="affiliates"><AffiliateManager /></q-tab-panel>
-            <q-tab-panel name="coupons"><CouponManager /></q-tab-panel>
-            <q-tab-panel name="affiliate-purchases"><AffiliatePurchaseManager /></q-tab-panel>
+            <q-tab-panel name="affiliates"><AffiliateAdminPanel @open-withdrawals="openDetail('tickets')" @open-videos="openDetail('landing-videos')" /></q-tab-panel>
+            <q-tab-panel name="coupons"><AffiliateAdminPanel initial-tab="coupons" @open-withdrawals="openDetail('tickets')" @open-videos="openDetail('landing-videos')" /></q-tab-panel>
+            <q-tab-panel name="affiliate-purchases"><AffiliateAdminPanel @open-withdrawals="openDetail('tickets')" @open-videos="openDetail('landing-videos')" /></q-tab-panel>
             <q-tab-panel name="notifications"><AdminNotificationManager /></q-tab-panel>
 
             <q-tab-panel name="lgpd"><section class="admin-app__section"><div class="admin-app__section-head"><div><p class="admin-app__eyebrow">08 / GOVERNANCA</p></div><q-btn unelevated no-caps class="admin-app__primary" icon="mdi-content-save" label="Salvar documento" :loading="loading.policy" @click="savePolicy" /></div><div class="admin-app__policy-tabs"><button v-for="item in policies" :key="item.type" type="button" :class="{ 'is-active': policyDraft.type === item.type }" @click="selectPolicy(item)"><q-icon :name="item.type === 'privacy' ? 'mdi-shield-lock-outline' : 'mdi-file-document-outline'" /> {{ item.type === 'privacy' ? 'Politica de privacidade' : 'Termos de servico' }}</button></div><q-input v-model="policyDraft.title" outlined label="Titulo" /><q-input v-model="policyDraft.version" outlined label="Versao" class="q-mt-md" /><q-input v-model="policyDraft.content" outlined type="textarea" autogrow label="Conteudo" class="q-mt-md" /><div class="admin-app__policy-actions"><q-btn unelevated no-caps class="admin-app__primary" icon="mdi-content-save" label="Salvar" :loading="loading.policy" @click="savePolicy" /><q-btn flat no-caps color="negative" icon="mdi-delete-outline" label="Excluir documento salvo" @click="deletePolicy" /></div></section></q-tab-panel>
@@ -136,9 +137,6 @@ import CourseManager from 'components/CourseManager.vue'
 import CoursePurchaseManager from 'components/CoursePurchaseManager.vue'
 import CertificateManager from 'components/CertificateManager.vue'
 import CourseCommentManager from 'components/CourseCommentManager.vue'
-import AffiliateManager from 'components/AffiliateManager.vue'
-import CouponManager from 'components/CouponManager.vue'
-import AffiliatePurchaseManager from 'components/AffiliatePurchaseManager.vue'
 import AdminNotificationManager from 'components/AdminNotificationManager.vue'
 import AdminPushBell from 'components/AdminPushBell.vue'
 import DesktopExpirations from 'components/DesktopExpirations.vue'
@@ -150,12 +148,14 @@ const AdminInstaDownloader = defineAsyncComponent(() => import('components/Admin
 const AdminEmailTemplates = defineAsyncComponent(() => import('components/AdminEmailTemplates.vue'))
 const AdminAitoTokensPanel = defineAsyncComponent(() => import('components/AdminAitoTokensPanel.vue'))
 const AdminLandingVideos = defineAsyncComponent(() => import('components/AdminLandingVideos.vue'))
+const AffiliateAdminPanel = defineAsyncComponent(() => import('components/AffiliateAdminPanel.vue'))
 const siteLinks = [
   { route: 'landing-3d', label: 'Site AitoSoftwares', icon: 'mdi-home-outline' },
   { route: 'bio-links', label: 'Links da bio', icon: 'mdi-link-variant' },
   { route: 'whatsapp-solutions-product', label: 'Aplicativo Desktop', icon: 'mdi-microsoft-windows' },
   { route: 'communication-demo', label: 'Demonstração de Comunicação', icon: 'mdi-play-box-outline' },
   { route: 'aito-tokens-product', label: 'AitoTokens', icon: 'mdi-circle-multiple-outline' },
+  { route: 'affiliate-landing', label: 'Programa de afiliados', icon: 'mdi-account-star-outline' },
   { route: 'aito-ia', label: 'Chat AitoIA', icon: 'mdi-chat-processing-outline' },
   { route: 'aito-ia-video-studio', label: 'AitoIA VideoStudio', icon: 'mdi-movie-open-outline' },
   { route: 'video-studio-tester', label: 'Estúdio de vídeo de testes', icon: 'mdi-code-tags' },
@@ -165,11 +165,11 @@ const siteLinks = [
   { route: 'user-app', label: 'Área do cliente', icon: 'mdi-account-circle-outline' },
 ]
 
-const initialTab = value => ['access-security', 'aito-tokens', 'projects', 'insta-downloader', 'giphy'].includes(value) ? value : 'aito-tokens'
+const initialTab = value => ['access-security', 'aito-tokens', 'projects', 'insta-downloader', 'giphy', 'affiliates', 'coupons', 'affiliate-purchases'].includes(value) ? value : 'aito-tokens'
 
 export default {
   name: 'AdminPanelPage',
-  components: { AdminGiphy, AdminInstaDownloader, AdminLandingVideos, AdminAitoTokensPanel, AdminEmailTemplates, DesktopExpirations,AdminPushBell, BusinessDashboard, LicensePaidAmount, LicenseTermDialog, AuthenticationIntegrationCard, AdminPasswordChangeCard, LicenseTokenList, FinanceDashboard, AdminCostManager, SupportTicketsPanel, ContractManager, CredentialManager, ProjectManager, InvoiceManager, CourseManager, CoursePurchaseManager, CertificateManager, CourseCommentManager, AffiliateManager, CouponManager, AffiliatePurchaseManager, AdminNotificationManager, BotBuilderLicensesManager, SiteAssistantHistoryManager, GeneratedCredentialsDialog },
+  components: { AdminGiphy, AdminInstaDownloader, AdminLandingVideos, AdminAitoTokensPanel, AdminEmailTemplates, DesktopExpirations,AdminPushBell, BusinessDashboard, LicensePaidAmount, LicenseTermDialog, AuthenticationIntegrationCard, AdminPasswordChangeCard, LicenseTokenList, FinanceDashboard, AdminCostManager, SupportTicketsPanel, ContractManager, CredentialManager, ProjectManager, InvoiceManager, CourseManager, CoursePurchaseManager, CertificateManager, CourseCommentManager, AffiliateAdminPanel, AdminNotificationManager, BotBuilderLicensesManager, SiteAssistantHistoryManager, GeneratedCredentialsDialog },
   watch: {
     '$route.query.tab' (tab) { this.openDetail(initialTab(tab)) },
   },
@@ -185,9 +185,9 @@ export default {
     }
   },
   computed: {
-    sortedDetailOptions () { return [...this.detailOptions,{name:'botbuilder-licenses',label:'Kit · planos e licenças',description:'Produto, downloads e licenças.',icon:'mdi-shield-key-outline'},{name:'access-security',label:'Segurança de acesso',description:'Integração de e-mail e multifator.',icon:'mdi-email-lock-outline'},{name:'site-assistant',label:'Assistente do site',description:'Conversas e atendimento no site.',icon:'mdi-message-text-outline'},{name:'lgpd',label:'LGPD',description:'Privacidade e termos de serviço.',icon:'mdi-shield-lock-outline'}].sort((a,b)=>a.label.localeCompare(b.label,'pt-BR')) },
+    sortedDetailOptions () { return [...this.detailOptions.filter(item => !['affiliates','coupons','affiliate-purchases'].includes(item.name)),{name:'botbuilder-licenses',label:'Kit · planos e licenças',description:'Produto, downloads e licenças.',icon:'mdi-shield-key-outline'},{name:'access-security',label:'Segurança de acesso',description:'Integração de e-mail e multifator.',icon:'mdi-email-lock-outline'},{name:'site-assistant',label:'Assistente do site',description:'Conversas e atendimento no site.',icon:'mdi-message-text-outline'},{name:'lgpd',label:'LGPD',description:'Privacidade e termos de serviço.',icon:'mdi-shield-lock-outline'}].sort((a,b)=>a.label.localeCompare(b.label,'pt-BR')) },
     sectionTitle () {
-      const main = { giphy: 'GIPHY', 'insta-downloader': 'InstaDownloader', 'aito-tokens': 'AitoTokens', overview: 'Dashboard', projects: 'Projetos', detail: 'Detalhar', 'landing-videos': 'Site · Vídeos' }
+      const main = { giphy: 'GIPHY', 'insta-downloader': 'InstaDownloader', 'aito-tokens': 'AitoTokens', overview: 'Dashboard', projects: 'Projetos', detail: 'Detalhar', 'landing-videos': 'Site · Vídeos', affiliates: 'Afiliados', coupons: 'Afiliados', 'affiliate-purchases': 'Afiliados' }
       return main[this.tab] || this.sortedDetailOptions.find(item => item.name === this.tab)?.label || 'Administração'
     },
     firstName () { return String(this.admin.name || 'Admin Aito').trim().split(/\s+/)[0] },

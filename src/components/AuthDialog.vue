@@ -43,17 +43,15 @@
         <p v-if="authMode === 'register' && !isAffiliate" class="auth-dialog__existing">Já tinha uma conta com e-mail e senha? <button type="button" @click="authMode = 'login'">Entre por aqui</button>.</p>
 
         <q-btn v-if="authMode === 'login' && !isAffiliate" flat no-caps class="auth-dialog__forgot full-width q-mt-sm" icon="mdi-lock-reset" label="Esqueci minha senha" @click="passwordResetOpen = true" />
-        <button v-if="isAffiliate" type="button" class="auth-dialog__action full-width q-mt-sm" @click="affiliateApplicationOpen = true">
-          <q-icon name="mdi-account-star-outline" size="18px" />
-          Quero me tornar afiliado
-        </button>
+        <router-link v-if="isAffiliate" to="/afiliados" class="auth-dialog__action full-width q-mt-sm" @click="isOpen = false">
+          <q-icon name="mdi-account-star-outline" size="18px" /> Conheça o programa de afiliados
+        </router-link>
       </q-card-section>
     </q-card>
   </q-dialog>
 
   <LoginMfaDialog v-if="isAffiliate" v-model="mfaOpen" :challenge="mfaChallenge" @verified="completeLogin" />
   <PasswordResetDialog v-if="!isAffiliate" v-model="passwordResetOpen" audience="user" :initial-email="form.identifier.includes('@') ? form.identifier : ''" @completed="handlePasswordResetCompleted" />
-  <AffiliateApplicationDialog v-if="isAffiliate" v-model="affiliateApplicationOpen" />
 </template>
 
 <script setup>
@@ -63,7 +61,6 @@ import { api } from 'boot/axios'
 import { beginGoogleLogin } from 'src/services/google-login'
 import PasswordResetDialog from 'components/PasswordResetDialog.vue'
 import LoginMfaDialog from 'components/LoginMfaDialog.vue'
-import AffiliateApplicationDialog from 'components/AffiliateApplicationDialog.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -80,7 +77,6 @@ const loading = ref(false)
 const mfaOpen = ref(false)
 const mfaChallenge = ref(null)
 const passwordResetOpen = ref(false)
-const affiliateApplicationOpen = ref(false)
 const form = reactive({ identifier: '', password: '' })
 const isOpen = computed({ get: () => props.modelValue, set: (value) => emit('update:modelValue', value) })
 const isAffiliate = computed(() => props.audience === 'affiliate')

@@ -66,7 +66,7 @@ const actions = [
         <p>{{ item.answer }}</p>
       </details>
       <div class="codex-wallet"><img src="/aitotokens.svg" alt="" width="44" height="44" /><div><strong>Recarregue quando precisar</strong><p>A AitoKey usa o saldo da carteira que você escolheu no painel.</p></div><router-link to="/aitotokens">Ver recargas <q-icon name="mdi-arrow-top-right" /></router-link></div>
-      <nav class="codex-related" aria-label="Outros produtos que usam AitoTokens"><router-link to="/">Chat Aito IA</router-link><router-link to="/estudio-de-video">Estúdio de Vídeo</router-link></nav>
+      <nav class="codex-related" aria-label="Outros produtos que usam AitoTokens"><router-link to="/chat">Chat Aito IA</router-link><router-link to="/">Estúdio de Vídeo</router-link></nav>
     </section>
     <AitoCodexInstallDialog v-model="guide" />
   </main>

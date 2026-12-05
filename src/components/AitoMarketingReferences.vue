@@ -50,7 +50,6 @@ async function apply(item) {
       <q-icon class="marketing-refs__chevron" name="mdi-chevron-down" size="22px" />
     </summary>
     <div v-if="expanded" class="marketing-refs__body">
-      <p>Inspire-se em anúncios de diferentes segmentos e aplique uma direção de arte à sua descrição.</p>
       <q-input v-model="query" :dark="dark" outlined dense clearable label="Buscar referências de marketing" placeholder="Ex.: dentista, oficina, festa eletrônica" class="marketing-refs__search">
         <template #prepend><q-icon name="mdi-magnify" /></template>
       </q-input>

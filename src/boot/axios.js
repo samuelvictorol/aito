@@ -11,7 +11,7 @@ const apiBaseURL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
 const api = axios.create({ baseURL: apiBaseURL, withCredentials: true })
 
 const sessionEntries = [
-  { tokenKey: 'aito_user_token', userKey: 'aito_user', defaultPath: '/?auth=login' },
+  { tokenKey: 'aito_user_token', userKey: 'aito_user', defaultPath: '/chat?auth=login' },
   { tokenKey: 'aito_admin_token', userKey: 'aito_admin_user', defaultPath: '/admin/login' },
   { tokenKey: 'aito_affiliate_token', userKey: 'aito_affiliate_user', defaultPath: '/affiliate/login' },
 ]

@@ -22,7 +22,7 @@
       <main v-else-if="activeMenu === 'finance'" class="user-app__main user-app__wide"><UserFinancePanel /></main>
       <main v-else-if="activeMenu === 'aito-tokens'" class="user-app__main user-app__wide"><UserAitoTokensPanel /></main>
       <main v-else class="user-app__main user-app__wide"><SupportTicketsPanel id="customer-support" tabindex="-1" aria-label="Chamados de suporte" /></main>
-      <router-link to="/" class="user-app__assistant" aria-label="Abrir AitoIA com modelos OpenAI">
+      <router-link to="/chat" class="user-app__assistant" aria-label="Abrir AitoIA com modelos OpenAI">
         <picture>
           <source media="(prefers-reduced-motion: reduce)" srcset="/icons/aitoia-192.png" />
           <img src="/ia.gif" alt="" width="40" height="40" />

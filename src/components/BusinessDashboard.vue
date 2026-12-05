@@ -3,11 +3,12 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { api } from 'boot/axios'
 import CostChart from './CostChart.vue'
+import AffiliateRechargeDashboard from './AffiliateRechargeDashboard.vue'
 const $q = useQuasar(), active = ref('licenses'), loading = ref(false), data = ref(null), projects = ref([])
 const filters = reactive({ start: '', end: '', projectId: '', attribution: 'all', affiliateId: '' })
 const headers = () => ({ headers: { Authorization: 'Bearer ' + localStorage.getItem('aito_admin_token') } })
 const money = cents => (Number(cents || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const panels = [{ id: 'projects', label: 'Projetos', icon: 'mdi-folder-star-outline' }, { id: 'licenses', label: 'Licenças do kit', icon: 'mdi-shield-key-outline' }, { id: 'costs', label: 'Custos internos', icon: 'mdi-cash-minus' }, { id: 'affiliates', label: 'Afiliados', icon: 'mdi-account-star-outline' }]
+const panels = [{ id: 'projects', label: 'Projetos', icon: 'mdi-folder-star-outline' }, { id: 'licenses', label: 'Licenças', icon: 'mdi-shield-key-outline' }, { id: 'costs', label: 'Custos internos', icon: 'mdi-cash-minus' }, { id: 'affiliates', label: 'Afiliados AitoTokens', icon: 'mdi-account-star-outline' }]
 const attributionOptions = [{ label: 'Todas as vendas', value: 'all' }, { label: 'Sem afiliados', value: 'direct' }, { label: 'Com afiliados', value: 'affiliate' }]
 const summary = computed(() => data.value?.kit || {})
 const rows = computed(() => active.value === 'projects' ? data.value?.projects.rows || [] : active.value === 'costs' ? data.value?.costs.rows || [] : active.value === 'affiliates' ? data.value?.ranking || [] : data.value?.sales || [])
@@ -23,13 +24,17 @@ onMounted(async () => { await load(); try { projects.value = (await api.get('/ad
 <template>
   <section class="business"><header><div><small>VISÃO DO NEGÓCIO</small><h1>Resultados que contam.</h1><p>Projetos, produto e parceiros, cada um com seu recorte.</p></div><q-btn outline no-caps icon="mdi-refresh" label="Atualizar" :loading="loading" @click="load"/></header>
     <q-tabs v-model="active" no-caps align="left" active-color="teal-9" indicator-color="teal-7" class="business-tabs"><q-tab v-for="p in panels" :key="p.id" :name="p.id" :label="p.label" :icon="p.icon"/></q-tabs>
-    <q-form class="business-filters" @submit.prevent="load"><q-input v-model="filters.start" outlined dense type="date" label="De" stack-label/><q-input v-model="filters.end" outlined dense type="date" label="Até" stack-label/><q-select v-if="['projects','costs'].includes(active)" v-model="filters.projectId" clearable outlined dense label="Projeto" :options="projects.map(p=>({label:p.title,value:p._id}))" emit-value map-options/><template v-else><q-select v-model="filters.attribution" outlined dense label="Origem da venda" :options="attributionOptions" emit-value map-options/><q-select v-model="filters.affiliateId" outlined dense clearable label="Afiliado" :options="(data?.affiliates||[]).map(p=>({label:p.name,value:p._id}))" emit-value map-options/></template><q-btn unelevated color="teal-8" no-caps type="submit" label="Filtrar" :loading="loading"/></q-form>
+    <AffiliateRechargeDashboard v-if="active==='affiliates'" admin />
+    <template v-else>
+    <q-form class="business-filters" @submit.prevent="load"><q-input v-model="filters.start" outlined dense type="date" label="De" stack-label/><q-input v-model="filters.end" outlined dense type="date" label="Até" stack-label/><q-select v-if="['projects','costs'].includes(active)" v-model="filters.projectId" clearable outlined dense label="Projeto" :options="projects.map(p=>({label:p.title,value:p._id}))" emit-value map-options/><template v-else><q-select v-model="filters.attribution" outlined dense label="Origem da venda" :options="attributionOptions" emit-value map-options/><q-select v-model="filters.affiliateId" outlined dense clearable label="Afiliado histórico" :options="(data?.affiliates||[]).map(p=>({label:p.name,value:p._id}))" emit-value map-options/></template><q-btn unelevated color="teal-8" no-caps type="submit" label="Filtrar" :loading="loading"/></q-form>
     <div class="business-stats"><article v-for="card in top" :key="card.label"><span>{{ card.label }}</span><strong>{{ card.value }}</strong></article></div>
     <q-banner v-if="summary.unknownCount && ['licenses','affiliates'].includes(active)" rounded class="business-note">{{ summary.unknownCount }} licença(s) sem valor informado. Os totais incluem somente valores registrados; edite os valores em Clientes.</q-banner>
     <div v-if="active==='licenses' && data?.monthly.length" class="business-charts"><CostChart title="Vendas diretas e afiliadas (R$)" :labels="['Sem afiliados','Com afiliados']" :values="[summary.directCents/100,summary.affiliateCents/100]" :colors="['#159d7c','#d9b664']"/><CostChart title="Faturamento mensal (R$)" type="bar" :labels="data.monthly.map(m=>m.month)" :values="data.monthly.map(m=>(m.directCents+m.affiliateCents)/100)" :colors="['#14977b']"/></div>
     <p v-if="active==='projects'" class="business-caption">Faturamento reconhecido pelas notas de projetos com status “pago”, no período de emissão. Não inclui propostas ou notas em aberto.</p><p v-if="active==='costs'" class="business-caption">Custos da empresa com status ativo, filtrados pela data do lançamento. Valores recorrentes aparecem uma vez por cadastro; esta visão não é projeção.</p><p v-if="['projects','costs'].includes(active) && data?.exchangeRate" class="business-caption">Totais em real · US$ 1 = R$ {{data.exchangeRate.rate}} · {{data.exchangeRate.source}} · {{data.exchangeRate.date}} · {{data.exchangeRate.autoRefresh === false ? 'ajuste manual' : 'busca diária'}}</p>
     <q-table :key="active" flat bordered wrap-cells row-key="_id" :rows="rows" :columns="columns" :loading="loading" :pagination="{rowsPerPage:10}" no-data-label="Nenhum registro neste período"/>
     <p v-if="data?.truncated" class="business-caption">A tabela mostra até 1.000 vendas recentes. Os totais consideram todo o período.</p>
+    <p v-if="active==='licenses'" class="business-caption">As comissões de licenças são mantidas apenas para consulta histórica. O programa atual é exclusivamente de recargas AitoTokens.</p>
+    </template>
   </section>
 </template>
 <style scoped src="./business-dashboard-layout.css"></style>

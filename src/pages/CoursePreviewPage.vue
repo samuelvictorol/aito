@@ -33,8 +33,6 @@
                 <strong v-else>{{ money(currentPrice) }}</strong>
               </div>
               <div v-if="course.accessMode === 'early_access'" class="course-preview__early-note"><q-icon name="mdi-clock-fast" /> Acesso antecipado: os videos comecam a subir em breve e voce acompanha a trilha em tempo real.</div>
-              <div v-if="currentPrice > 0 && !isAffiliate" class="course-preview__coupon"><q-input v-model="couponCode" outlined dense label="Cupom do afiliado (opcional)" @keyup.enter="validateCoupon"><template #append><q-btn flat dense icon="mdi-check" aria-label="Validar cupom" :loading="validatingCoupon" @click="validateCoupon" /></template></q-input><small v-if="couponFeedback" :class="{ 'is-error': couponError }">{{ couponFeedback }}</small></div>
-              <div v-if="isAffiliate" class="course-preview__affiliate-note"><q-icon name="mdi-account-star-outline" /> Acesso liberado para afiliados AitoSoftwares.</div>
             </div>
           </section>
 
@@ -50,7 +48,7 @@
           </section>
           <section v-if="course.attachmentCount" class="course-preview__attachments">
             <div class="course-preview__attachments-head"><div><p class="course-preview__eyebrow">MATERIAIS DO CURSO</p><h2>Arquivos para acompanhar.</h2></div><q-icon name="mdi-paperclip" size="34px" /></div>
-            <q-banner v-if="!isUser && !isAffiliate" rounded class="course-preview__attachments-banner"><q-icon name="mdi-lock-outline" /><span>Entre na sua conta para visualizar os materiais disponíveis.</span><q-btn unelevated no-caps class="course-preview__button" label="Entrar" icon="mdi-login" @click="authDialogOpen = true" /></q-banner>
+            <q-banner v-if="!isUser" rounded class="course-preview__attachments-banner"><q-icon name="mdi-lock-outline" /><span>Entre na sua conta para visualizar os materiais disponíveis.</span><q-btn unelevated no-caps class="course-preview__button" label="Entrar" icon="mdi-login" @click="authDialogOpen = true" /></q-banner>
             <div v-else class="course-preview__attachment-list"><a v-for="attachment in course.attachments" :key="attachment.id" :href="hasAttachmentAccess ? attachment.url : undefined" @click="handleAttachmentClick($event)" target="_blank" rel="noopener noreferrer"><q-icon :name="hasAttachmentAccess ? 'mdi-file-download-outline' : 'mdi-lock-outline'" /><span>{{ attachment.name }}</span><small>{{ formatAttachmentSize(attachment.size) }}</small></a></div>
           </section>
           <div class="course-preview__sticky-cta">
@@ -86,13 +84,8 @@ const loading = ref(true)
 const buying = ref(false)
 const owned = ref(false)
 const isUser = ref(hasUserSession())
-const isAffiliate = ref(Boolean(!localStorage.getItem('aito_user_token') && localStorage.getItem('aito_affiliate_token')))
 const authDialogOpen = ref(false)
 const pendingPurchase = ref(false)
-const couponCode = ref('')
-const couponFeedback = ref('')
-const couponError = ref(false)
-const validatingCoupon = ref(false)
 const accessLabel = computed(() => course.value?.accessMode === 'early_access' ? 'Acesso antecipado' : 'Acesso completo')
 const currentPrice = computed(() => {
   const price = Number(course.value?.price || 0)
@@ -101,14 +94,13 @@ const currentPrice = computed(() => {
 })
 const promotionActive = computed(() => currentPrice.value < Number(course.value?.price || 0))
 const authReturnPath = computed(() => route.fullPath)
-const hasAttachmentAccess = computed(() => owned.value || isAffiliate.value)
+const hasAttachmentAccess = computed(() => owned.value)
 
 function headers () { return { headers: { Authorization: `Bearer ${localStorage.getItem('aito_user_token')}` } } }
-function viewerHeaders () { const token = localStorage.getItem('aito_user_token') || localStorage.getItem('aito_affiliate_token'); return token ? { headers: { Authorization: `Bearer ${token}` } } : undefined }
+function viewerHeaders () { const token = localStorage.getItem('aito_user_token'); return token ? { headers: { Authorization: `Bearer ${token}` } } : undefined }
 function money (value) { return Number(value || 0) ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value)) : 'Gratuito' }
 function formatAttachmentSize (value) { const size = Number(value || 0); if (!size) return ''; if (size < 1024) return `${size} B`; if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`; return `${(size / (1024 * 1024)).toFixed(1)} MB` }
 function handleAttachmentClick (event) { if (hasAttachmentAccess.value) return; event.preventDefault(); startCourse() }
-async function validateCoupon () { if (!couponCode.value.trim()) return; validatingCoupon.value = true; couponError.value = false; try { const response = await api.post(`/courses/${route.params.slug}/coupon/validate`, { couponCode: couponCode.value.trim() }, headers()); const data = response.data.data; couponFeedback.value = `Cupom aplicado: -${money(data.discountAmount)} · total ${money(data.chargeAmount)}` } catch (error) { couponError.value = true; couponFeedback.value = error.response?.data?.message || 'Cupom inválido.' } finally { validatingCoupon.value = false } }
 
 async function load () {
   try {
@@ -120,11 +112,7 @@ async function load () {
   } finally {
     loading.value = false
   }
-  if (!course.value || (!isUser.value && !isAffiliate.value)) return
-  if (isAffiliate.value) {
-    owned.value = true
-    return
-  }
+  if (!course.value || !isUser.value) return
   try {
     const mine = await api.get('/courses/me', headers())
     owned.value = (mine.data.data || []).some((item) => String(item.course?.slug) === String(route.params.slug))
@@ -135,7 +123,6 @@ async function load () {
 }
 
 async function startCourse () {
-  if (isAffiliate.value) { router.push(`/cursos/${route.params.slug}/aulas`); return }
   if (!isUser.value) {
     pendingPurchase.value = true
     authDialogOpen.value = true
@@ -144,7 +131,7 @@ async function startCourse () {
   if (owned.value) { router.push(`/cursos/${route.params.slug}/aulas`); return }
   buying.value = true
   try {
-    const response = await api.post(`/courses/${route.params.slug}/checkout`, { couponCode: couponCode.value.trim() }, headers())
+    const response = await api.post(`/courses/${route.params.slug}/checkout`, {}, headers())
     if (response.data.data?.alreadyOwned || response.data.data?.free) { owned.value = true; router.push(`/cursos/${route.params.slug}/aulas`); return }
     window.location.href = response.data.data.checkoutUrl
   } catch (error) {
@@ -155,7 +142,6 @@ async function startCourse () {
 }
 
 function handleAuthenticated(data) {
-  isAffiliate.value = false
   isUser.value = data.user?.role === 'user'
   if (!isUser.value) {
     pendingPurchase.value = false

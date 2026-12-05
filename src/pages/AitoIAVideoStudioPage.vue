@@ -26,7 +26,6 @@ import { visualComponentFile, componentGenerationContext } from 'src/services/ai
 import AitoVideoProgress from 'components/AitoVideoProgress.vue'
 import { aitoTokenCost, aitoTokens, usd, useAitoIA } from 'src/composables/useAitoIA'
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
-import { useStudioDrawerAutoOpen } from 'src/composables/useStudioDrawerAutoOpen'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
 import { studioVideoModels, videoAspectPreview, videoCatalog, videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
 import { readAnswer } from 'src/services/aitoiaChat'
@@ -44,7 +43,6 @@ import { AITOIA_RETENTION_MS } from 'src/services/aitoiaLocal'
 import { clearVideoDraft, readVideoDraft } from 'src/services/aitoiaVideoDraft'
 import { fetchReelFile, takeStagedReel } from 'src/services/instagramReel'
 import { createVideoReleaseMonitor, mergeVideoGeneration, releasedVideoMessage, releasePendingMessage, videoReleasePending } from 'src/services/aitoiaVideoRelease'
-import { scheduleInitialPanelCollapse } from 'src/services/aitoiaStudioPanel'
 import { removedGeneration } from 'src/services/aitoiaGenerationActivity'
 import { canRetryVideoSubmission, listVideoGenerations, sameVideoGeneration, updateTrackedVideoJob, videoGenerationActive, videoGenerationExpiry } from 'src/services/aitoiaVideoJobs'
 import { closeStudioMedia, cutDuration, cutStudioScene, drawStudioFrame, maxStudioScenes, openStudioMedia,
@@ -285,12 +283,10 @@ const saveClipOpen = ref(false)
 const destinationProject = ref('')
 const savingClip = ref(false)
 const projectsOpen = ref(false)
-useStudioDrawerAutoOpen(projectsOpen, () => route.name)
-const composerOpen = ref(true)
+const composerOpen = ref(false)
 const composerFullscreen = ref(false)
 watch(tab, () => { composerFullscreen.value = false })
 const releaseMonitor = createVideoReleaseMonitor()
-let cancelComposerCollapse
 const studioHeader = ref(null)
 const workspace = ref(null)
 const headerHeight = ref(104)
@@ -615,7 +611,6 @@ function closeMobilePanel(panel) {
   if (compactViewport()) panel.value = false
 }
 function openGenerationComposer() {
-  cancelComposerCollapse?.()
   composerOpen.value = true
   nextTick(() => clipPrompt.value?.focus())
 }
@@ -626,7 +621,7 @@ function chooseProject(id) {
 function chooseEditorTab(value, section) {
   if (guarded.value && ((value === 'ferramentas') !== (tab.value === 'ferramentas'))) { blockedExit.value = true; return }
   tab.value = value
-  const path = testerMode.value ? route.path : '/estudio-de-video'
+  const path = route.path
   const query = { ...route.query }
   if (section) query.ferramenta = section
   else delete query.ferramenta
@@ -2818,19 +2813,13 @@ function pasteStudioMedia(event) {
   if (images.length) { event.preventDefault(); chooseReferenceImages(images) }
 }
 
-watch(() => composerVisible.value || (tab.value === 'ai' && remakeMode.value), visible => {
-  if (visible && !cancelComposerCollapse) {
-    cancelComposerCollapse = scheduleInitialPanelCollapse(() => { composerOpen.value = false })
-  }
-}, { immediate: true })
-
 watch([timeline, format, previewMode], () => { if (mounted) seek(playhead.value) }, { flush: 'post' })
 watch(tab, () => { if (mounted) paint(playhead.value) }, { flush: 'post' })
 onMounted(async () => {
   mounted = true
   if (!signedIn.value) void loadOptions()
   window.addEventListener('online', refreshVideoProjectLinks)
-  if (route.query.auth === 'register' && !signedIn.value) showAuth()
+  if (['login', 'register'].includes(route.query.auth) && !signedIn.value) showAuth(route.query.auth)
   exportFormats.value = studioVideoExports()
   exportFormat.value = exportFormats.value[0]?.extension || ''
   expireTimer = setInterval(expireCurrentMedia, 10000)
@@ -2850,7 +2839,6 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   mounted = false
-  cancelComposerCollapse?.()
   window.removeEventListener('online', refreshVideoProjectLinks)
   videoProjectLinks.dispose()
   clearInterval(expireTimer)
@@ -2912,6 +2900,7 @@ onBeforeUnmount(() => {
           <q-btn v-if="signedIn" flat no-caps align="left" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Minha conta'"
             :to="adminMode ? '/admin' : '/app'" :disable="guarded" />
           <q-btn v-else flat no-caps align="left" icon="mdi-account-circle-outline" label="Meu perfil" @click="showAuth('login')" />
+          <q-btn flat no-caps align="left" icon="mdi-account-star-outline" label="Aito Afiliados" to="/afiliados" :disable="guarded" />
           <AitoAboutLink help-path="/ajuda/video" />
         </footer>
       </aside>
@@ -3051,7 +3040,7 @@ onBeforeUnmount(() => {
         </section>
 
         <AitoStudioVideoRemake v-show="tab === 'ai' && remakeMode" ref="remakeEditor" :key="`${accountId || ''}:${activeId || ''}:${remakeRevision}`"
-          :active="tab === 'ai' && remakeMode" v-model:composer-open="composerOpen" v-model:composer-fullscreen="composerFullscreen" @interact="cancelComposerCollapse?.()"
+          :active="tab === 'ai' && remakeMode" v-model:composer-open="composerOpen" v-model:composer-fullscreen="composerFullscreen"
           :project-scope="accountId && activeId ? `${accountId}:${activeId}` : ''"
           :project-expires-at="activeProject?.expiresAt"
           :draft="remakeDraft" @draft="remakeDraft = $event"
@@ -3223,7 +3212,7 @@ onBeforeUnmount(() => {
     <AitoStudioGenerationFooter v-if="composerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" model-note
       :title="transitionMode ? 'Gerar transição' : 'Gerar cena'" :subtitle="selectedModelName"
       :icon="transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
-      @interact="cancelComposerCollapse?.()" @paste="pasteStudioMedia">
+      @paste="pasteStudioMedia">
       <template #action>
         <button v-if="!signedIn" class="video-studio__primary" type="button" @click="showAuth()">Criar conta para usar IA</button>
         <button v-else class="video-studio__primary" type="button" :disabled="!mayEdit || Boolean(busy) || !canQuoteVideo || scriptInQueue(scriptTarget?.id)" @click="makeVideo"><q-spinner v-if="busy === 'video' || busy === 'quote'" size="19px" /><q-icon v-else :name="videoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="19px" /> {{ busy === 'video' ? 'Enviando para a fila…' : busy === 'quote' ? 'Consultando preço…' : videoQuote?.estimated ? 'Confirmar reserva e gerar' : videoQuote ? 'Confirmar geração' : 'Consultar preço' }}<span v-if="quoteCost && !busy"> · Até {{ quoteCost }}</span></button>

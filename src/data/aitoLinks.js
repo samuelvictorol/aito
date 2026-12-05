@@ -5,7 +5,7 @@ export const aitoLinks = [
     help: 'Gere cenas com IA, refaça trechos de um vídeo e combine as cenas e a locução no vídeo master.',
   },
   {
-    id: 'chat', title: 'Chat IA', category: 'Aito IA', path: '/',
+    id: 'chat', title: 'Chat IA', category: 'Aito IA', path: '/chat',
     logo: '/ia.gif', images: 2, tone: 'blue',
     help: 'Converse com os modelos GPT, analise arquivos e vídeos e crie imagens no navegador.',
   },

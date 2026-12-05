@@ -23,9 +23,12 @@ test('public, client and admin routes advertise distinct app installations', asy
   assert.equal(siteManifest({ path: '/generate-notifications' }).title, 'Notification Lab')
 })
 
-test('the home route opens AitoIA and historical routes keep their destinations', () => {
+test('the home route opens video studio and historical routes keep their destinations', () => {
   const router = createRouter({ history: createMemoryHistory(), routes })
-  assert.equal(router.resolve('/').name, 'aito-ia')
+  assert.equal(router.resolve('/').name, 'aito-ia-video-studio')
+  assert.equal(router.resolve('/chat').name, 'aito-ia')
+  assert.equal(router.resolve('/ia').name, 'aito-ia')
+  assert.equal(router.resolve('/afiliados').name, 'affiliate-landing')
   assert.equal(router.resolve('/aitoia?auth=register').name, 'aito-ia')
   assert.equal(router.resolve('/aitoia?auth=register').query.auth, 'register')
   assert.equal(router.resolve('/sobre').name, 'landing-3d')
@@ -43,7 +46,7 @@ test('the home route opens AitoIA and historical routes keep their destinations'
       assert.equal(target.fullPath, path + '?origem=links&auth=register#instalacao')
     }
   }
-  assert.equal(router.resolve({ name: 'aito-ia' }).href, '/')
+  assert.equal(router.resolve({ name: 'aito-ia' }).href, '/chat')
 })
 
 test('the app installation offer adapts to the current device', () => {

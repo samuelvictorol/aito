@@ -5,7 +5,7 @@ export const helpIndex = {
 
 export const helpTopics = [
   {
-    id: 'chat', label: 'Chat Aito IA', icon: 'mdi-message-text-outline', route: '/',
+    id: 'chat', label: 'Chat Aito IA', icon: 'mdi-message-text-outline', route: '/chat',
     heading: 'Como analisar arquivos e criar imagens no Chat Aito IA',
     intro: 'Anexe um PDF, uma imagem ou um vídeo, escolha um modelo GPT e diga o que deseja obter. Você pode pedir um resumo, comparar documentos ou criar uma imagem a partir da conversa.',
     screenshot: '/aitoia-help/chat.png', alt: 'Tela real do Chat Aito IA com modelos, conversas e campo de mensagem.',

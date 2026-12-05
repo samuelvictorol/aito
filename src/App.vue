@@ -101,7 +101,7 @@ watch(() => route.fullPath, refreshCustomerSession, { immediate: true })
 watch(isAitoManifest, active => { if (!active) installEvent.value = null })
 function handleSessionExpired(event) {
   refreshCustomerSession()
-  const loginPath = event.detail?.loginPath || '/?auth=login'
+  const loginPath = event.detail?.loginPath || '/chat?auth=login'
   $q.notify({
     type: 'warning',
     position: 'top',
