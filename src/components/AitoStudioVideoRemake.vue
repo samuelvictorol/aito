@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import AitoVideoProgress from './AitoVideoProgress.vue'
 import AitoVideoModelSelect from './AitoVideoModelSelect.vue'
+import AitoVideoAudioToggle from './AitoVideoAudioToggle.vue'
 import AitoRemakeSubtitleRegion from './AitoRemakeSubtitleRegion.vue'
 import AitoComponentPrompt from './AitoComponentPrompt.vue'
 import AitoMarketingStyles from './AitoMarketingStyles.vue'
@@ -100,13 +101,14 @@ const modelFor = scene => {
   const models = modelsFor(scene)
   return models.find(model => model.id === scene.modelId) || models[0]
 }
+const audioDisabled = scene => modelFor(scene)?.generateAudio === true && scene.generateAudio === false
 const resolutionFor = scene => {
   const options = modelFor(scene)?.options || []
   const preferred = scene.resolution || resolution.value
   return (options.find(option => option.id === preferred) || options[0])?.id
 }
 const canQuote = scene => Boolean(scene.file && resolutionFor(scene) &&
-  (scene.edit.trim() || scene.dialogue.trim() || scene.subtitleRegion || master.value.trim() || scene.plan || referencesFor(scene).length || scene.captions))
+  (scene.edit.trim() || (!audioDisabled(scene) && scene.dialogue.trim()) || scene.subtitleRegion || master.value.trim() || scene.plan || referencesFor(scene).length || scene.captions))
 const lockedScene = scene => locked.value || Boolean(scene.job || scene.submitted)
 const approximateCharge = (total, estimateCents, estimateTokens) =>
   estimateCents > 0 && Number.isFinite(total) ? Math.round(total * estimateTokens / estimateCents) : 0
@@ -121,6 +123,8 @@ function addProjectReference(id) {
 }
 const sourcePanel = ref(null)
 const resultsPanel = ref(null)
+const sourcePanelOpen = ref(true)
+const resultsPanelOpen = ref(true)
 function revealSection(element) {
   if (!element?.isConnected || !element.getClientRects().length || document.visibilityState === 'hidden') return
   element.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
@@ -142,7 +146,7 @@ function draftSnapshot() {
       providerDuration: scene.providerDuration, file: scene.file, edit: scene.edit, dialogue: scene.dialogue,
       subtitleRegion: scene.subtitleRegion, referenceIds: scene.referenceIds,
       captions: scene.captions, caption: scene.caption, plan: scene.plan, planGenerated: Boolean(scene.planGenerated), transcript: scene.transcript, planSpend: scene.planSpend,
-      modelId: scene.modelId, resolution: scene.resolution,
+      modelId: scene.modelId, resolution: scene.resolution, generateAudio: scene.generateAudio !== false,
       ...(scene.result && { result: { ...scene.result, previewUrl: undefined, expiresAt: undefined } }),
       ...(pendingScene(scene) && { pending: pendingScene(scene) }),
     })) }
@@ -166,7 +170,7 @@ function loadDraft(draft) {
     const result = item.result?.file && props.projectExpiresAt > Date.now()
       ? { ...item.result, expiresAt: props.projectExpiresAt, previewUrl: URL.createObjectURL(item.result.file) } : null
     return reactive({ ...item, clientSceneId: item.clientSceneId || job?.sceneId || crypto.randomUUID(),
-      requestId: job?.requestId, submittedAt: job?.submittedAt, edit: item.edit || '', dialogue: item.dialogue || '',
+      requestId: job?.requestId, submittedAt: job?.submittedAt, edit: item.edit || '', dialogue: item.dialogue || '', generateAudio: item.generateAudio !== false,
       referenceIds: item.referenceIds ?? null, captions: Boolean(item.captions || job?.caption),
       caption: item.caption || job?.caption || '', plan: item.plan || '', planGenerated: Boolean(item.planGenerated || item.plan?.trim()), planSpend: item.planSpend || 0, result, error: '',
       url: item.file ? URL.createObjectURL(item.file) : '', recovered: !item.file, job: job?.id ? { id: job.id, status: job.status || 'queued' } : null,
@@ -205,7 +209,7 @@ watch([() => props.blocked, () => props.projectScope], ([blocked, scope]) => {
 function patchScene(scene, patch) {
   if (lockedScene(scene)) return
   Object.assign(scene, patch)
-  if ('edit' in patch || 'dialogue' in patch || 'referenceIds' in patch || 'captions' in patch) scene.plan = ''
+  if ('edit' in patch || 'dialogue' in patch || 'referenceIds' in patch || 'captions' in patch || 'generateAudio' in patch || 'modelId' in patch) scene.plan = ''
   clearQuote(scene)
 }
 function saveSubtitleRegion(region) {
@@ -344,7 +348,7 @@ async function splitSource(file, duration) {
     signal.throwIfAborted()
     releaseScenes(scenes.value)
     discardedJobs.value = [...discardedJobs.value, ...results.value.map(result => result.id)].slice(-300)
-    scenes.value = clips.map(clip => reactive({ ...clip, clientSceneId: crypto.randomUUID(), url: URL.createObjectURL(clip.file), edit: '', dialogue: '',
+    scenes.value = clips.map(clip => reactive({ ...clip, clientSceneId: crypto.randomUUID(), url: URL.createObjectURL(clip.file), edit: '', dialogue: '', generateAudio: true,
       referenceIds: null, captions: false, caption: '', plan: '', planGenerated: false, planQuote: null, planSpend: 0,
       quote: null, submitted: false, job: null, result: null, error: '' }))
     if (props.active) composerOpen.value = false
@@ -362,7 +366,7 @@ async function planScene(scene) {
     scene.planQuote = await quoteRemakePlan({ apiGet: get, signal })
   })
   await execute('prepare', scene, async (signal, { post }) => {
-    const prepared = await prepareRemakePlan({ file: scene.file, master: master.value.trim(), scenePrompt: scene.edit.trim(), dialogue: scene.dialogue.trim(),
+    const prepared = await prepareRemakePlan({ file: scene.file, master: master.value.trim(), scenePrompt: scene.edit.trim(), dialogue: audioDisabled(scene) ? '' : scene.dialogue.trim(),
       ...remakeSceneIntent(scene, referencesFor(scene)), walletId: props.walletId,
       maxBilledUsdCents: offer.maxBilledUsdCents, apiPost: post, signal })
     signal.throwIfAborted()
@@ -405,7 +409,8 @@ async function quoteScene(scene) {
   if (lockedScene(scene) || !canQuote(scene) || (scene.captions && !scene.caption.trim()) || !props.allowCredits()) return
   await execute('quote', scene, async (signal, { post }) => {
     const walletId = props.walletId
-    const model = modelFor(scene).id
+    const chosenModel = modelFor(scene)
+    const model = chosenModel.id
     const outputResolution = resolutionFor(scene)
     const { references, entries, prompt } = sceneReferences(scene)
     const intent = remakeSceneIntent(scene, references)
@@ -418,7 +423,8 @@ async function quoteScene(scene) {
     for (const file of files) imageReferenceTokens.push(await upload(post, file, checkImageReference(file), putImageReference, signal, walletId))
     const body = { walletId, referenceToken, imageReferenceTokens, prompt,
       master: master.value.trim(), scenePrompt: scene.edit.trim(), scenePlan: scene.plan.trim(),
-      dialogue: scene.dialogue.trim(), sourceDuration: scene.duration,
+      dialogue: audioDisabled(scene) ? '' : scene.dialogue.trim(), sourceDuration: scene.duration,
+      ...(chosenModel.generateAudio && { generateAudio: scene.generateAudio !== false }),
       subtitles: intent.captions, removeOriginalSubtitles: intent.removeOriginalSubtitles, model, resolution: outputResolution }
     const { data } = await post(root + '/quote', body, { signal })
     signal.throwIfAborted()
@@ -739,7 +745,8 @@ onBeforeUnmount(() => {
     </div>
 
     <section ref="sourcePanel" class="aito-remake__panel aito-remake__column" aria-labelledby="remake-source">
-      <header><q-icon name="mdi-filmstrip" size="23px" /><div><h2 id="remake-source">Cenas originais</h2><p>{{ scenes.length }} {{ scenes.length === 1 ? 'corte' : 'cortes' }}</p></div></header>
+      <header><button type="button" class="aito-remake__collapse" :aria-expanded="sourcePanelOpen" aria-controls="remake-source-content" @click="sourcePanelOpen = !sourcePanelOpen"><q-icon name="mdi-filmstrip" size="23px" /><div><h2 id="remake-source">Cenas originais</h2><p>{{ scenes.length }} {{ scenes.length === 1 ? 'corte' : 'cortes' }}</p></div><q-icon :name="sourcePanelOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="24px" class="aito-remake__chevron" /></button></header>
+      <div v-show="sourcePanelOpen" id="remake-source-content" class="aito-remake__collapse-content">
       <p v-if="!scenes.length" class="aito-remake__empty">Selecione um vídeo no rodapé e escolha a duração dos cortes.</p>
       <article v-for="scene in scenes" :key="scene.clientSceneId" class="aito-remake__scene">
         <div class="aito-remake__scene-title"><h3>Cena {{ scene.index + 1 }}</h3><span>{{ seconds(scene.start) }}–{{ seconds(scene.start + scene.duration) }} s</span>
@@ -764,7 +771,7 @@ onBeforeUnmount(() => {
           @update:model-value="value => patchScene(scene, { edit: value })"
           @update:component-ids="value => patchScene(scene, { referenceIds: value })" />
         <label :for="`remake-dialogue-${scene.index}`">Falas exatas <small>opcional</small></label>
-        <textarea :id="`remake-dialogue-${scene.index}`" :value="scene.dialogue" rows="2" maxlength="20000" :disabled="lockedScene(scene)"
+        <textarea :id="`remake-dialogue-${scene.index}`" :value="scene.dialogue" rows="2" maxlength="20000" :disabled="lockedScene(scene) || audioDisabled(scene)"
           placeholder="Ex.: Ana (sorrindo): ‘Hoje é a nossa vez.’" @input="patchScene(scene, { dialogue: $event.target.value })" />
         <div v-if="modelsFor(scene).length" class="aito-remake__defaults">
           <AitoVideoModelSelect :model-value="modelFor(scene)?.id" :models="modelsFor(scene)" :disable="lockedScene(scene)"
@@ -776,6 +783,8 @@ onBeforeUnmount(() => {
           </label>
         </div>
         <p v-else class="aito-remake__help">{{ models.length ? 'Nenhum modelo disponível aceita esta duração.' : 'Aguardando os modelos disponíveis para refazer a cena.' }}</p>
+        <AitoVideoAudioToggle v-if="modelFor(scene)?.generateAudio" :model-value="scene.generateAudio !== false" :disabled="lockedScene(scene)"
+          @update:model-value="value => patchScene(scene, { generateAudio: value })" />
         <q-expansion-item v-if="references.length" dense class="aito-remake__scene-references" icon="mdi-shape-outline"
           :label="scene.referenceIds === null ? 'Referências do prompt master' : 'Referências específicas desta cena'">
           <q-select :model-value="scene.referenceIds || []" :options="references" option-value="id" option-label="title" outlined :dark="isDark" dense
@@ -840,10 +849,12 @@ onBeforeUnmount(() => {
             :disable="locked || !canQuote(scene) || (scene.captions && !scene.caption.trim())" :loading="isWorking(scene, 'quote')" @click="quoteScene(scene)" />
         </div>
       </article>
+      </div>
     </section>
 
     <section ref="resultsPanel" class="aito-remake__panel aito-remake__column aito-remake__column--results" aria-labelledby="remake-result">
-      <header><q-icon name="mdi-movie-check-outline" size="23px" /><div><h2 id="remake-result">Cenas refeitas</h2><p>{{ results.length }} {{ results.length === 1 ? 'cena pronta' : 'cenas prontas' }}</p></div></header>
+      <header><button type="button" class="aito-remake__collapse" :aria-expanded="resultsPanelOpen" aria-controls="remake-result-content" @click="resultsPanelOpen = !resultsPanelOpen"><q-icon name="mdi-movie-check-outline" size="23px" /><div><h2 id="remake-result">Cenas refeitas</h2><p>{{ results.length }} {{ results.length === 1 ? 'cena pronta' : 'cenas prontas' }}</p></div><q-icon :name="resultsPanelOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="24px" class="aito-remake__chevron" /></button></header>
+      <div v-show="resultsPanelOpen" id="remake-result-content" class="aito-remake__collapse-content">
       <p v-if="!results.length" class="aito-remake__empty">Ao refazer um corte, você pode conferir o resultado aqui e adicioná-lo ao Vídeo Master.</p>
       <div v-if="results.length > 1" class="aito-remake__actions">
         <q-btn no-caps outline :color="isDark ? 'grey-4' : 'teal-8'" icon="mdi-playlist-plus" label="Adicionar cenas prontas em ordem"
@@ -869,6 +880,7 @@ onBeforeUnmount(() => {
             @click="removeScene(scenes.find(scene => scene.result === asset), true)"><q-tooltip>Remover resultado</q-tooltip></q-btn>
         </div>
       </article>
+      </div>
     </section>
     <AitoRemakeSubtitleRegion v-if="subtitleScene" :url="subtitleScene.url" :duration="subtitleScene.duration"
       :region="subtitleScene.subtitleRegion" @close="subtitleScene = null" @save="saveSubtitleRegion" />
@@ -904,6 +916,10 @@ onBeforeUnmount(() => {
 .aito-remake__cta:disabled { opacity: .6; cursor: default; }
 .aito-remake__panel header { display: flex; align-items: flex-start; gap: 10px; }
 .aito-remake__panel header > .q-icon { flex: none; color: var(--aito-ai-accent); margin-top: 2px; }
+.aito-remake__collapse { display: flex; align-items: flex-start; text-align: left; width: 100%; gap: 10px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.aito-remake__collapse > .q-icon { color: var(--aito-ai-accent); flex: none; }
+.aito-remake__chevron { margin-left: auto; }
+.aito-remake__collapse-content { display: grid; min-width: 0; gap: 16px; }
 .aito-remake__panel h2, .aito-remake__panel h3, .aito-remake__panel p { margin: 0; }
 .aito-remake__panel h2 { font-size: 1.2rem; font-weight: 740; line-height: 1.2; }
 .aito-remake__panel h3 { font-size: 1rem; line-height: 1.3; }

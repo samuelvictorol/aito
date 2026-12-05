@@ -181,6 +181,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
           providerDuration: Number.isFinite(item.providerDuration) && item.providerDuration >= item.duration &&
             item.providerDuration <= maxRemakeSceneSeconds ? item.providerDuration : item.duration,
           modelId: text(item.modelId, 80), resolution: remakeResolutions.includes(item.resolution) ? item.resolution : '',
+          generateAudio: item.generateAudio !== false,
           edit: text(item.edit, 20000), dialogue: text(item.dialogue, 600), subtitleRegion: readSubtitleRegion(item.subtitleRegion),
           caption: text(item.caption, 180), captions: item.captions === true, plan: text(item.plan, 20000), planGenerated: Boolean(item.planGenerated || item.plan),
           transcript: text(item.transcript, 2000), referenceIds: item.referenceIds === null ? null : references(item.referenceIds), result }
@@ -193,6 +194,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     promptComponentIds: mappedComponents(manifest.promptComponentIds), masterComponentIds: mappedComponents(manifest.masterComponentIds),
     prompt: text(manifest.configuration?.prompt, 20000), scriptPrompt: text(manifest.configuration?.scriptPrompt, 20000),
     generationMode: text(manifest.configuration?.mode, 30), videoModel: text(manifest.configuration?.model, 80),
+    generateAudio: manifest.configuration?.generateAudio !== false,
     referenceModelId: text(manifest.configuration?.referenceModel, 80),
     narrationText: text(manifest.narration?.text, 12000), narration: await file(manifest.narration?.media, audioTypes),
     recording: await file(recordingName, videoTypes, true), reference: await file(manifest.references?.video, videoTypes, false, manifest.references?.videoType),

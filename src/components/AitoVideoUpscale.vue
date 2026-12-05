@@ -4,6 +4,7 @@ import { useQuasar } from 'quasar'
 import { filesForComponent } from 'src/services/aitoiaComponentReferences'
 import { commonVideoType, prepareCompatibleVideo, videoReferenceAccept } from 'src/services/aitoiaVideoCompatibility'
 import { putVideoReference } from 'src/services/aitoiaVideoRemote'
+import AitoVideoAudioToggle from './AitoVideoAudioToggle.vue'
 
 const props = defineProps({ clips: { type: Array, default: () => [] }, components: { type: Array, default: () => [] },
   models: { type: Array, default: () => [] }, access: Function, submit: Function, allowCredits: Function,
@@ -11,6 +12,7 @@ const props = defineProps({ clips: { type: Array, default: () => [] }, component
 const emit = defineEmits(['busy', 'login'])
 const $q = useQuasar()
 const file = shallowRef(null), preview = ref(''), resolution = ref('1080p'), enhancement = ref('balanced'), processing = ref(false), chosen = ref(''), modelId = ref(''), quote = shallowRef(null)
+const generateAudio = ref(true)
 let controller
 const sources = computed(() => [...props.clips.filter(item => item.file && !item.expired).map(item => ({ id: item.id, title: item.title || item.file.name, file: item.file })),
   ...props.components.flatMap(item => filesForComponent(item).filter(asset => asset.type.startsWith('video/')).map((asset, index) => ({ id: `${item.id}:${index}`, title: `${item.title}${index ? ` · ${index + 1}` : ''}`, file: asset })))])
@@ -20,7 +22,7 @@ const option = computed(() => choices.value.find(item => item.id === resolution.
 const quotedTokens = computed(() => quote.value ? Math.ceil(quote.value.estimatedAitoTokens ?? (quote.value.billedUsdCents ?? quote.value.maxBilledUsdCents ?? 0) / 100 * props.aitoTokensPerUsd).toLocaleString('pt-BR') : '')
 watch(() => props.models, () => { if (!props.models.some(item => item.id === modelId.value)) modelId.value = props.models[0]?.id || '' }, { immediate: true })
 watch(choices, values => { if (!values.some(item => item.id === resolution.value)) resolution.value = values[0]?.id || '' }, { immediate: true })
-watch([file, modelId, resolution, enhancement, () => props.walletId], () => { quote.value = null })
+watch([file, modelId, resolution, enhancement, generateAudio, () => props.walletId], () => { quote.value = null })
 function chooseFile(value) {
   if (!value || processing.value) return
   try {
@@ -48,7 +50,8 @@ async function upscale() {
     const source = await prepareCompatibleVideo(selectedFile, { post: access.post, signal: controller.signal })
     const { data: ticket } = await access.post('/aitoia/video/references', { contentType: 'video/mp4', sizeBytes: source.size, walletId: selectedWallet }, { signal: controller.signal })
     const referenceToken = await putVideoReference(source, ticket.data, controller.signal)
-    const body = { model: selectedModel.id, option: selectedOption.id, enhancement: enhancement.value, referenceToken, walletId: selectedWallet }
+    const body = { model: selectedModel.id, option: selectedOption.id, enhancement: enhancement.value, referenceToken, walletId: selectedWallet,
+      ...(selectedModel.generateAudio && { generateAudio: generateAudio.value }) }
     const { data } = await access.post('/aitoia/video/studio/generations/quote', body, { signal: controller.signal })
     controller.signal.throwIfAborted()
     if (!access.current() || props.walletId !== selectedWallet) return
@@ -75,6 +78,7 @@ onBeforeUnmount(() => { controller?.abort(); if (preview.value) URL.revokeObject
         <label class="video-upscale__upload"><q-icon name="mdi-file-video-outline" size="30px" /><strong>{{ file?.name || 'Anexar uma cena' }}</strong><small>MP4, MOV, WebM, MKV, AVI ou 3GP · até 60 MB · {{ model?.sourceSecondsMin || 4 }}–{{ model?.sourceSecondsMax || 30 }} segundos</small><input type="file" :accept="videoReferenceAccept" :disabled="disabled || processing" @change="chooseFile($event.target.files[0]); $event.target.value = ''" /></label>
         <label v-if="sources.length">Ou escolha uma cena do projeto<select v-model="chosen" :disabled="disabled || processing" @change="chooseFile(sources.find(item => item.id === chosen)?.file)"><option value="">Selecionar cena</option><option v-for="item in sources" :key="item.id" :value="item.id">{{ item.title }}</option></select></label>
         <label>Modelo de restauração<select v-model="modelId" :disabled="disabled || processing"><option v-if="!models.length" value="">Nenhum modelo disponível</option><option v-for="item in models" :key="item.id" :value="item.id">{{ item.label }}{{ Number.isFinite(item.estimatedAitoTokensPerSecond) ? ' · ≈ ' + item.estimatedAitoTokensPerSecond.toLocaleString('pt-BR') + ' AitoTokens/s' : '' }}</option></select></label>
+        <AitoVideoAudioToggle v-if="model?.generateAudio" v-model="generateAudio" :disabled="disabled || processing" />
         <div class="video-upscale__options"><label>Resolução<select v-model="resolution" :disabled="disabled || processing"><option v-for="value in choices" :key="value.id" :value="value.id">{{ value.resolution || value.id }}</option></select></label><label>Acabamento<select v-model="enhancement" :disabled="disabled || processing"><option value="preserve">Preservar aparência</option><option value="balanced">Equilibrado</option><option value="detail">Realçar detalhes</option></select></label></div>
         <p class="video-upscale__hint">A IA pode reconstruir detalhes; confira a cena gerada antes de usar.</p>
         <div v-if="quote" class="video-upscale__quote" role="status"><strong>{{ quotedTokens }} AitoTokens</strong><span>{{ quote.estimated ? 'Estimativa para esta cena' : 'Custo desta cena' }}</span></div>

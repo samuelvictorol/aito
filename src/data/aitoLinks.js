@@ -45,6 +45,11 @@ export const aitoLinks = [
     help: 'Visualize e baixe Reels, depois recorte os trechos no Estúdio de Vídeo.',
   },
   {
+    id: 'affiliate', title: 'Aito Afiliados', category: 'Programa de parceiros', path: '/afiliados',
+    logo: '/aito-logo-restored.png', images: 1, tone: 'forest',
+    help: 'Conheça o programa de indicação de AitoTokens, compartilhe cupons e ganhe comissões conforme as condições da campanha.',
+  },
+  {
     id: 'aito', title: 'Quem somos', category: 'AitoSoftwares', path: '/sobre',
     logo: '/aito-logo-restored.png', images: 5, tone: 'forest',
     help: 'Conheça o estúdio, os projetos em produção e a equipe que desenvolve software sob medida.',

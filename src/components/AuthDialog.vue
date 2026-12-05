@@ -6,7 +6,7 @@
           <q-img src="/aito-logo-restored.png" width="42px" height="42px" fit="contain" />
           <div>
             <span class="auth-dialog__eyebrow">AitoSoftwares</span>
-            <h3>{{ authMode === 'login' ? 'Entrar na AitoSoftwares' : 'Criar acesso' }}</h3>
+            <h3>{{ isAffiliate ? 'Entrar como afiliado' : authMode === 'login' ? 'Entrar na AitoSoftwares' : 'Criar acesso' }}</h3>
           </div>
         </div>
         <q-btn flat round dense icon="mdi-close" aria-label="Fechar" @click="isOpen = false" />
@@ -18,25 +18,25 @@
       </q-card-section>
 
       <q-card-section class="auth-dialog__body">
+        <button type="button" class="auth-dialog__action auth-dialog__google full-width" :disabled="loading" @click="continueWithGoogle">
+          <q-icon name="mdi-google" size="18px" aria-hidden="true" />
+          {{ !isAffiliate && authMode === 'register' ? 'Criar conta com Google' : 'Entrar com Google' }}
+        </button>
         <template v-if="!isAffiliate">
-          <button type="button" class="auth-dialog__action auth-dialog__google full-width" :disabled="loading" @click="continueWithGoogle">
-            <q-icon name="mdi-google" size="18px" aria-hidden="true" />
-            {{ authMode === 'register' ? 'Criar conta com Google' : 'Entrar com Google' }}
-          </button>
           <div v-if="authMode === 'login'" class="auth-dialog__separator"><span>ou, se você já tem uma conta</span></div>
           <div v-else class="auth-dialog__welcome">
             <q-icon name="mdi-gift-outline" size="24px" aria-hidden="true" />
             <div><strong>Comece com 25.000 AitoTokens</strong><p>Crie sua conta com o Google. Ao voltar por 3 dias seguidos, ganhe mais 25.000 AitoTokens.</p></div>
           </div>
         </template>
-        <q-form v-if="authMode === 'login' || isAffiliate" @submit.prevent="submitAuth">
-          <q-input v-model="form.identifier" outlined dense lazy-rules :label="isAffiliate?'E-mail do afiliado':'E-mail ou telefone'" :type="isAffiliate?'email':'text'" autocomplete="username" :rules="[requiredRule]" />
-          <q-input v-if="!isAffiliate" v-model="form.password" outlined dense lazy-rules label="Senha" type="password" autocomplete="current-password" class="q-mt-sm" :rules="[requiredRule]" />
-          <p v-if="isAffiliate" class="text-caption">Seu acesso usa um código enviado ao e-mail cadastrado pela equipe. Não é necessário criar senha.</p>
+        <p v-if="isAffiliate" class="text-caption q-mt-md">Use a conta Gmail previamente cadastrada pela equipe. Não há autocadastro, senha ou código de verificação da Aito para afiliados.</p>
+        <q-form v-if="authMode === 'login' && !isAffiliate" @submit.prevent="submitAuth">
+          <q-input v-model="form.identifier" outlined dense lazy-rules label="E-mail ou telefone" type="text" autocomplete="username" :rules="[requiredRule]" />
+          <q-input v-model="form.password" outlined dense lazy-rules label="Senha" type="password" autocomplete="current-password" class="q-mt-sm" :rules="[requiredRule]" />
           <button type="submit" class="auth-dialog__action full-width q-mt-md" :disabled="loading">
             <q-spinner v-if="loading" size="18px" />
             <q-icon v-else name="mdi-login" size="18px" />
-            {{ isAffiliate ? 'Receber código por e-mail' : 'Entrar' }}
+            Entrar
           </button>
         </q-form>
 
@@ -50,7 +50,6 @@
     </q-card>
   </q-dialog>
 
-  <LoginMfaDialog v-if="isAffiliate" v-model="mfaOpen" :challenge="mfaChallenge" @verified="completeLogin" />
   <PasswordResetDialog v-if="!isAffiliate" v-model="passwordResetOpen" audience="user" :initial-email="form.identifier.includes('@') ? form.identifier : ''" @completed="handlePasswordResetCompleted" />
 </template>
 
@@ -60,7 +59,6 @@ import { useQuasar } from 'quasar'
 import { api } from 'boot/axios'
 import { beginGoogleLogin } from 'src/services/google-login'
 import PasswordResetDialog from 'components/PasswordResetDialog.vue'
-import LoginMfaDialog from 'components/LoginMfaDialog.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -72,10 +70,8 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue', 'authenticated'])
 const $q = useQuasar()
-const authMode = ref(props.initialMode === 'register' ? 'register' : 'login')
+const authMode = ref(props.audience !== 'affiliate' && props.initialMode === 'register' ? 'register' : 'login')
 const loading = ref(false)
-const mfaOpen = ref(false)
-const mfaChallenge = ref(null)
 const passwordResetOpen = ref(false)
 const form = reactive({ identifier: '', password: '' })
 const isOpen = computed({ get: () => props.modelValue, set: (value) => emit('update:modelValue', value) })
@@ -83,12 +79,10 @@ const isAffiliate = computed(() => props.audience === 'affiliate')
 const requiredRule = (value) => Boolean(String(value || '').trim()) || 'Preencha este campo.'
 
 function persistSession(data) {
-  const role = isAffiliate.value ? 'affiliate' : data.user?.role==='customer'?'customer':'user'
-  ;['aito_admin_token', 'aito_admin_user', 'aito_user_token', 'aito_user', 'aito_affiliate_token', 'aito_affiliate_user', 'aito_seller_token', 'aito_seller_user'].forEach((key) => localStorage.removeItem(key))
-  const tokenKey = role === 'affiliate' ? 'aito_affiliate_token' : 'aito_user_token'
-  const userKey = role === 'affiliate' ? 'aito_affiliate_user' : 'aito_user'
-  localStorage.setItem(tokenKey, data.token)
-  localStorage.setItem(userKey, JSON.stringify({ ...data.user, role }))
+  const role = data.user?.role==='customer'?'customer':'user'
+  ;['aito_admin_token', 'aito_admin_user', 'aito_user_token', 'aito_user', 'aito_seller_token', 'aito_seller_user'].forEach((key) => localStorage.removeItem(key))
+  localStorage.setItem('aito_user_token', data.token)
+  localStorage.setItem('aito_user', JSON.stringify({ ...data.user, role }))
   window.dispatchEvent(new Event('aito:session-changed'))
   return { ...data, user: { ...data.user, role } }
 }
@@ -101,19 +95,12 @@ function completeLogin(response) {
 }
 
 async function submitAuth() {
-  if (authMode.value !== 'login' && !isAffiliate.value) return
+  if (authMode.value !== 'login' || isAffiliate.value) return
   loading.value = true
   try {
-    const response = await api.post(isAffiliate.value ? '/auth/affiliate/login' : '/auth/login', { identifier: form.identifier, password: form.password })
-    if (isAffiliate.value && response.data.requiresMfa) {
-      mfaChallenge.value = response.data
-      mfaOpen.value = true
-      return
-    }
-    if (!response.data.token) {
-      $q.notify(isAffiliate.value
-        ? { type: 'info', message: response.data.message || 'Confira seu e-mail e o lixo eletrônico.' }
-        : { type: 'negative', message: 'Não foi possível concluir o acesso.' })
+    const response = await api.post('/auth/login', { identifier: form.identifier, password: form.password })
+    if (!response.data.token || !['user', 'customer'].includes(response.data.user?.role)) {
+      $q.notify({ type: 'negative', message: 'Não foi possível concluir o acesso.' })
       return
     }
     completeLogin(response.data)
@@ -125,7 +112,7 @@ async function submitAuth() {
 }
 
 function continueWithGoogle() {
-  beginGoogleLogin(props.returnPath, props.audience)
+  beginGoogleLogin(isAffiliate.value ? '/affiliate' : props.returnPath, props.audience)
 }
 
 function handlePasswordResetCompleted({ email }) {

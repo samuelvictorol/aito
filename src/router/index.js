@@ -93,7 +93,7 @@ export default defineRouter(function (/* { store, ssrContext } */) {
       try {
         const affiliate = JSON.parse(localStorage.getItem('aito_affiliate_user') || '{}')
         if (affiliate.role !== 'affiliate') return '/affiliate/login'
-      } catch (error) { return '/' }
+      } catch (error) { return '/affiliate/login' }
     }
 
     return true

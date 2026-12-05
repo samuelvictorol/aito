@@ -111,7 +111,7 @@ onMounted(() => {
     if (paused.value || document.hidden || viewer.value) return
     // Offset each pair of previews so the entire honeycomb never changes at once.
     aitoLinks.forEach((card, i) => {
-      if (i % 4 === tick && (!observer || visibleCards.has(card.id)) && ![hoveredCard.value, focusedCard.value, help.value].includes(card.id)) {
+      if (card.images > 1 && i % 4 === tick && (!observer || visibleCards.has(card.id)) && ![hoveredCard.value, focusedCard.value, help.value].includes(card.id)) {
         frames[card.id] = ((frames[card.id] || 0) + 1) % card.images
       }
     })
@@ -205,9 +205,9 @@ function leaveCard(event, id) {
         @keydown.left.prevent="changeImage(-1)" @keydown.right.prevent="changeImage(1)">
         <header><h2>{{ viewer.title }}</h2><q-btn v-close-popup autofocus flat round icon="mdi-close" aria-label="Fechar imagens" /></header>
         <div class="links-viewer__image"><img :src="previewUrl(viewer, imageNumber)" :alt="`${viewer.title}, imagem ${imageNumber} de ${viewer.images}`" /></div>
-        <footer><q-btn flat round icon="mdi-chevron-left" aria-label="Imagem anterior" @click="changeImage(-1)" />
+        <footer><q-btn v-if="viewer.images > 1" flat round icon="mdi-chevron-left" aria-label="Imagem anterior" @click="changeImage(-1)" />
           <span aria-live="polite">{{ imageNumber }} de {{ viewer.images }}</span>
-          <q-btn flat round icon="mdi-chevron-right" aria-label="Próxima imagem" @click="changeImage(1)" /></footer>
+          <q-btn v-if="viewer.images > 1" flat round icon="mdi-chevron-right" aria-label="Próxima imagem" @click="changeImage(1)" /></footer>
       </div>
     </q-dialog>
   </main>
@@ -285,6 +285,7 @@ function leaveCard(event, id) {
 .link-cell__link:focus-visible .link-cell__surface { inset: 4px; }
 .link-cell__media { position: absolute; inset: 0 0 46%; overflow: hidden; border-bottom: 1px solid #163d2a20; background: radial-gradient(ellipse at 50% 75%, var(--media-glow), transparent 64%), var(--top); }
 .link-cell__media img { position: absolute; left: 9%; top: 20%; width: 82%; height: 80%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 3px 5px #0b382735); }
+.link-cell[data-card="affiliate"] .link-cell__media img { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; filter: none; }
 .link-cell__zoom { position: absolute; inset: 14% 9% 46%; display: flex; align-items: flex-end; justify-content: flex-start; padding: 0 0 3px; border: 0; background: transparent; cursor: zoom-in; }
 .link-cell__zoom i { padding: 5px; border: 1px solid #b1c9c1; background: #fbfffc; border-radius: 50%; color: #184738; font-size: clamp(12px, 1vw, 16px); }
 .link-cell__zoom:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -317,6 +318,7 @@ function leaveCard(event, id) {
   .link-cell:nth-child(5) { grid-column: span 2; }
   .link-cell:nth-child(6) { grid-column: 1 / span 2; }
   .link-cell:nth-child(9) { grid-column: 2 / span 2; }
+  .link-cell:nth-child(11):last-child { grid-column: 3 / span 2; }
   .link-cell__caption h2 { font-size: clamp(17px, 2.4vw, 24px); }
   .link-cell__help p { width: min(22vw, 190px); }
 }

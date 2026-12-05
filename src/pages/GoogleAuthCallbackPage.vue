@@ -17,26 +17,25 @@ import { onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { api } from 'boot/axios'
-import { takeGoogleReturnPath } from 'src/services/google-login'
+import { takeGoogleLoginIntent } from 'src/services/google-login'
+import { googleFailurePath, googleSuccessPath, persistGoogleSession } from 'src/services/googleAuthSession'
 
 const $q = useQuasar(), router = useRouter(), message = ref('Validando sua conta Google…')
 
 onMounted(async () => {
   const params = new URLSearchParams(window.location.hash.slice(1))
   window.history.replaceState(window.history.state, '', '/auth/google/callback')
-  const target = takeGoogleReturnPath()
+  const { audience, target, matches } = takeGoogleLoginIntent(params.get('audience'))
   try {
-    if (params.get('session') !== '1') throw new Error(params.get('error') || 'Inicie novamente o acesso com o Google.')
-    const { data } = await api.post('/auth/google/session')
-    if (!data?.token || !['user', 'customer'].includes(data.user?.role)) throw new Error()
-    for (const key of ['aito_admin_token', 'aito_admin_user', 'aito_user_token', 'aito_user', 'aito_affiliate_token', 'aito_affiliate_user', 'aito_seller_token', 'aito_seller_user']) localStorage.removeItem(key)
-    localStorage.setItem('aito_user_token', data.token)
-    localStorage.setItem('aito_user', JSON.stringify(data.user))
+    if (!matches || params.get('session') !== '1') throw new Error(params.get('error') || 'Inicie novamente o acesso com o Google.')
+    const { data } = await api.post('/auth/google/session', { audience: audience === 'affiliate' ? 'affiliate' : 'user' })
+    const role = persistGoogleSession(localStorage, data, audience)
+    window.dispatchEvent(new Event('aito:session-changed'))
     message.value = 'Acesso confirmado. Redirecionando…'
-    await router.replace(target || (data.user.role === 'customer' ? '/customer' : '/app'))
+    await router.replace(googleSuccessPath(role, target))
   } catch (error) {
-    $q.notify({ type: 'negative', message: params.get('error') || error.response?.data?.message || 'Não foi possível concluir o acesso com o Google.' })
-    await router.replace(target === '/produto/acesso' ? target : '/chat?auth=login')
+    $q.notify({ type: 'negative', message: params.get('error') || error.response?.data?.message || error.message || 'Não foi possível concluir o acesso com o Google.' })
+    await router.replace(googleFailurePath(audience, target))
   }
 })
 </script>

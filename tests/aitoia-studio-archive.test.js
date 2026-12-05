@@ -17,6 +17,16 @@ test('restores animated GIFs as components and as the code-scene background', as
 const png = new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+rLf0AAAAASUVORK5CYII=', 'base64')], { type: 'image/png' })
 const zip = (project, files = []) => zipAitoIAFiles([{ name: 'projeto.json', blob: new Blob([JSON.stringify(project)]) }, ...files])
 
+test('video archives default to generated audio and preserve explicit silent scene and composer preferences', async () => {
+  const manifest = { format: 'aitoia-video', version: 7, aspectRatio: '9:16', scenes: [{}],
+    remake: { scenes: [{ index: 0, start: 0, duration: 5, generateAudio: false }, { index: 1, start: 5, duration: 5 }] } }
+  const oldProject = await readStudioProject(await zip(manifest), 'video')
+  assert.equal(oldProject.generateAudio, true)
+  assert.deepEqual(oldProject.remake.scenes.map(scene => scene.generateAudio), [false, true])
+  const newer = await readStudioProject(await zip({ ...manifest, configuration: { generateAudio: false } }), 'video')
+  assert.equal(newer.generateAudio, false)
+})
+
 test('video restores all three legacy manifest versions and resets retention for recovered media', async () => {
   for (const version of [1, 2, 3]) {
     const file = 'midias/cena-1-referência.png'

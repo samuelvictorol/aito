@@ -17,7 +17,7 @@ const steps = [
   { icon: 'mdi-chart-timeline-variant', title: 'Acompanhe seus resultados', text: 'Veja suas indicações, recargas confirmadas, comissões e saldo disponível no seu painel de afiliado.' },
 ]
 const faq = [
-  { question: 'Posso criar minha própria conta de afiliado?', answer: 'Não. A participação é por aprovação da equipe AitoSoftwares. Depois do cadastro, você entra com um código enviado ao e-mail cadastrado.' },
+  { question: 'Posso criar minha própria conta de afiliado?', answer: 'Não. A participação é por aprovação da equipe AitoSoftwares. Depois do cadastro, você entra no painel usando a conta Gmail previamente informada à equipe. Não há senha ou código adicional da Aito.' },
   { question: 'Como funciona a primeira comissão?', answer: 'Durante a campanha de aquisição ativa, a primeira recarga elegível com cupom por cliente pode gerar até 30% do valor pago, respeitando o teto de comissão e o orçamento da campanha. Trocar de cupom não reinicia o benefício.' },
   { question: 'O que acontece nas recargas seguintes?', answer: 'O cliente pode continuar usando um cupom elegível para economizar 5%. A comissão recorrente é de até 1% do valor pago, condicionada à margem mínima da operação.' },
   { question: 'Quando posso solicitar o saque?', answer: 'Somente comissões sobre pagamentos confirmados e liberados após o prazo de segurança de 30 dias são elegíveis. O saque mínimo é de R$ 50,00. Cancelamentos e estornos podem ajustar o saldo.' },

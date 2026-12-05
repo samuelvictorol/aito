@@ -7,6 +7,7 @@ import SupportTicketsPanel from 'components/SupportTicketsPanel.vue'
 import AffiliateRechargeDashboard from 'components/AffiliateRechargeDashboard.vue'
 import AffiliateLegacyHistory from 'components/AffiliateLegacyHistory.vue'
 import { formatDate, reais } from 'src/services/affiliatePresentation'
+import { isAffiliatePhone } from 'src/services/affiliateIdentity'
 
 const $q=useQuasar(), router=useRouter(), active=ref('overview'), loading=ref(false), saving=ref(false), notices=ref(false)
 const balance=ref(null), legacy=ref(null), affiliate=ref({}), coupons=ref([]), withdrawals=ref([]), notifications=ref([])
@@ -29,13 +30,24 @@ const validWithdrawal=computed(()=>Number.isFinite(Number(withdrawal.amount))&&N
 const stateLabel=v=>({withdrawal_requested:'Em análise',withdrawal_completed:'Pago',withdrawal_rejected:'Recusado'})[v]||v
 const scopeLabel=item=>item.metadata?.product==='aito-tokens'?'Recargas AitoTokens':'Histórico anterior'
 function error(e){$q.notify({type:'negative',message:e.response?.data?.message||'Não foi possível concluir a operação.'})}
+function clearAffiliateSession(){
+  localStorage.removeItem('aito_affiliate_token')
+  localStorage.removeItem('aito_affiliate_user')
+  window.dispatchEvent(new Event('aito:session-changed'))
+  router.replace('/affiliate/login')
+}
 function applyBalance(data){if(data?.balance)balance.value=data.balance;if(data?.legacy)legacy.value=data.legacy}
 async function load(){
   loading.value=true
   try{
     const results=await Promise.allSettled([api.get('/affiliate/me',headers()),api.get('/affiliate/coupons',headers()),api.get('/affiliate/withdrawals',headers()),api.get('/affiliate/notifications',headers())])
     const [me,c,w,n]=results
-    if(me.status==='fulfilled'){affiliate.value=me.value.data.data.affiliate;Object.assign(profile,affiliate.value);applyBalance(me.value.data.data)}
+    if(me.status==='rejected'&&[401,403].includes(me.reason.response?.status)){error(me.reason);clearAffiliateSession();return}
+    if(me.status==='fulfilled'){
+      affiliate.value=me.value.data.data.affiliate
+      for(const key of Object.keys(profile))profile[key]=affiliate.value[key]||''
+      applyBalance(me.value.data.data)
+    }
     if(c.status==='fulfilled')coupons.value=c.value.data.data||[]
     if(w.status==='fulfilled'){withdrawals.value=w.value.data.data||[];applyBalance(w.value.data)}
     if(n.status==='fulfilled')notifications.value=n.value.data.data||[]
@@ -46,7 +58,12 @@ async function load(){
 async function save(){
   if(saving.value)return
   saving.value=true
-  try{affiliate.value=(await api.put('/affiliate/me',{name:profile.name,phone:profile.phone,instagram:profile.instagram,tiktok:profile.tiktok,youtube:profile.youtube},headers())).data.data;$q.notify({type:'positive',message:'Perfil salvo.'})}
+  try{
+    const {data}=await api.put('/affiliate/me',{name:profile.name,phone:profile.phone,instagram:profile.instagram,tiktok:profile.tiktok,youtube:profile.youtube},headers())
+    affiliate.value={...affiliate.value,...data.data}
+    for(const key of Object.keys(profile))profile[key]=affiliate.value[key]||''
+    $q.notify({type:'positive',message:'Perfil salvo.'})
+  }
   catch(e){error(e)}finally{saving.value=false}
 }
 async function requestWithdrawal(){
@@ -62,8 +79,8 @@ async function copy(coupon,link=false){
 }
 async function read(n){if(!n.read){try{await api.patch('/affiliate/notifications/'+n._id+'/read',{},headers());n.read=true}catch(e){error(e)}}}
 async function logout(){
-  try{await api.post('/auth/logout',{},headers())}catch(e){error(e)}
-  finally{localStorage.removeItem('aito_affiliate_token');localStorage.removeItem('aito_affiliate_user');router.push('/affiliate/login')}
+  try{await api.post('/auth/logout',{audience:'affiliate'},headers())}catch(e){error(e)}
+  finally{clearAffiliateSession()}
 }
 onMounted(load)
 </script>
@@ -121,7 +138,24 @@ onMounted(load)
         <section v-else-if="active==='tickets'" class="partner-section"><SupportTicketsPanel affiliate/></section>
         <section v-else class="partner-section">
           <h2>Seu perfil de parceiro</h2>
-          <q-form class="partner-form" @submit.prevent="save"><q-input v-model="profile.name" outlined label="Nome" :rules="[v=>Boolean(v?.trim())||'Informe seu nome.']"/><q-input :model-value="affiliate.email" outlined readonly label="E-mail de acesso" hint="Para alterar o e-mail, abra um chamado."/><q-input v-model="profile.phone" outlined label="Telefone"/><q-input v-model="profile.instagram" outlined label="Instagram"/><q-input v-model="profile.tiktok" outlined label="TikTok"/><q-input v-model="profile.youtube" outlined label="YouTube"/><q-btn unelevated no-caps type="submit" color="teal-8" label="Salvar perfil" :loading="saving"/></q-form>
+          <q-form class="partner-form" @submit.prevent="save">
+            <h3>Dados pessoais e de contato</h3>
+            <q-input v-model="profile.name" outlined label="Nome *" maxlength="120" :rules="[v=>Boolean(v?.trim())||'Informe seu nome.']"/>
+            <q-input :model-value="affiliate.email" outlined readonly label="Gmail de acesso"><template #prepend><q-icon name="mdi-google"/></template></q-input>
+            <q-input v-model="profile.phone" outlined type="tel" label="Telefone *" :rules="[v=>isAffiliatePhone(v)||'Informe o telefone com DDD ou +código do país.']"/>
+            <q-input v-model="profile.instagram" outlined label="Instagram"/>
+            <q-input v-model="profile.tiktok" outlined label="TikTok"/>
+            <q-input v-model="profile.youtube" outlined label="YouTube"/>
+            <q-btn unelevated no-caps type="submit" color="teal-8" label="Salvar perfil" :loading="saving||loading"/>
+          </q-form>
+          <div class="partner-form">
+            <h3>Dados cadastrados para pagamentos</h3>
+            <p>Por segurança, a conta Google, chave Pix e documentos são administrados pela equipe. Para solicitar correções, entre em contato na seção Chamados.</p>
+            <q-input :model-value="affiliate.pixKey||'Não cadastrado'" outlined readonly label="Chave Pix"/>
+            <q-input v-if="affiliate.cpf" :model-value="affiliate.cpf" outlined readonly label="CPF"/>
+            <q-input v-if="affiliate.cnpj" :model-value="affiliate.cnpj" outlined readonly label="CNPJ"/>
+            <q-btn outline no-caps color="teal-8" icon="mdi-lifebuoy" label="Solicitar alteração" @click="active='tickets'"/>
+          </div>
         </section>
       </q-page>
     </q-page-container>
