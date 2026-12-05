@@ -22,7 +22,7 @@ import { setMarketingJobStatus } from 'src/services/aitoiaGenerationActivity'
 import { accessMarketingKit, exportMarketingImage, loadMarketingReferenceUrl, marketingFormats, prepareMarketingReference, readMarketingImage } from 'src/services/aitoiaMarketingLocal'
 import { exportMarketingProject, readStudioProject } from 'src/services/aitoiaStudioArchive'
 import { filesForComponent, normalizeComponent, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
-import { inspectStudioAudio, isStudioAudioSource, maxStudioAudioBytes, soundComponentType } from 'src/services/aitoiaStudioAudio'
+import { soundComponentType } from 'src/services/aitoiaStudioAudio'
 import { visualComponentFile } from 'src/services/aitoiaComponentMedia'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
 import 'src/css/aitoia-theme.css'
@@ -76,8 +76,6 @@ const componentLabel = ref('')
 const componentText = ref('')
 const componentFiles = shallowRef([])
 const componentEditingId = ref('')
-const componentType = ref('Marca')
-const editingSound = computed(() => componentType.value === soundComponentType)
 const componentUrl = ref('')
 const componentOrigin = ref('upload')
 const componentPreview = shallowRef([])
@@ -138,13 +136,6 @@ const toolComponentGroups = computed(() => [{
   name: 'Componentes de marca', singular: 'componente', icon: 'mdi-palette-swatch-outline',
   canCreate: kit.value.length < maxComponents.value && !kitLoading.value,
   items: availableKit.value.map(item => ({
-    id: item.id, title: item.label, description: item.text,
-    previews: (item.previews || []).map(asset => ({ url: asset.url, type: asset.blob?.type, label: asset.blob?.name })),
-  })),
-}, {
-  name: soundComponentType, singular: 'som', icon: 'mdi-music-note',
-  canCreate: projectSounds.value.length < 200, canUse: false,
-  items: projectSounds.value.map(item => ({
     id: item.id, title: item.label, description: item.text,
     previews: (item.previews || []).map(asset => ({ url: asset.url, type: asset.blob?.type, label: asset.blob?.name })),
   })),
@@ -217,7 +208,7 @@ async function previewComponent() {
     for (const source of sources) {
       const blob = componentOrigin.value === 'url'
         ? await loadMarketingReferenceUrl(source, maxReferenceBytes.value, controller.signal)
-        : editingSound.value ? await prepareSoundMedia(source, controller.signal) : await prepareComponentMedia(source)
+        : await prepareComponentMedia(source)
       if (controller.signal.aborted || owner !== accountId.value) return
       files.push(blob)
     }
@@ -232,14 +223,6 @@ async function prepareComponentMedia(file) {
   const image = await createImageBitmap(file)
   image.close()
   return file
-}
-async function prepareSoundMedia(file, signal) {
-  const aliases = { 'audio/x-wav': 'audio/wav', 'audio/x-m4a': 'audio/mp4', 'audio/mp3': 'audio/mpeg' }
-  const supported = ['audio/wav', 'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/webm', 'audio/aac']
-  const type = aliases[file?.type] || file?.type
-  if (!file?.size || file.size > maxStudioAudioBytes || !supported.includes(type)) throw Error('Escolha um som MP3, M4A, WAV, OGG, WebM ou AAC de até 10 MB.')
-  await inspectStudioAudio(file, { signal })
-  return type === file.type ? file : new File([file], file.name, { type })
 }
 function clearProjectMedia() { [...images.value, ...references.value, ...projectKit.value].forEach(disposeAsset) }
 function resetKit() { kit.value.forEach(disposeAsset); kit.value = [] }
@@ -300,26 +283,6 @@ const toolSources = computed(() => [
       id: 'component-' + item.id + '-' + index, title: item.label + ' · ' + (index + 1), file,
     }))),
 ].filter(item => item.file instanceof Blob))
-const audioProjectSources = computed(() => [...toolSources.value,
-  ...projectSounds.value.flatMap(item => filesForComponent(item).map((file, index) => ({
-    id: 'sound-' + item.id + '-' + index, title: item.label + ' · ' + (index + 1), file,
-  }))),
-].filter(({ file }) => isStudioAudioSource(file)))
-async function saveExtractedSound({ file, title }) {
-  if (!signedIn.value || !accountId.value || !projectId.value || projectLoading.value) throw Error('Abra um projeto para salvar o som.')
-  if (!file?.type.startsWith('audio/') || !file.size || file.size > maxStudioAudioBytes) throw Error('O áudio precisa ter até 10 MB.')
-  if (projectSounds.value.length >= 200) throw Error('Remova um som antes de salvar outro.')
-  const owner = accountId.value, project = projectId.value
-  const item = componentAsset({ id: crypto.randomUUID(), label: title.slice(0, 60), type: soundComponentType, text: '', files: [file] })
-  projectKit.value = [...projectKit.value, item]
-  await saveProject()
-  if (owner !== accountId.value || project !== projectId.value) throw Error('O projeto foi alterado.')
-  if (storageError.value) {
-    projectKit.value = projectKit.value.filter(row => row.id !== item.id)
-    disposeAsset(item)
-    throw Error(storageError.value)
-  }
-}
 
 function addCroppedImage(file, size) {
   if (!signedIn.value) { showAuth('login'); return }
@@ -495,8 +458,8 @@ async function saveKit(next) {
   } finally { kitBusy.value = false }
 }
 
-function openComponent(item = null, type = 'Marca') {
-  componentType.value = item?.type || type
+function openComponent(item = null) {
+  if (item?.type === soundComponentType) return
   componentEditingId.value = item?.id || ''
   componentLabel.value = item?.label || ''
   componentText.value = item?.text || ''
@@ -509,25 +472,21 @@ function openComponent(item = null, type = 'Marca') {
 
 async function addComponent() {
   if (!componentLabel.value.trim() || !componentSourceReady.value || componentPreview.value.length > MAX_COMPONENT_FILES ||
-    (editingSound.value ? !componentPreview.value.length || (!componentEditingId.value && projectSounds.value.length >= 200)
-      : (!componentText.value.trim() && !componentPreview.value.length) || (!componentEditingId.value && kit.value.length >= maxComponents.value))) return
+    (!componentText.value.trim() && !componentPreview.value.length) || (!componentEditingId.value && kit.value.length >= maxComponents.value)) return
   kitBusy.value = true
   kitError.value = ''
   const id = accountId.value
   try {
     if (id !== accountId.value) return
     const item = componentAsset({ id: componentEditingId.value || crypto.randomUUID(), label: componentLabel.value.trim(),
-      type: componentType.value, text: componentText.value.trim(), files: componentPreview.value.map(asset => asset.blob) })
-    const previous = [...availableKit.value, ...projectSounds.value].find(entry => entry.id === componentEditingId.value)
+      type: 'Marca', text: componentText.value.trim(), files: componentPreview.value.map(asset => asset.blob) })
+    const previous = availableKit.value.find(entry => entry.id === componentEditingId.value)
     if (selectedKit.value.includes(item.id) && referenceCount.value - filesForComponent(previous).length + item.files.length > maxReferences.value) {
       disposeAsset(item)
       throw Error(`Este componente está em uso. Remova referências ou desmarque-o antes de ultrapassar ${maxReferences.value} imagens na geração.`)
     }
     let saved
-    if (editingSound.value) {
-      projectKit.value = previous ? projectKit.value.map(entry => entry.id === item.id ? item : entry) : [...projectKit.value, item]
-      saved = true
-    } else if (previous && projectKit.value.includes(previous)) {
+    if (previous && projectKit.value.includes(previous)) {
       projectKit.value = projectKit.value.map(entry => entry.id === item.id ? item : entry)
       saved = true
     } else saved = await saveKit(previous ? kit.value.map(entry => entry.id === item.id ? item : entry) : [...kit.value, item])
@@ -549,11 +508,11 @@ function removeComponent(item) {
   })
 }
 function toolEditComponent(id) {
-  const item = [...availableKit.value, ...projectSounds.value].find(row => row.id === id)
+  const item = availableKit.value.find(row => row.id === id)
   if (item) openComponent(item)
 }
 function toolRemoveComponent(id) {
-  const item = [...availableKit.value, ...projectSounds.value].find(row => row.id === id)
+  const item = availableKit.value.find(row => row.id === id)
   if (item) removeComponent(item)
 }
 function toolUseComponent(id) {
@@ -785,16 +744,6 @@ onBeforeUnmount(() => {
               <button type="button" :disabled="locked || kitBusy" :aria-label="`Excluir componente ${item.label}`" @click="removeComponent(item)"><q-icon name="mdi-delete-outline" size="19px" /></button>
             </li>
           </ul>
-          <div class="marketing__section-title q-mt-md"><h2>Sons</h2><small>{{ projectSounds.length }}</small></div>
-          <q-btn outline no-caps class="marketing__add-component" icon="mdi-music-note-plus" label="Adicionar som"
-            :disable="locked || kitBusy || projectLoading || projectSounds.length >= 200" @click="signedIn ? openComponent(null, soundComponentType) : showAuth()" />
-          <ul v-if="projectSounds.length" class="marketing__kit">
-            <li v-for="item in projectSounds" :key="item.id">
-              <button type="button" @click="openComponent(item)"><q-icon name="mdi-waveform" size="22px" /><span :title="item.label">{{ item.label }}</span></button>
-              <button type="button" :disabled="locked || kitBusy" :aria-label="`Baixar som ${item.label}`" @click="downloadAitoIAFile(item.file, item.file.name)"><q-icon name="mdi-download-outline" size="19px" /></button>
-              <button type="button" :disabled="locked || kitBusy" :aria-label="`Excluir som ${item.label}`" @click="removeComponent(item)"><q-icon name="mdi-delete-outline" size="19px" /></button>
-            </li>
-          </ul>
         </section>
         <footer class="marketing__drawer-footer">
           <q-btn v-if="signedIn" flat no-caps class="full-width" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Minha conta'" :to="adminMode ? '/admin' : '/app'" :disable="busy" />
@@ -825,12 +774,11 @@ onBeforeUnmount(() => {
         <AitoStudioTools v-if="toolsVisited" v-show="toolsActive" :key="accountId + ':' + projectId" studio="marketing"
           :active="toolsActive" :dark="isDark" :section="route.query.ferramenta" :access="wallet.access" :signed-in="signedIn"
           :admin-mode="adminMode" :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId" :sources="toolSources"
-          :audio-sources="audioProjectSources" :save-audio="saveExtractedSound" :audio-disabled="busy || uploading || !!quote || projectLoading"
           @login="showAuth('login')" @wallet="showWallet" @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event" @reference="toolAddReference">
           <template #project>
             <AitoStudioComponentsPanel :groups="toolComponentGroups" :title="projectTitle" :dark="isDark" :signed-in="signedIn"
               :disabled="locked || kitBusy || kitLoading || projectLoading || (signedIn && !accountId)"
-              @login="showAuth('login')" @create="type => openComponent(null, type === soundComponentType ? soundComponentType : 'Marca')" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="toolUseComponent" />
+              @login="showAuth('login')" @create="openComponent()" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="toolUseComponent" />
           </template>
           <template #crop><AitoImageCropper :sources="toolSources" :signed-in="signedIn" :disabled="locked || projectLoading"
             @login="showAuth('login')" @crop="addCroppedImage" /></template>
@@ -930,21 +878,19 @@ onBeforeUnmount(() => {
 
     <q-dialog v-model="componentDialog" persistent>
       <q-card :dark="isDark" class="aito-ai-theme marketing__dialog">
-        <h2>{{ editingSound ? (componentEditingId ? 'Editar som' : 'Novo som') : (componentEditingId ? 'Editar componente de marca' : 'Novo componente de marca') }}</h2>
+        <h2>{{ componentEditingId ? 'Editar componente de marca' : 'Novo componente de marca' }}</h2>
         <q-form class="marketing__form" @submit.prevent="addComponent">
           <q-input v-model="componentLabel" :dark="isDark" outlined label="Nome" placeholder="Ex. logo principal" maxlength="60" :disable="kitBusy" />
           <q-input v-model="componentText" :dark="isDark" outlined type="textarea" autogrow label="Texto reutilizável" :maxlength="catalog?.maxComponentCharacters || 500" :disable="kitBusy" />
-          <q-btn-toggle v-if="!editingSound" v-model="componentOrigin" no-caps unelevated spread :color="isDark ? 'grey-9' : 'teal-1'" :text-color="isDark ? 'white' : 'teal-10'" toggle-color="teal-8" toggle-text-color="white" :options="[{ label: 'Upload', value: 'upload' }, { label: 'Link da imagem', value: 'url' }]" />
-          <q-file v-if="componentOrigin === 'upload'" v-model="componentFiles" :dark="isDark" outlined clearable multiple append use-chips counter :max-files="MAX_COMPONENT_FILES" :label="editingSound ? 'Arquivos de áudio' : 'Imagens e GIFs do mesmo objeto'" :accept="editingSound ? 'audio/mp4,audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/webm,audio/aac,.mp3,.m4a,.wav,.ogg,.aac' : 'image/jpeg,image/png,image/webp,image/gif'" :disable="kitBusy" @rejected="componentImageError = `Adicione até ${MAX_COMPONENT_FILES} anexos por componente.`" />
+          <q-btn-toggle v-model="componentOrigin" no-caps unelevated spread :color="isDark ? 'grey-9' : 'teal-1'" :text-color="isDark ? 'white' : 'teal-10'" toggle-color="teal-8" toggle-text-color="white" :options="[{ label: 'Upload', value: 'upload' }, { label: 'Link da imagem', value: 'url' }]" />
+          <q-file v-if="componentOrigin === 'upload'" v-model="componentFiles" :dark="isDark" outlined clearable multiple append use-chips counter :max-files="MAX_COMPONENT_FILES" label="Imagens e GIFs do mesmo objeto" accept="image/jpeg,image/png,image/webp,image/gif" :disable="kitBusy" @rejected="componentImageError = `Adicione até ${MAX_COMPONENT_FILES} anexos por componente.`" />
           <q-input v-else v-model="componentUrl" :dark="isDark" outlined clearable type="textarea" autogrow label="Links HTTPS das imagens, um por linha" :disable="kitBusy" />
-          <small v-if="editingSound" class="marketing__reference-note">Até {{ MAX_COMPONENT_FILES }} áudios de 10 MB por componente. Sons são salvos no projeto, sem entrar nas referências da geração de imagem.</small>
-          <small v-else class="marketing__reference-note">Até {{ MAX_COMPONENT_FILES }} referências por objeto. Os arquivos recebem o nome do componente. Cada geração aceita {{ maxReferences }} imagens no total.</small>
-          <q-btn v-if="componentSources.length" flat no-caps :icon="editingSound ? 'mdi-waveform' : 'mdi-image-search-outline'" :label="editingSound ? 'Conferir áudio' : 'Conferir referências'" :loading="componentPreviewBusy" :disable="kitBusy" @click="previewComponent" />
-          <div v-if="editingSound && componentPreview.length" class="column q-gutter-sm"><audio v-for="(preview, index) in componentPreview" :key="index" :src="preview.url" class="full-width" controls preload="metadata" /></div>
-          <div v-else-if="componentPreview.length" class="marketing__component-previews"><button v-for="(preview, index) in componentPreview" :key="index" type="button" :aria-label="`Ampliar referência ${index + 1}`" @click="componentLightbox = { ...preview, label: `${componentLabel || 'Componente'} · ${index + 1}` }"><img :src="preview.url" alt="" /><span>{{ index + 1 }}</span></button></div>
+          <small class="marketing__reference-note">Até {{ MAX_COMPONENT_FILES }} referências por objeto. Os arquivos recebem o nome do componente. Cada geração aceita {{ maxReferences }} imagens no total.</small>
+          <q-btn v-if="componentSources.length" flat no-caps icon="mdi-image-search-outline" label="Conferir referências" :loading="componentPreviewBusy" :disable="kitBusy" @click="previewComponent" />
+          <div v-if="componentPreview.length" class="marketing__component-previews"><button v-for="(preview, index) in componentPreview" :key="index" type="button" :aria-label="`Ampliar referência ${index + 1}`" @click="componentLightbox = { ...preview, label: `${componentLabel || 'Componente'} · ${index + 1}` }"><img :src="preview.url" alt="" /><span>{{ index + 1 }}</span></button></div>
           <p v-if="componentImageError" role="alert">{{ componentImageError }}</p>
           <p v-if="kitError" role="alert">{{ kitError }}</p>
-          <div class="marketing__actions"><q-btn v-close-popup flat no-caps label="Voltar" :disable="kitBusy" /><q-btn unelevated no-caps class="marketing__primary" type="submit" label="Salvar no navegador" :loading="kitBusy" :disable="!componentLabel.trim() || (editingSound ? !componentPreview.length : !(componentText.trim() || componentPreview.length)) || !componentSourceReady || componentPreviewBusy" /></div>
+          <div class="marketing__actions"><q-btn v-close-popup flat no-caps label="Voltar" :disable="kitBusy" /><q-btn unelevated no-caps class="marketing__primary" type="submit" label="Salvar no navegador" :loading="kitBusy" :disable="!componentLabel.trim() || !(componentText.trim() || componentPreview.length) || !componentSourceReady || componentPreviewBusy" /></div>
         </q-form>
       </q-card>
     </q-dialog>

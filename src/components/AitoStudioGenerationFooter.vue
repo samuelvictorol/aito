@@ -87,7 +87,8 @@ function toggleFields() {
 /* The footer floats like a glass toolbar when collapsed. The inverted
    toolbar remains separate from the editor material in both expanded modes. */
 .video-studio__composer {
-  background: var(--aito-glass-surface, var(--aito-ai-surface));
+  --composer-body: var(--aito-ai-surface);
+  background: var(--composer-body);
   border-radius: 23px 23px 0 0;
   box-shadow: var(--aito-glass-elevation, 0 -5px 24px #0003);
 }
@@ -114,7 +115,8 @@ function toggleFields() {
 .video-studio__composer--closed .video-studio__composer-bar { padding-inline: clamp(12px, 2.1vw, 28px); }
 .video-studio__composer--full { border-radius: 0; }
 .video-studio__composer--full .video-studio__composer-header { border-radius: 0; }
-.video-studio__composer-fields { background: var(--aito-ai-surface); }
+.video-studio__composer-fields { background: var(--composer-body); }
+:global(html[data-aito-ia-theme='light'] .video-studio__composer) { --composer-body: #fff; }
 .video-studio__composer-icon, .video-studio__composer-size {
   border-radius: 50%;
   border: 1px solid var(--aito-glass-stroke, var(--aito-ai-line));

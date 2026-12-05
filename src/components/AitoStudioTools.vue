@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AitoReelDownloader from './AitoReelDownloader.vue'
 import AitoStickerWorkshop from './AitoStickerWorkshop.vue'
 import AitoStudioAudioTool from './AitoStudioAudioTool.vue'
@@ -13,7 +13,7 @@ const props = defineProps({
   access: { type: Function, required: true },
   sources: { type: Array, default: () => [] },
   audioSources: { type: Array, default: () => [] },
-  saveAudio: { type: Function, required: true },
+  saveAudio: Function,
   audioDisabled: Boolean,
   section: String,
   dark: Boolean,
@@ -24,8 +24,6 @@ const marketing = computed(() => props.studio === 'marketing')
 const reelsOpen = ref(true)
 const cropOpen = ref(true)
 const audioOpen = ref(true)
-const workshop = ref(null)
-const reelSource = shallowRef(null)
 const creating = ref(false)
 const audioWorking = ref(false)
 watch(() => props.section, section => {
@@ -35,10 +33,7 @@ watch(() => props.section, section => {
 }, { immediate: true })
 
 function editReel(reel) {
-  if (creating.value) return
-  if (!marketing.value) { emit('edit-reel', reel); return }
-  reelSource.value = reel
-  nextTick(() => workshop.value?.scrollIntoView({ block: 'start' }))
+  if (!creating.value && !marketing.value) emit('edit-reel', reel)
 }
 function creatingChanged(value) {
   creating.value = value
@@ -53,8 +48,8 @@ function audioBusyChanged(value) {
 <template>
   <section class="studio-tools" aria-label="Ferramentas do estúdio">
     <slot name="project" />
-    <div class="studio-tools__panels" :inert="creating">
-      <q-expansion-item v-model="reelsOpen" class="studio-tools__panel studio-tools__panel--instagram" :dark="dark" :inert="audioWorking">
+    <div class="studio-tools__panels" :class="{ 'studio-tools__panels--marketing': marketing }" :inert="creating">
+      <q-expansion-item v-if="!marketing" v-model="reelsOpen" class="studio-tools__panel studio-tools__panel--instagram" :dark="dark" :inert="audioWorking">
         <template #header>
           <q-item-section avatar>
             <span class="studio-tools__instagram-brand" role="img" aria-label="Instagram"><span /></span>
@@ -65,21 +60,21 @@ function audioBusyChanged(value) {
           </q-item-section>
         </template>
         <AitoReelDownloader v-if="reelsOpen && active" :signed-in="signedIn" :account-id="accountId" :wallet-id="walletId" :access="access"
-          :edit-label="marketing ? 'Usar em figurinha' : 'Recortar no Estúdio'" @edit-reel="editReel"
+          edit-label="Recortar no Estúdio" @edit-reel="editReel"
           @login="emit('login')" @wallet="emit('wallet')" @balance="emit('balance')" />
       </q-expansion-item>
       <q-expansion-item v-model="cropOpen" class="studio-tools__panel studio-tools__panel--crop" :dark="dark" :inert="audioWorking"
         :icon="marketing ? 'mdi-crop' : 'mdi-content-cut'" :label="marketing ? 'Recortar uma imagem' : 'Recortar um MP4'">
         <slot name="crop" />
       </q-expansion-item>
-      <q-expansion-item v-model="audioOpen" class="studio-tools__panel studio-tools__audio" :dark="dark" icon="mdi-music-note-outline"
+      <q-expansion-item v-if="!marketing && saveAudio" v-model="audioOpen" class="studio-tools__panel studio-tools__audio" :dark="dark" icon="mdi-music-note-outline"
         label="Extrair áudio" caption="Recortar áudio de vídeos ou arquivos sonoros">
         <AitoStudioAudioTool :sources="audioSources" :signed-in="signedIn" :disabled="creating || audioDisabled"
           :active="active && audioOpen" :dark="dark" :save-audio="saveAudio" @login="emit('login')" @busy="audioBusyChanged" />
       </q-expansion-item>
     </div>
-    <div ref="workshop" class="studio-tools__workshop" :inert="audioWorking">
-      <AitoStickerWorkshop :studio="studio" :sources="sources" :initial="reelSource" :signed-in="signedIn"
+    <div class="studio-tools__workshop" :inert="audioWorking">
+      <AitoStickerWorkshop :studio="studio" :sources="sources" :signed-in="signedIn"
         :account-id="accountId" :wallet-id="walletId" :access="access" :admin-mode="adminMode" :dark="dark"
         @login="emit('login')" @wallet="emit('wallet')" @charged="emit('balance')" @busy="creatingChanged"
         @scene="emit('scene', $event)" @reference="emit('reference', $event)" />
@@ -90,6 +85,7 @@ function audioBusyChanged(value) {
 <style scoped>
 .studio-tools { display: grid; gap: 1rem; min-width: 0; grid-column: 1 / -1; }
 .studio-tools__panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; }
+.studio-tools__panels--marketing { grid-template-columns: minmax(0, 1fr); }
 .studio-tools__panel { min-width: 0; overflow: hidden; background: var(--aito-ai-panel); border: 1px solid var(--aito-ai-line); border-radius: .85rem; color: var(--aito-ai-text); }
 .studio-tools__panel :deep(.q-expansion-item__container > .q-item) { min-height: 78px; font-weight: 680; padding: .9rem clamp(.85rem, 2vw, 1.35rem); }
 .studio-tools__panel :deep(.q-item__section--avatar) { min-width: 36px; color: var(--aito-ai-accent); }
