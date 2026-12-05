@@ -27,6 +27,24 @@ test('video archives default to generated audio and preserve explicit silent sce
   assert.equal(newer.generateAudio, false)
 })
 
+test('video archives preserve GIPHY scene attribution without trusting foreign links', async () => {
+  const attribution = { provider: 'GIPHY', creator: 'Autor QA', title: 'GIF QA', href: 'https://giphy.com/gifs/example' }
+  const project = await readStudioProject(await zip({ format: 'aitoia-video', version: 7, aspectRatio: '9:16',
+    scenes: [{ attribution }, { attribution: { ...attribution, href: 'javascript:alert(1)' } }, { attribution: { ...attribution, provider: 'other' } }] }), 'video')
+  assert.deepEqual(project.scenes[0].attribution, attribution)
+  assert.equal(project.scenes[1].attribution.href, 'https://giphy.com/')
+  assert.equal(project.scenes[2].attribution, null)
+})
+
+test('linked GIPHY scenes restore selected IDs without embedding a copied asset', async () => {
+  const attribution = { provider: 'GIPHY', creator: 'Autor QA', title: 'GIF QA', href: 'https://giphy.com/gifs/example', id: 'example123', type: 'gif' }
+  const file = 'midias/cena.png'
+  const project = await readStudioProject(await zip({ format: 'aitoia-video', version: 7, aspectRatio: '9:16',
+    scenes: [{ media: file, attribution }] }, [{ name: file, blob: png }]), 'video')
+  assert.deepEqual(project.scenes[0].attribution, attribution)
+  assert.equal(project.scenes[0].file, undefined)
+})
+
 test('video restores all three legacy manifest versions and resets retention for recovered media', async () => {
   for (const version of [1, 2, 3]) {
     const file = 'midias/cena-1-referência.png'

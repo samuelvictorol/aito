@@ -15,6 +15,7 @@ const props = defineProps({
   audioSources: { type: Array, default: () => [] },
   saveAudio: Function,
   audioDisabled: Boolean,
+  sceneDisabled: Boolean,
   section: String,
   dark: Boolean,
   active: Boolean,
@@ -76,6 +77,7 @@ function audioBusyChanged(value) {
     <div class="studio-tools__workshop" :inert="audioWorking">
       <AitoStickerWorkshop :studio="studio" :sources="sources" :signed-in="signedIn"
         :account-id="accountId" :wallet-id="walletId" :access="access" :admin-mode="adminMode" :dark="dark"
+        :section="section" :active="active" :scene-disabled="sceneDisabled || audioWorking"
         @login="emit('login')" @wallet="emit('wallet')" @charged="emit('balance')" @busy="creatingChanged"
         @scene="emit('scene', $event)" @reference="emit('reference', $event)" />
     </div>

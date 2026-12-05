@@ -18,6 +18,7 @@ import AitoProjectScenesPanel from 'components/AitoProjectScenesPanel.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
 import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
 import AitoGiphyReferences from 'components/AitoGiphyReferences.vue'
+import AitoHiggsfieldTrending from 'components/AitoHiggsfieldTrending.vue'
 import AitoStudioGenerationFooter from 'components/AitoStudioGenerationFooter.vue'
 import AitoVideoUpscale from 'components/AitoVideoUpscale.vue'
 import AitoVoiceClone from 'components/AitoVoiceClone.vue'
@@ -29,6 +30,7 @@ import { aitoTokenCost, aitoTokens, usd, useAitoIA } from 'src/composables/useAi
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
 import { studioGenerationMode, studioVideoModels, videoAspectPreview, videoCatalog, videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
+import { giphyAttribution, linkedGiphyScene } from 'src/services/aitoiaGiphyAttribution'
 import { readAnswer } from 'src/services/aitoiaChat'
 import { fileFromImage } from 'src/services/aitoiaArtifacts'
 import { animateMotionArtwork, fitMotionImage, maxMotionArtwork, motionArtworkFile, motionArtworkTypes, prepareMotionReference, readMotionBackground } from 'src/services/aitoiaMotionArtwork'
@@ -646,6 +648,23 @@ function chooseTool(id) {
   changeGenerationMode(id)
   chooseEditorTab('ai')
 }
+function openComposerForSelectedTool(previousTool) {
+  // Only explicit selections of a different tool reveal its fixed form. Route
+  // loads, project restoration and repeated clicks retain the user's choice.
+  if (previousTool === activeTool.value || !(composerVisible.value || (tab.value === 'ai' && remakeMode.value))) return
+  composerFullscreen.value = false
+  composerOpen.value = true
+}
+function selectEditorTab(value) {
+  const previousTool = activeTool.value
+  chooseEditorTab(value === 'ai' ? lastAiTool : value)
+  openComposerForSelectedTool(previousTool)
+}
+function selectStudioTool(id) {
+  const previousTool = activeTool.value
+  chooseTool(id)
+  openComposerForSelectedTool(previousTool)
+}
 async function showMasterPreview() {
   if (!mayEdit.value) return
   previewMode.value = 'all'
@@ -715,10 +734,25 @@ async function saveExtractedSound({ file, title }) {
     throw Error(storageError.value)
   }
 }
-async function addStickerScene(file) {
-  if (!mayEdit.value || !activeId.value || !signedIn.value) return
-  await run('media', signal => insertClip(file, signal))
-  if (tab.value === 'scenes') chooseEditorTab('scenes')
+async function addStickerScene(input) {
+  const file = input?.file || input
+  const attribution = giphyAttribution(input?.source, input?.title)
+  if (input?.source?.provider === 'GIPHY' && !attribution?.id) {
+    notify({ type: 'warning', message: 'Não foi possível vincular esta mídia à origem GIPHY.' }); return
+  }
+  if (!signedIn.value) { showAuth('login'); return }
+  if (!mayEdit.value || !activeId.value || busy.value || projectLoading.value) {
+    notify({ type: 'warning', message: 'Abra um projeto disponível para salvar a cena.' }); return
+  }
+  const owner = accountId.value, project = activeId.value
+  await run('media', async signal => {
+    await insertClip(file, signal, attribution ? { kind: 'giphy', attribution } : undefined)
+    if (signal.aborted || !mounted || accountId.value !== owner || activeId.value !== project) return
+    await saveProject()
+    if (storageError.value) throw Error(storageError.value)
+    notify({ type: 'positive', message: notice.value || 'Cena salva no projeto.' })
+  })
+  if (tab.value === 'scenes' && accountId.value === owner && activeId.value === project) chooseEditorTab('scenes')
 }
 async function useStickerReference(file) {
   if (!mayEdit.value || !activeId.value || !signedIn.value) return
@@ -1283,7 +1317,8 @@ function selectScene(id) {
   seek(segment?.start || 0)
 }
 function editScene(values, id = sceneId.value) {
-  replaceScenes(scenes.value.map(scene => scene.id === id ? { ...scene, ...values } : scene))
+  replaceScenes(scenes.value.map(scene => scene.id === id ? { ...scene,
+    ...('media' in values && values.media !== scene.media ? { attribution: null } : {}), ...values } : scene))
 }
 function replaceScenes(next, { remember = true } = {}) {
   const previous = new Set([scenes.value, ...history.value].flatMap(list => list.map(scene => scene.media)))
@@ -2583,7 +2618,8 @@ async function insertClip(file, signal, clip) {
     throw new Error(`O clipe precisa de ${segments.length} cenas livres na linha do tempo.`)
   }
   const appended = segments.map(segment => freshScene({ ...segment, media, cut: media.isVideo,
-    clipId: clip?.sourceClipId || clip?.id || null, expiresAt: retainedClipExpiry(clip), kind: clip?.kind }))
+    clipId: clip?.sourceClipId || clip?.id || null, expiresAt: retainedClipExpiry(clip), kind: clip?.kind,
+    ...(clip?.attribution && { attribution: giphyAttribution(clip.attribution) }) }))
   const index = clip?.afterSceneId ? base.findIndex(scene => scene.id === clip.afterSceneId) + 1 : 0
   replaceScenes(index ? [...base.slice(0, index), ...appended, ...base.slice(index)] : [...base, ...appended])
   tab.value = 'scenes'
@@ -2610,7 +2646,7 @@ async function archiveProject() {
       promptComponentIds: promptComponentIds.value, masterComponentIds: masterComponentIds.value,
       expiresAt: activeProject.value?.expiresAt,
       scenes: scenes.value.map(({ media, ...scene }, index) => ({
-        ...scene, media: unavailableScene(scene) ? undefined : add(media?.file, `cena-${index + 1}`),
+        ...scene, media: linkedGiphyScene(scene) || unavailableScene(scene) ? undefined : add(media?.file, `cena-${index + 1}`),
       })),
       narration: { text: narrationText.value, media: add(narration.value?.file, 'locucao') },
       components: projectComponents.value.map(({ file, files, ...item }, index) => ({ ...item,
@@ -2704,7 +2740,7 @@ function setProjectColor(color) {
 
 function snapshotProject() {
   return { title: projectTitle.value, projectColor: projectColor.value, formatId: formatId.value, sceneId: sceneId.value,
-    scenes: scenes.value.map(({ media, ...scene }) => ({ ...scene, file: media?.file })),
+    scenes: scenes.value.map(({ media, ...scene }) => ({ ...scene, file: linkedGiphyScene(scene) ? undefined : media?.file })),
     narrationText: narrationText.value, narration: narration.value?.file, recording: recording.value?.blob,
     prompt: prompt.value, scriptPrompt: scriptPrompt.value, masterScript: masterScript.value, sceneScripts: sceneScripts.value,
     storyboard: storyboardDraft.value,
@@ -2727,18 +2763,54 @@ async function restoreProject(project, signal) {
   setProjectColor(project?.projectColor)
   if (!Array.isArray(project?.scenes)) return
   const localMedia = new Map()
+  const giphyMedia = new Map()
   let opened = false
   try {
-    for (const { file, expiresAt } of project.scenes) {
-      if (!file || localMedia.has(file) || (expiresAt && expiresAt <= Date.now())) continue
+    for (const { file, expiresAt, attribution } of project.scenes) {
+      if (!file || giphyAttribution(attribution)?.id || localMedia.has(file) || (expiresAt && expiresAt <= Date.now())) continue
       try { localMedia.set(file, await openStudioMedia(file, 0, signal)) }
       catch { signal.throwIfAborted(); localMedia.set(file, null) }
+    }
+    // GIPHY scenes retain an item ID, not a cached media asset. Re-resolve the
+    // selected item through the public API on project open, respecting removals.
+    const giphySources = new Map(project.scenes.flatMap(scene => {
+      const source = giphyAttribution(scene.attribution)
+      return source?.id ? [[source.id, source]] : []
+    }))
+    if (giphySources.size && signedIn.value) {
+      const { resolveGiphyScene } = await import('src/services/aitoGiphyMedia')
+      const access = wallet.access()
+      const discoveryKey = api.get('/giphy/discovery-config', { withCredentials: false, signal }).then(response => response.data?.data?.apiKey)
+      let conversionQueue = Promise.resolve()
+      // The free MP4 converter has one processing slot per account. Only GIFs
+      // without an MP4 rendition need it; serialize those requests on restore.
+      const post = (...args) => {
+        const operation = conversionQueue.then(() => { args[2]?.signal?.throwIfAborted(); return access.post(...args) })
+        conversionQueue = operation.catch(() => {})
+        return operation
+      }
+      const files = await Promise.all([...giphySources].map(async ([id, source]) => {
+        try {
+          const file = await resolveGiphyScene(id, { type: source.type, post, loadApiKey: () => discoveryKey, signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]) })
+          return [id, file]
+        } catch { return [id, null] }
+      }))
+      signal.throwIfAborted()
+      let bytes = [...localMedia.values()].reduce((sum, media) => sum + (media?.file?.size || 0), 0)
+      for (const [id, file] of files) {
+        if (!file) continue
+        try { const media = await openStudioMedia(file, bytes, signal); giphyMedia.set(id, media); bytes += file.size }
+        catch { signal.throwIfAborted() }
+      }
     }
     signal.throwIfAborted()
     opened = true
     if (videoFormats.some(item => item.id === project.formatId)) formatId.value = project.formatId
-    replaceScenes(project.scenes.map(({ file, ...scene }) => freshScene({ ...scene, media: localMedia.get(file) || null,
-      missingMedia: scene.missingMedia || Boolean(file && !localMedia.get(file)) })), { remember: false })
+    replaceScenes(project.scenes.map(({ file, ...scene }) => {
+      const attribution = giphyAttribution(scene.attribution)
+      const media = attribution?.id ? giphyMedia.get(attribution.id) || null : localMedia.get(file) || null
+      return freshScene({ ...scene, attribution, media, missingMedia: attribution?.id ? !media : scene.missingMedia || Boolean(file && !media) })
+    }), { remember: false })
     selectScene(scenes.value.some(scene => scene.id === project.sceneId) ? project.sceneId : scenes.value[0]?.id || '')
     narrationText.value = project.narrationText || ''
     if (project.narration) replaceNarration(project.narration)
@@ -2785,7 +2857,7 @@ async function restoreProject(project, signal) {
     const previousJobs = Array.isArray(project.trackedJobs) ? project.trackedJobs : [project.activeJob]
     trackedJobs.value = previousJobs.filter(job => (job?.id || job?.requestId) && !wasRemovedGeneration(job))
   } finally {
-    if (!opened) localMedia.forEach(closeStudioMedia)
+    if (!opened) { localMedia.forEach(closeStudioMedia); giphyMedia.forEach(closeStudioMedia) }
   }
 }
 function expireCurrentMedia() {
@@ -2950,10 +3022,10 @@ onBeforeUnmount(() => {
         <button type="button" class="video-studio__primary" :disabled="!draftReady || atLimit" @click="applyDraft(true)">Criar projeto</button>
       </div>
 
-      <div ref="workspace" class="video-studio__grid" :class="{ 'video-studio__grid--generate': tab === 'ai', 'video-studio__grid--code': tab === 'code', 'video-studio__grid--voice': tab === 'voice', 'video-studio__grid--master': tab === 'scenes' }">
+      <div ref="workspace" class="video-studio__grid" :class="{ 'video-studio__grid--generate': tab === 'ai', 'video-studio__grid--references': composerVisible, 'video-studio__grid--code': tab === 'code', 'video-studio__grid--voice': tab === 'voice', 'video-studio__grid--master': tab === 'scenes' }">
         <nav ref="editorTabs" class="video-studio__tabs" :class="`video-studio__tabs--${primaryTab}`" aria-label="Ferramentas do editor">
           <q-tabs :model-value="primaryTab" :dark="isDark" dense no-caps align="justify" indicator-color="transparent"
-            @update:model-value="value => chooseEditorTab(value === 'ai' ? lastAiTool : value)">
+            @update:model-value="selectEditorTab">
             <q-tab v-for="item in tabs" :key="item.id" :name="item.id" :icon="item.icon" :label="item.label" :disable="!mayEdit" />
           </q-tabs>
         </nav>
@@ -2962,7 +3034,7 @@ onBeforeUnmount(() => {
           studio="video" :active="tab === 'ferramentas'" :dark="isDark" :section="toolsSection"
           :access="wallet.access" :signed-in="signedIn" :admin-mode="adminMode" :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId"
           :sources="stickerProjectSources" :audio-sources="audioProjectSources" :save-audio="saveExtractedSound"
-          :audio-disabled="Boolean(busy) || projectLoading" @login="showAuth('login')" @wallet="showWallet"
+          :audio-disabled="Boolean(busy) || projectLoading" :scene-disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId" @login="showAuth('login')" @wallet="showWallet"
           @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event"
           @edit-reel="openReelCutter" @scene="addStickerScene" @reference="useStickerReference">
           <template #project>
@@ -3010,7 +3082,7 @@ onBeforeUnmount(() => {
               @dragstart="dragItem = scene.id; $event.dataTransfer.setData('text/plain', scene.id)" @dragend="cancelDrag"
               @dragover.prevent="dragTarget = scene.id" @drop="dragItem && finishDrag(scene.id)" @click="selectScene(scene.id)">
               <span class="video-studio__scene-thumb"><img v-if="scene.media?.poster || (scene.media && !scene.media.isVideo)" :src="scene.media.poster || scene.media.url" alt="" loading="lazy" /><q-icon v-else :name="scene.media ? 'mdi-filmstrip' : 'mdi-image-outline'" size="20px" /></span>
-              <span class="video-studio__scene-label"><strong>{{ scene.heading || (scene.kind === 'transition' ? 'Transição' : `Cena ${index + 1}`) }}</strong><small>{{ durationLabel(start) }} · {{ (end - start).toFixed(1) }} s</small><small v-if="unavailableScene(scene)">Mídia indisponível</small></span>
+              <span class="video-studio__scene-label"><strong>{{ scene.heading || (scene.kind === 'transition' ? 'Transição' : `Cena ${index + 1}`) }}</strong><small>{{ durationLabel(start) }} · {{ (end - start).toFixed(1) }} s</small><small v-if="scene.attribution">GIPHY · {{ scene.attribution.creator }}</small><small v-if="unavailableScene(scene)">Mídia indisponível</small></span>
             </button>
             <span v-if="index < scenes.length - 1" class="video-studio__transition-slot">
               <button type="button" class="video-studio__transition-add" :aria-label="`Adicionar transição entre cenas ${index + 1} e ${index + 2}`"
@@ -3024,9 +3096,9 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <nav v-if="primaryTab === 'ai'" class="video-studio__generation-toolbar" aria-label="Ferramentas de vídeo">
+        <nav v-if="primaryTab === 'ai'" class="video-studio__generation-toolbar aito-ai-theme-inverse" aria-label="Ferramentas de vídeo">
           <div v-grab-scroll class="video-studio__generation-modes" role="group" aria-label="Escolher ferramenta de vídeo">
-            <button v-for="item in studioTools" :key="item.id" class="video-studio__secondary" :class="{ 'video-studio__remake-button': item.id === 'remake' }" type="button" :aria-pressed="activeTool === item.id" :disabled="!mayEdit" @click="chooseTool(item.id); $event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })">
+            <button v-for="item in studioTools" :key="item.id" class="video-studio__secondary" :class="{ 'video-studio__remake-button': item.id === 'remake' }" type="button" :aria-pressed="activeTool === item.id" :disabled="!mayEdit" @click="selectStudioTool(item.id); $event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })">
               <q-icon :name="item.icon" size="19px" /> {{ item.label }}
             </button>
           </div>
@@ -3090,6 +3162,7 @@ onBeforeUnmount(() => {
               <h2>Editar cena {{ scenes.findIndex(scene => scene.id === sceneId) + 1 }}</h2>
               <input ref="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,video/*" hidden @change="fileFrom($event, attach)" />
               <button class="video-studio__drop" type="button" :disabled="!mayEdit" @dragover.prevent @drop.prevent="attach($event.dataTransfer.files[0])" @click="imageInput?.click()"><q-icon name="mdi-image-plus-outline" size="24px" /><span><strong>{{ selectedScene.media?.file.name || 'Adicionar imagem ou vídeo' }}</strong><small>{{ busy === 'media' ? 'Abrindo arquivo…' : 'Clique, arraste ou cole uma imagem.' }}</small></span></button>
+              <p v-if="selectedScene.attribution" class="video-studio__hint">Fonte: <a :href="selectedScene.attribution.href" target="_blank" rel="noopener noreferrer">GIPHY · {{ selectedScene.attribution.creator }} <q-icon name="mdi-arrow-top-right" aria-hidden="true" /></a><template v-if="selectedScene.attribution.id && selectedScene.missingMedia"> · Mídia indisponível na origem. Reabra o projeto para consultar novamente ou substitua o arquivo.</template></p>
               <div class="video-studio__actions">
                 <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="createForScene"><q-icon name="mdi-creation-outline" size="18px" /> Gerar vídeo com IA</button>
                 <button v-if="selectedScene.media" class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="removeMedia"><q-icon name="mdi-close" size="18px" /> Remover mídia</button>
@@ -3212,13 +3285,17 @@ onBeforeUnmount(() => {
           <p v-if="!signedIn" class="video-studio__hint"><q-icon name="mdi-shield-lock-outline" size="17px" /> Entre para salvar projetos por até 7 dias.</p>
         </section>
       </div>
+      <AitoHiggsfieldTrending v-if="composerVisible" :key="'hf-trending:' + accountId + ':' + activeId"
+        :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
+        @login="showAuth('login')" @source="addStickerScene" />
       <AitoMarketingStyles v-if="composerVisible"
         v-model="prompt" medium="scene" :disabled="!mayEdit || Boolean(busy)" @applied="openGenerationComposer" />
       <AitoGiphyReferences v-if="composerVisible" :key="'giphy-refs:' + accountId + ':' + activeId"
         :format="gifSlot?.type === 'image' ? 'image' : 'video'" :access="wallet.access" :signed-in="signedIn"
         :disabled="!mayEdit || Boolean(busy) || preparingGif || optionsLoading || !gifSlot"
+        :scene-disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
         :disabled-reason="!gifSlot && !optionsLoading ? 'Escolha um modelo com espaço para mais uma referência.' : ''"
-        @login="showAuth('login')" @source="useGiphyReference" />
+        @login="showAuth('login')" @source="useGiphyReference" @scene="addStickerScene" @open="chooseEditorTab('ferramentas', 'giphy')" />
     </main>
     </q-page-container>
     <AitoStudioGenerationFooter v-if="composerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" model-note
@@ -3528,7 +3605,7 @@ onBeforeUnmount(() => {
           <template v-if="componentForm">
             <p v-if="componentError" role="alert" class="video-studio__notice video-studio__notice--error">{{ componentError }}</p>
             <label>Nome<input :value="componentForm.title" maxlength="80" @input="updateComponentForm({ title: $event.target.value })" /></label>
-            <label>Descrição ou prompt<textarea :value="componentForm.prompt" rows="3" maxlength="20000" @input="updateComponentForm({ prompt: $event.target.value })" /></label>
+            <label>Descrição<textarea :value="componentForm.prompt" rows="3" maxlength="20000" @input="updateComponentForm({ prompt: $event.target.value })" /></label>
             <label v-if="componentType === voiceComponentType">Adicionar referência de voz
               <input type="file" accept="audio/*,.mp3,.wav,.m4a" :disabled="componentLoading" @change="fileFrom($event, setComponentVoice)" />
             </label>
@@ -3747,7 +3824,7 @@ onBeforeUnmount(() => {
 .video-studio__scene-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .video-studio__scene-label { display: grid; min-width: 0; gap: 1px; }
 .video-studio__scene-label strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; }
-.video-studio__scene-label small { font-size: .72rem; }
+.video-studio__scene-label small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; }
 .video-studio__scenes button[aria-pressed=true] { border-color: var(--aito-ai-accent-strong); background: var(--aito-ai-accent-soft); color: var(--aito-ai-accent); }
 .video-studio__scenes .video-studio__scene-drop { border-color: var(--aito-ai-gold); box-shadow: -3px 0 var(--aito-ai-gold); }
 .video-studio__transition-slot { display: grid; flex: 0 0 auto; align-items: center; }
@@ -3792,7 +3869,11 @@ onBeforeUnmount(() => {
 .video-studio__clip-empty { display: grid; min-height: 160px; gap: 8px; padding: 14px; align-content: center; justify-items: center; border: 1px dashed var(--aito-ai-line); border-radius: 10px; color: var(--aito-ai-muted); background: var(--aito-ai-panel); text-align: center; }
 .video-studio__queued-clip { display: grid; gap: 7px; justify-items: start; margin: 8px 0; padding: 10px; border: 1px solid var(--aito-ai-line); border-radius: 8px; }
 .video-studio__generation-modes, .video-studio__clip-list { display: flex; flex-wrap: wrap; gap: 7px; }
-.video-studio__generation-toolbar { grid-column: 1 / -1; grid-row: 2; position: sticky; top: calc(var(--video-header-height) + var(--video-tabs-height, 56px) + 10px); z-index: 10; min-width: 0; padding: 8px; border: 1px solid var(--aito-ai-line); border-radius: 12px; background: var(--aito-ai-panel); box-shadow: 0 5px 18px var(--aito-ai-shadow); }
+.video-studio__generation-toolbar { grid-column: 1 / -1; grid-row: 2; position: sticky; top: calc(var(--video-header-height) + var(--video-tabs-height, 56px) + 10px); z-index: 10; min-width: 0; padding: 8px; border: 1px solid var(--aito-ai-line); border-radius: 12px; background: var(--aito-ai-surface); box-shadow: 0 5px 18px var(--aito-ai-shadow); }
+/* Only the catalog sits above the reference galleries. Its navigation should
+   scroll out of view with the catalog, leaving the galleries unobstructed.
+   Modes without galleries keep the sticky navigation. */
+.video-studio__grid--references > :is(.video-studio__tabs, .video-studio__generation-toolbar) { position: static; }
 .video-studio__generation-modes { margin: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--aito-scrollbar-thumb, var(--aito-ai-line)) transparent; padding-bottom: 3px; scroll-padding-inline: 5px; }
 .video-studio__generation-modes > button { flex: none; white-space: nowrap; }
 @media (pointer: fine) {

@@ -7,6 +7,7 @@ import { readSubtitleRegion } from './aitoiaSubtitleRemoval.js'
 import { normalizeComponent, filesForComponent, MAX_COMPONENT_FILES } from './aitoiaComponentReferences.js'
 import { importStoryboard } from './aitoiaStoryboard.js'
 import { maxStudioAudioBytes, soundComponentType } from './aitoiaStudioAudio.js'
+import { giphyAttribution } from './aitoiaGiphyAttribution.js'
 
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
 const artworkTypes = [...imageTypes, 'image/gif']
@@ -133,11 +134,13 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
   const scriptRows = rows(manifest.plan?.scenes, maxStudioScenes)
   const scriptIds = new Map(scriptRows.filter(item => typeof item?.id === 'string').map(item => [item.id, uuid()]))
   const scenes = await Promise.all(rows(manifest.scenes, maxStudioScenes).map(async scene => {
-    const asset = await file(scene.media, [...artworkTypes, ...videoTypes])
+    const attribution = giphyAttribution(scene.attribution)
+    const asset = attribution?.id ? undefined : await file(scene.media, [...artworkTypes, ...videoTypes])
     return { id: uuid(), heading: text(scene.heading, 140), caption: text(scene.caption, 500), file: asset,
       duration: Number.isFinite(scene.duration) ? Math.max(.01, scene.duration) : 5,
       offset: Number.isFinite(scene.offset) ? Math.max(0, scene.offset) : 0,
       cut: Boolean(scene.cut), kind: text(scene.kind, 40), clipId: clipIds.get(scene.clipId), scriptId: scriptIds.get(scene.scriptId),
+      attribution,
       missingMedia: !asset && Boolean(scene.missingMedia || scene.expiresAt) }
   }))
   const componentTypes = rows(manifest.componentTypes, manifest.version >= 7 ? 22 : 20).map(type => text(type, 32)).filter(Boolean)

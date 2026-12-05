@@ -1,0 +1,29 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { studioStyles } from '../src/data/studioStyleReferences.js'
+
+test('every studio style reference has a local WebP thumbnail and reusable image and scene prompts', async () => {
+  assert.equal(new Set(studioStyles.map(style => style.id)).size, studioStyles.length)
+  for (const style of studioStyles) {
+    assert.ok(style.label && style.imagePrompt?.length > 50 && style.scenePrompt?.length > 50, style.id)
+    const image = await readFile(new URL(`../public/marketing-estilos/${style.id}.webp`, import.meta.url))
+    assert.equal(image.toString('ascii', 0, 4), 'RIFF')
+    assert.equal(image.toString('ascii', 8, 12), 'WEBP')
+  }
+  assert.ok(studioStyles.some(style => style.id === 'massinha'))
+  assert.ok(studioStyles.some(style => style.id === 'ukiyo-e'))
+})
+
+test('Higgsfield Trending is above the styles and both references can save a scene in the video project', async () => {
+  const page = await readFile(new URL('../src/pages/AitoIAVideoStudioPage.vue', import.meta.url), 'utf8')
+  const trending = page.indexOf('<AitoHiggsfieldTrending')
+  const styles = page.indexOf('<AitoMarketingStyles')
+  assert.ok(trending > 0 && styles > trending)
+  assert.match(page, /<AitoHiggsfieldTrending[\s\S]*?@source="addStickerScene"/)
+  assert.match(page, /<AitoGiphyReferences[\s\S]*?@scene="addStickerScene" @open="chooseEditorTab\('ferramentas', 'giphy'\)"/)
+  assert.match(page, /async function addStickerScene[\s\S]*?await insertClip\(file, signal,[\s\S]*?await saveProject\(\)/)
+  assert.match(page, /file: linkedGiphyScene\(scene\) \? undefined : media\?\.file/)
+  assert.match(page, /media: linkedGiphyScene\(scene\) \|\| unavailableScene\(scene\) \? undefined/)
+  assert.match(page, /resolveGiphyScene\(id, \{ type: source.type, post, loadApiKey/)
+})

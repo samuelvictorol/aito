@@ -6,15 +6,25 @@ import { stickerRequestId } from 'src/services/aitoStickerIntent'
 
 const props = defineProps({ access: { type: Function, required: true }, signedIn: Boolean, accountId: String,
   walletId: { type: String, default: 'web' }, studio: { type: String, default: 'video' },
-  sources: { type: Array, default: () => [] }, initial: Object, adminMode: Boolean, dark: Boolean })
+  sources: { type: Array, default: () => [] }, initial: Object, adminMode: Boolean, dark: Boolean,
+  section: String, active: { type: Boolean, default: true }, sceneDisabled: Boolean })
 const emit = defineEmits(['login', 'scene', 'reference', 'charged', 'busy', 'wallet'])
 const stickerFee = 1000
 const feeLabel = stickerFee.toLocaleString('pt-BR') + ' AitoTokens'
 const confirmFee = ref(false), insufficient = ref(false), galleryOpen = ref(true)
 const galleryVisited = ref(true), stickerOpen = ref(true), editorSection = ref(null)
 const galleryView = ref('discover')
+const gallerySection = ref(null)
 const galleryTabs = [{ label: 'Explorar', value: 'discover', icon: 'mdi-compass-outline' }, { label: 'Publicações', value: 'posts', icon: 'mdi-image-multiple-outline' }]
 watch(galleryOpen, open => { if (open) galleryVisited.value = true })
+watch([() => props.active, () => props.section], async ([active, section]) => {
+  if (!active || section !== 'giphy') return
+  galleryOpen.value = true
+  galleryView.value = 'discover'
+  await nextTick()
+  if (props.active && props.section === 'giphy') gallerySection.value?.scrollIntoView({ block: 'start',
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}, { immediate: true, flush: 'post' })
 const source = shallowRef(null), soundtrack = shallowRef(null), result = shallowRef(null), staticResult = ref(false)
 const url = ref(''), resultUrl = ref(''), clipPreviewUrl = ref(''), input = ref(null), preview = ref(null)
 const mode = ref('sticker'), start = ref(0), length = ref(5), audioStart = ref(0), knownLength = ref(0)
@@ -299,6 +309,7 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
   </div>
   </q-expansion-item>
   </div>
+  <div ref="gallerySection" class="sticker-giphy-section">
   <q-expansion-item v-model="galleryOpen" :dark="dark" class="sticker-panel sticker-panel--giphy">
     <template #header>
       <q-item-section avatar><img class="sticker-giphy-brand" src="/giphy-attribution-horizontal.png" alt="Powered by GIPHY" width="132" height="28" /></q-item-section>
@@ -306,7 +317,9 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
     </template>
     <div v-if="galleryVisited" class="sticker-giphy-content">
       <q-btn-toggle v-model="galleryView" no-caps unelevated :options="galleryTabs" :disable="!!busy" toggle-color="teal-8" :color="dark ? 'grey-9' : 'grey-2'" :text-color="dark ? 'white' : 'grey-9'" />
-      <AitoGiphyGallery v-show="galleryView === 'discover'" :access="access" :signed-in="signedIn" :disabled="!!busy" @login="emit('login')" @source="item => setSource(item, true)" />
+      <AitoGiphyGallery v-show="galleryView === 'discover'" :access="access" :signed-in="signedIn" :disabled="!!busy"
+        :active="active && galleryOpen && galleryView === 'discover'" :save-scenes="studio === 'video'" :scene-disabled="!!busy || sceneDisabled"
+        @login="emit('login')" @source="item => setSource(item, true)" @scene="emit('scene', $event)" />
       <section v-if="galleryView === 'posts'" class="sticker-posts">
         <label v-if="adminMode">Exibir<select v-model="feed"><option value="gallery">Galeria AitoSoftwares</option><option value="mine">Minhas publicações</option></select></label>
         <p v-if="!posts.length && !morePosts">Nenhuma publicação por aqui ainda.</p>
@@ -319,6 +332,7 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
       </section>
     </div>
   </q-expansion-item>
+  </div>
   <p v-if="error || status" class="sticker-status" role="status">{{ error || status }}</p>
   <q-btn v-if="insufficient" flat no-caps icon="mdi-wallet-outline" :label="walletId === 'platform' ? 'Ver carteira' : 'Recarregar AitoTokens'" @click="emit('wallet')" />
   <q-dialog v-model="confirmFee"><q-card class="sticker-art aito-ai-theme" role="document">
@@ -346,6 +360,7 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
 .sticker-banner-subtitle{margin-top:.3rem;color:#d1fae5;font-size:.84rem}
 .sticker-audio-badge{display:flex;align-items:center;gap:.4rem;border:1px solid #ffffff73;background:#ffffff20;border-radius:999px;padding:.4rem .7rem;font-weight:650;white-space:nowrap}
 .sticker-giphy-brand{display:block;width:clamp(100px,16vw,145px);height:auto;object-fit:contain}
+.sticker-giphy-section{min-width:0;scroll-margin-top:calc(var(--video-header-height,58px) + var(--video-tabs-height,0px) + 12px)}
 .sticker-giphy-content{display:grid;gap:1rem;padding:1rem clamp(.85rem,2vw,1.35rem) 1.15rem;min-width:0}
 .sticker-giphy-content>.q-btn-group{justify-self:start;max-width:100%}
 .sticker-actions,.sticker-publish,.sticker-posts li{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}

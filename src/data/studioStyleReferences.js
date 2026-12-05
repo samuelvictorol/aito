@@ -59,4 +59,14 @@ export const studioStyles = [
     imagePrompt: 'Retrate o sujeito em um cenário de dark fantasy sob luar violeta. Preserve seus traços e acessórios e acrescente armadura escura com ornamentos de metal. Componha ruínas góticas, árvores retorcidas e névoa entre as silhuetas. Use contraluz frio e pequenas centelhas quentes para distinguir os planos.',
     scenePrompt: 'Encene a ação como dark fantasy em uma ruína gótica. A câmera avança de entre as árvores até revelar o sujeito sob o luar violeta. Faça a névoa envolver a armadura e espalhe algumas centelhas no vento. Durante o movimento principal, preserve o peso do metal e os reflexos frios nos ornamentos.',
   },
+  {
+    id: 'massinha', label: 'Stop motion · Massinha',
+    imagePrompt: 'Recrie o sujeito como uma miniatura artesanal de massinha de modelar, preservando a pose, as proporções, as cores e os acessórios. Modele o volume com formas arredondadas, texturas táteis e pequenas marcas de dedos. Use iluminação difusa de estúdio, fundo de papel creme e sombras suaves que revelem a escala da maquete.',
+    scenePrompt: 'Anime a cena em stop motion com personagens e cenário de massinha de modelar. Preserve as formas, as cores e os acessórios do sujeito. Faça os gestos avançarem quadro a quadro com antecipação e pequenos saltos entre poses. Mostre a textura artesanal, marcas de dedos e sombras consistentes de um cenário em miniatura.',
+  },
+  {
+    id: 'ukiyo-e', label: 'Xilogravura japonesa · Ukiyo-e',
+    imagePrompt: 'Reinterprete a referência como uma xilogravura japonesa ukiyo-e. Preserve o sujeito, a pose e os acessórios com linhas de tinta elegantes, cores chapadas, pigmentos terracota e índigo e textura de papel washi. Use hachuras delicadas de madeira entalhada, composição simples e áreas de papel aparente, sem texto ou assinatura.',
+    scenePrompt: 'Anime a cena como uma xilogravura japonesa ukiyo-e em movimento, com contornos de nanquim e pigmentos chapados sobre papel washi. Preserve a identidade e os acessórios do sujeito; separe cenário e personagem em camadas de paralaxe. Use deslocamentos suaves e texturas de impressão consistentes, sem inscrições ou marcas adicionais.',
+  },
 ]

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { GiphyFetch } from '@giphy/js-fetch-api'
 import { api } from 'boot/axios'
+import { downloadGiphyMedia, giphyImageUrl, giphyMediaUrl, giphyPosterUrl, giphySceneSource, giphyVideoUrl, prepareGiphyScene } from 'src/services/aitoGiphyMedia'
 
 const props = defineProps({
   access: { type: Function, required: true },
@@ -10,8 +11,11 @@ const props = defineProps({
   referenceFormat: { type: String, validator: value => ['image', 'video'].includes(value) },
   disabled: Boolean,
   disabledReason: String,
+  active: { type: Boolean, default: true },
+  saveScenes: Boolean,
+  sceneDisabled: Boolean,
 })
-const emit = defineEmits(['login', 'open', 'source'])
+const emit = defineEmits(['login', 'open', 'source', 'scene'])
 const query = ref('')
 const type = ref('gifs')
 const filters = [{ id: 'gifs', label: 'GIFs' }, { id: 'videos', label: 'Clips' }, { id: 'stickers', label: 'Figurinhas' }]
@@ -20,6 +24,8 @@ const chosen = shallowRef(null)
 const error = ref('')
 const pickError = ref('')
 const picking = ref(false)
+const sceneError = ref('')
+const pickingSceneId = ref('')
 const message = ref('')
 const loading = ref(false)
 const hasNext = ref(false)
@@ -30,10 +36,10 @@ let client, observer, timer, offset = 0, epoch = 0, mediaRequest
 let sizeObserver, impressionObserver
 const observedItems = new WeakMap()
 const title = item => item.title || item.alt_text || 'Animação'
-const poster = item => item.images?.fixed_width?.url || item.images?.original?.url
-const movie = item => item.video?.assets?.source?.url || item.video?.assets?.['720p']?.url || item.images?.original?.mp4
+const poster = giphyPosterUrl
+const movie = giphyVideoUrl
 const creator = item => item.user?.display_name || item.username || 'GIPHY'
-const external = computed(() => chosen.value?.url || '')
+const external = computed(() => giphyMediaUrl(chosen.value?.url))
 function tileStyle(item) {
   const rendition = item.images?.fixed_width
   const aspect = Number(rendition?.height) / Number(rendition?.width) || .8
@@ -110,6 +116,7 @@ watch([query, type], () => {
   timer = setTimeout(more, query.value ? 350 : 0)
 }, { immediate: true })
 watch(() => props.signedIn, signedIn => { if (!signedIn) close() })
+watch(() => props.active, active => { if (!active) close() })
 watch(sentinel, async el => {
   observer?.disconnect()
   if (!el || typeof IntersectionObserver === 'undefined') return
@@ -118,6 +125,7 @@ watch(sentinel, async el => {
   observer.observe(el)
 })
 function preview(item) {
+  if (picking.value) return
   chosen.value = item; pickError.value = ''; message.value = ''; track(item, 'onclick')
 }
 function close() { mediaRequest?.abort(); chosen.value = null }
@@ -127,37 +135,41 @@ async function copyLink() {
   try { await navigator.clipboard.writeText(external.value); message.value = 'Link copiado.' }
   catch { message.value = 'Abra o original para copiar o link.' }
 }
-async function pick() {
+async function pick(item = chosen.value, destination = 'source', fromCard = false) {
   if (!props.signedIn) return requestLogin()
-  const item = chosen.value
-  if (!item || props.disabled || picking.value) return
+  const scene = destination === 'scene'
+  const selectedSource = item && scene ? giphySceneSource(item, type.value) : null
+  const blocked = () => !props.active || (scene ? !props.saveScenes || props.sceneDisabled : props.disabled)
+  if (!item || blocked() || picking.value) return
+  if (fromCard) track(item, 'onclick')
   const access = props.access()
   const controller = new AbortController()
-  mediaRequest = controller; picking.value = true; pickError.value = ''
+  mediaRequest = controller; picking.value = true; pickError.value = ''; sceneError.value = ''
+  pickingSceneId.value = scene ? item.id : ''
   try {
-    const image = item.images?.original?.url || item.images?.fixed_width?.url
-    const url = props.referenceFormat === 'image' ? image : movie(item) || image
-    if (!url) throw Error('Esta mídia não está disponível.')
-    const res = await fetch(url, { credentials: 'omit', signal: controller.signal })
-    if (!res.ok) throw Error('O GIPHY não liberou este arquivo para importação.')
-    const max = 35 * 1024 * 1024
-    if (Number(res.headers.get('Content-Length')) > max) throw Error('Escolha uma mídia de até 35 MB.')
-    const blob = await res.blob()
-    if (!blob.size || blob.size > max) throw Error('Escolha uma mídia de até 35 MB.')
-    const contentType = blob.type.split(';')[0]
-    const ext = { 'video/mp4': 'mp4', 'image/webp': 'webp', 'image/gif': 'gif' }[contentType]
-    if (!ext) throw Error('Este formato não está disponível para edição.')
-    let file = new File([blob], 'giphy-' + item.id + '.' + ext, { type: contentType })
-    if (props.referenceFormat === 'video' && ext === 'gif') {
+    // Saving a scene is independent from the current AI reference slots. Prefer the
+    // original MP4 so the animation and, for Clips, its sound survive import.
+    let file = await downloadGiphyMedia(item, { imageOnly: !scene && props.referenceFormat === 'image', clipOnly: selectedSource?.type === 'clip', signal: controller.signal })
+    if (scene) {
+      if (controller.signal.aborted || !access.current() || blocked()) return
+      file = await prepareGiphyScene(file, { post: access.post, signal: controller.signal })
+    } else if (props.referenceFormat === 'video' && file.type === 'image/gif') {
       const { visualComponentFile } = await import('src/services/aitoiaComponentMedia')
       file = await visualComponentFile(file, { signal: controller.signal })
     }
-    if (chosen.value !== item || controller.signal.aborted || !props.signedIn || !access.current() || props.disabled) return
+    if ((!fromCard && chosen.value !== item) || controller.signal.aborted || !props.signedIn || !access.current() || blocked()) return
     track(item, 'onsent')
-    emit('source', { file, title: title(item), origin: 'giphy' })
-    chosen.value = null
-  } catch (e) { if (!controller.signal.aborted) pickError.value = e.message }
-  finally { if (mediaRequest === controller) picking.value = false }
+    if (scene) emit('scene', { file, title: title(item), source: selectedSource })
+    else emit('source', { file, title: title(item), origin: 'giphy' })
+    if (chosen.value === item) chosen.value = null
+  } catch (e) {
+    if (!controller.signal.aborted) {
+      if (fromCard) sceneError.value = e.message || 'Não foi possível preparar esta cena.'
+      else pickError.value = e.message
+    }
+  } finally {
+    if (mediaRequest === controller) { picking.value = false; pickingSceneId.value = '' }
+  }
 }
 onBeforeUnmount(() => { ++epoch; clearTimeout(timer); observer?.disconnect(); sizeObserver?.disconnect(); impressionObserver?.disconnect(); mediaRequest?.abort() })
 </script>
@@ -169,10 +181,21 @@ onBeforeUnmount(() => { ++epoch; clearTimeout(timer); observer?.disconnect(); si
       <a href="https://giphy.com" target="_blank" rel="noopener noreferrer" class="giphy-brand"><img src="/giphy-attribution.gif" alt="Powered by GIPHY" width="100" height="28" /></a>
       <q-btn v-if="compact" flat dense no-caps icon-right="mdi-arrow-top-right" label="Abrir biblioteca" @click="emit('open')" />
     </div>
+    <p v-if="saveScenes" class="giphy-scene-note">Salve mídias no seu projeto apenas quando você tiver autorização para reutilizá-las.</p>
     <div class="giphy-results" :class="{ 'giphy-results--compact': compact || referenceFormat }">
-      <div ref="grid" class="giphy-grid"><button v-for="item in list" :key="item.id" v-impression="item" :style="tileStyle(item)" type="button" :aria-label="title(item) + ' por ' + creator(item)" @click="preview(item)">
-        <img :src="poster(item)" :alt="title(item)" loading="lazy" decoding="async" :width="item.images?.fixed_width?.width || 200" :height="item.images?.fixed_width?.height || 150" />
-        <span>{{ creator(item) }}</span></button></div>
+      <p v-if="sceneError" class="giphy-state" role="alert">{{ sceneError }}</p>
+      <div ref="grid" class="giphy-grid"><article v-for="item in list" :key="item.id" v-impression="item" class="giphy-tile" :style="tileStyle(item)">
+        <button class="giphy-tile__preview" type="button" :aria-label="title(item) + ' por ' + creator(item)" @click="preview(item)">
+          <img :src="poster(item)" :alt="title(item)" loading="lazy" decoding="async" :width="item.images?.fixed_width?.width || 200" :height="item.images?.fixed_width?.height || 150" />
+          <span>{{ creator(item) }}</span>
+        </button>
+        <button v-if="saveScenes" class="giphy-tile__scene" type="button" :disabled="picking || (signedIn && sceneDisabled)"
+          :aria-label="'Salvar como cena no projeto: ' + title(item)" :aria-busy="pickingSceneId === item.id" @click="pick(item, 'scene', true)">
+          <q-spinner v-if="pickingSceneId === item.id" size="16px" />
+          <q-icon v-else name="mdi-movie-open-plus-outline" size="17px" aria-hidden="true" />
+          <span>Salvar cena</span><q-tooltip>Salvar como cena no projeto</q-tooltip>
+        </button>
+      </article></div>
       <div v-if="error" class="giphy-state" role="status">{{ error }} <q-btn flat dense no-caps label="Tentar novamente" @click="more" /></div>
       <p v-else-if="loading" class="giphy-state" role="status">Buscando…</p>
       <p v-else-if="!list.length && !hasNext" class="giphy-state" role="status">{{ referenceFormat ? 'Nenhum GIF disponível no momento.' : 'Nenhum resultado. Tente outro termo.' }}</p>
@@ -181,11 +204,12 @@ onBeforeUnmount(() => { ++epoch; clearTimeout(timer); observer?.disconnect(); si
     <q-dialog :model-value="!!chosen" @update:model-value="v => { if (!v) close() }">
       <q-card v-if="chosen" class="giphy-detail aito-ai-theme"><div class="giphy-detail-head"><h3>{{ title(chosen) }}</h3><q-btn flat round dense icon="mdi-close" aria-label="Fechar" @click="close" /></div>
         <video v-if="!referenceFormat && movie(chosen)" :src="movie(chosen)" controls playsinline :poster="poster(chosen)" />
-        <img v-else :src="chosen.images?.original?.url || poster(chosen)" :alt="title(chosen)" />
-        <div class="giphy-detail-links"><a :href="external" target="_blank" rel="noopener noreferrer">Ver {{ creator(chosen) }} no GIPHY ↗</a><q-btn v-if="signedIn && !referenceFormat" flat no-caps label="Copiar link" @click="copyLink" /></div>
+        <img v-else :src="giphyImageUrl(chosen) || poster(chosen)" :alt="title(chosen)" />
+        <div class="giphy-detail-links"><a v-if="external" :href="external" target="_blank" rel="noopener noreferrer">Ver {{ creator(chosen) }} no GIPHY ↗</a><q-btn v-if="external && signedIn && !referenceFormat" flat no-caps label="Copiar link" @click="copyLink" /></div>
         <template v-if="signedIn">
           <p v-if="disabled && disabledReason" role="status">{{ disabledReason }}</p>
-          <q-btn unelevated no-caps :label="referenceFormat ? 'Usar como base' : 'Usar no Estúdio'" :disable="disabled" :loading="picking" @click="pick" />
+          <q-btn unelevated no-caps :label="referenceFormat ? 'Usar como base' : 'Usar no Estúdio'" :disable="disabled || picking" :loading="picking && !pickingSceneId" @click="pick()" />
+          <q-btn v-if="saveScenes" outline no-caps icon="mdi-movie-open-plus-outline" label="Salvar como cena no projeto" :disable="sceneDisabled || picking" :loading="!!pickingSceneId" @click="pick(chosen, 'scene')" />
         </template>
         <q-btn v-else unelevated no-caps icon="mdi-login" :label="referenceFormat ? 'Entrar para usar como base' : 'Entrar para usar no Estúdio'" @click="requestLogin" />
         <p v-if="message || pickError" role="status">{{ pickError || message }}</p>
@@ -202,9 +226,13 @@ onBeforeUnmount(() => { ++epoch; clearTimeout(timer); observer?.disconnect(); si
 .giphy-filters button[aria-pressed=true],.giphy-detail>.q-btn{background:var(--aito-ai-accent);color:var(--aito-ai-on-accent)}
 .giphy-brand{margin-inline-start:auto;display:flex}.giphy-brand img{object-fit:contain;background:#101010;border-radius:4px}
 .giphy-results--compact{max-height:21rem;overflow:auto;overscroll-behavior:contain}.giphy-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(9rem,100%),1fr));grid-auto-rows:2px;gap:6px}
-.giphy-grid button{position:relative;overflow:hidden;border:0;border-radius:.55rem;background:var(--aito-ai-panel);cursor:pointer;padding:0;display:block;width:100%}
-.giphy-grid img{display:block;width:100%;height:100%;object-fit:cover}.giphy-grid span{position:absolute;inset:auto 0 0;text-align:start;color:white;background:linear-gradient(transparent,#121212df);padding:1.1rem .5rem .35rem;font-size:.72rem;overflow-wrap:anywhere}
+.giphy-tile{position:relative;min-width:0;overflow:hidden;border-radius:.55rem;background:var(--aito-ai-panel)}
+.giphy-tile__preview{position:relative;overflow:hidden;border:0;background:transparent;cursor:pointer;padding:0;display:block;width:100%;height:100%;text-align:start}
+.giphy-tile img{display:block;width:100%;height:100%;object-fit:cover}.giphy-tile__preview span{position:absolute;inset:auto 0 0;text-align:start;color:white;background:linear-gradient(transparent,#121212df);padding:1.1rem .5rem .35rem;font-size:.72rem;overflow-wrap:anywhere}
+.giphy-tile__scene{position:absolute;top:5px;right:5px;display:flex;align-items:center;justify-content:center;gap:4px;max-width:calc(100% - 10px);min-height:32px;padding:4px 7px;border:1px solid #ffffff70;border-radius:8px;background:#071f1ee0;color:#fff;font:700 .68rem/1.2 var(--aito-ai-font);cursor:pointer;backdrop-filter:blur(6px)}
+.giphy-tile__scene:hover:not(:disabled){background:#146757}.giphy-tile__scene:disabled{opacity:.55;cursor:not-allowed}.giphy-tile button:focus-visible{outline:2px solid #fff;outline-offset:-3px}.giphy-tile__scene span{white-space:nowrap}
 .giphy-state{padding:.6rem;color:var(--aito-ai-muted);text-align:center}.giphy-detail{background:var(--aito-ai-panel);width:min(30rem,95vw);display:grid;gap:.65rem;padding:1rem}.giphy-detail h3{font:700 1.1rem/1.35 var(--aito-ai-font);margin:0;flex:1}.giphy-detail-head{flex-wrap:nowrap}
+.giphy-scene-note{margin:0 0 .55rem;color:var(--aito-ai-muted);font-size:.76rem;line-height:1.35}
 .giphy-detail>img,.giphy-detail>video{width:100%;max-height:48vh;object-fit:contain;background:#101010;border-radius:.55rem}.giphy-detail-links{justify-content:space-between}.giphy-detail a{color:var(--aito-ai-accent-strong)}
-@media(max-width:520px){.giphy-search{flex:1}.giphy-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.giphy-brand{margin-inline-start:0}}
+@media(max-width:520px){.giphy-search{flex:1}.giphy-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.giphy-brand{margin-inline-start:0}.giphy-tile__scene{min-height:34px}}
 </style>
