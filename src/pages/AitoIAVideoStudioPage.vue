@@ -18,7 +18,8 @@ import AitoProjectScenesPanel from 'components/AitoProjectScenesPanel.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
 import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
 import AitoGiphyReferences from 'components/AitoGiphyReferences.vue'
-import AitoHiggsfieldTrending from 'components/AitoHiggsfieldTrending.vue'
+import AitoTrendingVideos from 'components/AitoTrendingVideos.vue'
+import { downloadTrendingVideo } from 'src/services/aitoTrendingVideos'
 import AitoStudioGenerationFooter from 'components/AitoStudioGenerationFooter.vue'
 import AitoVideoUpscale from 'components/AitoVideoUpscale.vue'
 import AitoVoiceClone from 'components/AitoVoiceClone.vue'
@@ -753,6 +754,32 @@ async function addStickerScene(input) {
     notify({ type: 'positive', message: notice.value || 'Cena salva no projeto.' })
   })
   if (tab.value === 'scenes' && accountId.value === owner && activeId.value === project) chooseEditorTab('scenes')
+}
+const importingTrendingId = ref('')
+async function addTrendingScene(id) {
+  if (!signedIn.value) { showAuth('login'); return }
+  if (!mayEdit.value || !activeId.value || busy.value || projectLoading.value || importingTrendingId.value) return
+  const owner = accountId.value, project = activeId.value
+  const access = wallet.access()
+  const current = signal => !signal.aborted && mounted && access.current() && accountId.value === owner && activeId.value === project
+  importingTrendingId.value = id
+  try {
+    await run('media', async signal => {
+      try {
+        const file = await downloadTrendingVideo(id, AbortSignal.any([signal, AbortSignal.timeout(90000)]))
+        if (!current(signal)) return
+        await insertClip(file, signal)
+        if (!current(signal)) return
+        await saveProject()
+        if (storageError.value) throw Error(storageError.value)
+        notify({ type: 'positive', message: 'Vídeo do Trending salvo no projeto.' })
+      } catch (cause) {
+        if (current(signal)) notify({ type: 'warning', message: cause.message || 'Não foi possível importar este vídeo.' })
+        throw cause
+      }
+    })
+    if (tab.value === 'scenes' && accountId.value === owner && activeId.value === project) chooseEditorTab('scenes')
+  } finally { importingTrendingId.value = '' }
 }
 async function useStickerReference(file) {
   if (!mayEdit.value || !activeId.value || !signedIn.value) return
@@ -3285,9 +3312,9 @@ onBeforeUnmount(() => {
           <p v-if="!signedIn" class="video-studio__hint"><q-icon name="mdi-shield-lock-outline" size="17px" /> Entre para salvar projetos por até 7 dias.</p>
         </section>
       </div>
-      <AitoHiggsfieldTrending v-if="composerVisible" :key="'hf-trending:' + accountId + ':' + activeId"
+      <AitoTrendingVideos v-if="composerVisible" :key="'aito-trending:' + accountId + ':' + activeId"
         :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
-        @login="showAuth('login')" @source="addStickerScene" />
+        :importing-id="importingTrendingId" @login="showAuth('login')" @recreate="addTrendingScene" />
       <AitoMarketingStyles v-if="composerVisible"
         v-model="prompt" medium="scene" :disabled="!mayEdit || Boolean(busy)" @applied="openGenerationComposer" />
       <AitoGiphyReferences v-if="composerVisible" :key="'giphy-refs:' + accountId + ':' + activeId"
