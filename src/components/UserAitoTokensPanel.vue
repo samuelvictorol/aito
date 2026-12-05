@@ -18,7 +18,7 @@ const personalBalance = computed(() => {
 function openRecharge() {
   rechargeOpen.value = true
   if (wallet.walletId.value !== 'web') void wallet.selectWallet('web')
-  else { void wallet.refreshStatus(); void wallet.loadHistory() }
+  else void wallet.refreshStatus()
 }
 const wallets = ref([])
 const loading = ref(false)

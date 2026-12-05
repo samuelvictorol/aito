@@ -8,6 +8,7 @@
       </div>
       <q-btn flat round icon="mdi-refresh" aria-label="Atualizar histórico de compras" :loading="loading" @click="load" />
     </header>
+    <UserRechargeHistory />
     <UserGenerationHistory />
     <h3 class="q-ma-none">Histórico de compras</h3>
     <div class="finance__toolbar">
@@ -56,6 +57,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from 'boot/axios'
 import PurchaseInvoiceActions from './PurchaseInvoiceActions.vue'
 import UserGenerationHistory from './UserGenerationHistory.vue'
+import UserRechargeHistory from './UserRechargeHistory.vue'
 import { financeHeaders, purchaseDate, purchaseKind, purchaseKinds, purchaseMoney, purchasePeriod, safeReceiptUrl } from 'src/services/purchase-history'
 
 const page = ref(1)

@@ -108,10 +108,13 @@ export function videoModelPreview(model) {
   return { cover, motion: `${asset}.mp4` }
 }
 
+export const studioGenerationMode = mode => mode === 'genjutsu-light' ? 'genjutsu' : mode
+
 export function studioVideoModels(catalog, { mode, hasVideo = false, imageCount = 0, hasAudio = false, maxSeconds }) {
+  mode = studioGenerationMode(mode)
   const models = mode === 'text' ? catalog?.videoModels :
     mode === 'transition' ? catalog?.transitionModels || (catalog?.transitionModel ? [catalog.transitionModel] : []) :
-      catalog?.referenceModels?.filter(model => model.mode === mode)
+      catalog?.referenceModels?.filter(model => studioGenerationMode(model.mode) === mode)
   const suitable = (models || []).flatMap(model => {
     if (hasVideo && !model.supportsVideo || hasAudio && !model.audioReference ||
       imageCount > (model.maxImageReferences ?? 0) ||

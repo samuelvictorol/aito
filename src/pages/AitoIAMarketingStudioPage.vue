@@ -366,7 +366,7 @@ async function loadCatalog() {
 watch(adminMode, loadCatalog)
 
 function showAuth(mode = 'login') { authMode.value = mode; authOpen.value = true }
-function showWallet() { walletOpen.value = true; wallet.refreshStatus(); wallet.loadHistory() }
+function showWallet() { walletOpen.value = true; wallet.refreshStatus() }
 
 async function addReferences(files, giphyTitle = '') {
   if (locked.value || projectLoading.value || !files.length) return

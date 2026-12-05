@@ -36,7 +36,8 @@ html[data-aito-glass='public'] :is(.partner-app, .affiliate-login, .aito-help, .
   background: var(--public-light-canvas);
 }
 
-html[data-aito-glass='public'] :is(.tokens-landing, .project-recharge) { background: var(--public-gold-canvas); }
+html[data-aito-glass='public'] .tokens-landing { background: var(--public-purple-canvas); }
+html[data-aito-glass='public'] .project-recharge { background: var(--public-light-canvas); }
 html[data-aito-glass='public'] .codex-landing { background: var(--public-purple-canvas); }
 html[data-aito-glass='public'] .aito-not-found__panel { background: var(--public-light-surface); border-color: var(--public-light-edge); box-shadow: var(--public-light-shadow); }
 /* Only the public demo wrapper is scoped public; the admin host stays intact. */
@@ -163,16 +164,16 @@ html[data-aito-glass='public'] :is(.tokens-landing__button,.codex-account,.codex
   box-shadow: var(--public-light-control-shadow);
 }
 html[data-aito-glass='public'] .tokens-landing__actions { gap: .6rem; }
-html[data-aito-glass='public'] .tokens-landing__actions .tokens-landing__button { background: var(--public-gold); border-color: #fff9da; border-radius: 999px; }
-html[data-aito-glass='public'] .tokens-landing__actions .tokens-landing__link { padding: .65rem .9rem; color: #4b442f; background: linear-gradient(145deg,#fffefce6,#fff8e8db); border: 1px solid #fffdf3; text-decoration: none; }
-html[data-aito-glass='public'] .tokens-landing__actions .tokens-landing__link:hover { background: #fff; color: #302710; }
+html[data-aito-glass='public'] .tokens-landing__actions .tokens-landing__button { background: var(--public-emerald); border-color: #d4fff0; border-radius: 999px; }
+html[data-aito-glass='public'] .tokens-landing__actions .tokens-landing__link { padding: .65rem .9rem; color: #125b4c; background: var(--public-light-control); border: 1px solid #fff; text-decoration: none; }
+html[data-aito-glass='public'] .tokens-landing__actions .tokens-landing__link:hover { background: #fff; color: #112f2a; }
 html[data-aito-glass='public'] .tokens-landing :is(.tokens-landing__card,.tokens-landing__pack-grid li,.tokens-landing__visual figcaption) {
-  border-color: #fffef6;
+  border-color: #f5fffc;
   border-radius: var(--public-radius);
   box-shadow: var(--public-light-shadow);
 }
 html[data-aito-glass='public'] .tokens-landing .tokens-landing__card { background: var(--public-light-surface); }
-html[data-aito-glass='public'] .tokens-landing .tokens-landing__pack-grid li { background: linear-gradient(145deg,var(--pack-tint),#fffdf5ef 75%); }
+html[data-aito-glass='public'] .tokens-landing .tokens-landing__pack-grid li { background: linear-gradient(145deg,#ffffffee,var(--pack-tint)); }
 html[data-aito-glass='public'] .tokens-landing :is(.tokens-landing__buy,.tokens-landing__retry) { border-radius: 99px; box-shadow: var(--public-light-control-shadow); }
 html[data-aito-glass='public'] .tokens-landing .tokens-landing__faq details { border-radius: 18px; background: #ffffffe0; border-color: #ffffff; box-shadow: var(--public-light-shadow); }
 html[data-aito-glass='public'] .codex-account { background: var(--public-light-control); }
@@ -258,7 +259,7 @@ html[data-aito-glass='public'] :is(.renewal .plans label,.renewal-confirmed,.upd
   box-shadow: var(--public-light-shadow);
 }
 html[data-aito-glass='public'] .renewal .plans label.plan-selected { background: var(--public-emerald); border-color: #47a489; box-shadow: var(--public-light-control-shadow); }
-html[data-aito-glass='public'] .project-recharge section { background: linear-gradient(145deg,#fffef1f5,#fff9e5de); }
+html[data-aito-glass='public'] .project-recharge section { background: var(--public-light-surface); }
 html[data-aito-glass='public'] .purchase-portal :is(.license-token,.expiry-notice) { border-radius: 14px; }
 html[data-aito-glass='public'] .collab :is(.collab-header,.collab-inbox,.collab-conversation,.collab-login,.collab-error) { background: var(--public-light-surface); border: 1px solid var(--public-light-edge); border-radius: var(--public-radius); box-shadow: var(--public-light-shadow); }
 html[data-aito-glass='public'] .collab .collab-header { padding: 12px; margin-top: 10px; }

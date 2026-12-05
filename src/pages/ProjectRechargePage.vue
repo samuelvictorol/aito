@@ -160,22 +160,22 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.project-recharge { min-height: 100vh; padding: clamp(1rem, 4vw, 3rem); color: #2b2112; background: linear-gradient(125deg,#fffae9,#fff 52%,#faf3da); font-family: inherit; }
+.project-recharge { min-height: 100vh; padding: clamp(1rem, 4vw, 3rem); color: #112f2a; background: linear-gradient(125deg,#dff7ef,#fff 52%,#eee6fa); font-family: inherit; }
 .project-recharge header, .project-recharge section { width: min(100%, 760px); margin: 0 auto; }
 .project-recharge header { display: flex; align-items: center; gap: .6rem; font-weight: 700; margin-bottom: clamp(1.5rem,5vw,4rem); }
-.project-recharge section { background: white; border: 1px solid #e5d9bb; border-radius: 1.4rem; padding: clamp(1.2rem,4vw,2.5rem); box-shadow: 0 16px 50px #795e1014; }
+.project-recharge section { background: #ffffffed; border: 1px solid #b8d8d0; border-radius: 1.4rem; padding: clamp(1.2rem,4vw,2.5rem); box-shadow: 0 16px 50px #125b4c14; }
 .project-recharge__heading { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.8rem; }
 .project-recharge h1 { font-size: clamp(1.5rem,4.5vw,2.4rem); line-height: 1.12; font-weight: 700; margin: 0; letter-spacing: -.035em; }
 .project-recharge p { margin: .4rem 0; }
 .project-recharge fieldset { border: 0; margin: 0 0 1.25rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,170px),1fr)); gap: .65rem; }
 .project-recharge legend { padding: 0 0 .8rem; font-weight: 650; }
-.project-recharge label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .3rem .6rem; padding: .85rem; cursor: pointer; border: 1px solid #dbd4c6; border-radius: .8rem; }
-.project-recharge label.selected { border-color: #a47722; background: #fff7dc; }
-.project-recharge input { accent-color: #74500d; }
+.project-recharge label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .3rem .6rem; padding: .85rem; cursor: pointer; border: 1px solid #b8d8d0; border-radius: .8rem; background: linear-gradient(145deg,#ffffff,#eee6fa); }
+.project-recharge label.selected { border-color: #07816a; background: linear-gradient(145deg,#ffffff,#d6f5e9); }
+.project-recharge input { accent-color: #07816a; }
 .project-recharge label strong { display: block; font-size: 1.25rem; line-height: 1.2; }
-.project-recharge label b { grid-column: 2; color: #72501d; }
-.project-recharge__pay { color: white; background: #6a4911; }
-.project-recharge__status, .project-recharge__notice { margin: 1rem 0; padding: 1rem; border-radius: .75rem; background: #f7f4eb; }
+.project-recharge label b { grid-column: 2; color: #125b4c; }
+.project-recharge__pay { color: #082f25; background: linear-gradient(135deg,#c3f3e3,#7ad9bc); }
+.project-recharge__status, .project-recharge__notice { margin: 1rem 0; padding: 1rem; border-radius: .75rem; background: #e1f6ef; }
 .project-recharge__status a { color: #184f43; font-weight: 700; display: inline-block; padding: .65rem 0; margin-right: 1rem; }
 .project-recharge label b { display: grid; font-size: 1.25rem; }
 .project-recharge label b small { font-size: .73rem; font-weight: 550; }

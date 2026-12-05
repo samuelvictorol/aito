@@ -1,17 +1,17 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useQuasar } from 'quasar'
 import { aitoTokens, brl, usd } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
-import { checkoutLink } from 'src/services/aitoiaChat'
 import { aitoTokenPackagePresentation } from 'src/services/aitoTokenPackagePresentation'
 
 const props = defineProps({ modelValue: Boolean, state: { type: Object, required: true }, initialPackage: Number })
 const { isDark } = useAitoIATheme()
 const route = useRoute()
+const $q = useQuasar()
 defineEmits(['update:modelValue'])
-const { adminMode, status, walletId, walletLoading, walletError, pending, history, historyLoading, historyOffset, historyLimit,
-  historyTotal, checkoutBusy, paymentBusy, paymentNotice } = props.state
+const { adminMode, status, walletId, walletLoading, walletError, pending, checkoutBusy, paymentBusy, paymentNotice } = props.state
 const plans = computed(() => (status.value?.plans || []).map(plan => ({ ...plan, display: aitoTokenPackagePresentation(plan) })))
 const defaultPackage = () => props.initialPackage || 1500
 const selectedAmount = ref(defaultPackage())
@@ -25,6 +25,7 @@ const couponQuote = ref(null)
 const couponBusy = ref(false)
 const couponError = ref('')
 const couponMessage = ref('')
+const pendingPanel = ref(null)
 let couponRevision = 0
 const normalizedCoupon = computed(() => couponDraft.value.trim().toUpperCase())
 const effectiveQuote = computed(() => couponQuote.value && couponQuote.value.couponCode === normalizedCoupon.value &&
@@ -111,6 +112,7 @@ async function createCheckout() {
   const usedQuote = effectiveQuote.value
   const success = await props.state.checkout(selected.value, usedQuote)
   if (!success && usedQuote) couponQuote.value = null
+  if (success) { await nextTick(); pendingPanel.value?.scrollIntoView({ block: 'nearest' }) }
 }
 watch([() => props.modelValue, props.state.accountId], loadCoupon, { immediate: true, flush: 'post' })
 watch([selectedAmount, walletId], () => {
@@ -123,20 +125,18 @@ watch(() => selected.value?.usdCents, (amount, old) => {
 })
 onBeforeUnmount(() => { couponRevision++ })
 const wallets = computed(() => status.value?.wallets || [])
-const orderStates = { paid: 'Pago', approved: 'Pago', pending: 'Pendente', expired: 'Expirado', cancelled: 'Cancelado', failed: 'Falhou' }
-const orderLink = order => checkoutLink(order.checkoutUrl || order.url)
-const date = value => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : ''
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)">
+  <q-dialog :model-value="modelValue" :maximized="$q.screen.lt.sm" @update:model-value="$emit('update:modelValue', $event)">
     <q-card :dark="isDark" class="aito-ai-theme aito-wallet">
       <header class="aito-wallet__header">
         <img src="/aitotokens.svg" alt="" width="42" height="42" />
         <h2>{{ status ? `≈ ${aitoTokens(status.approximateTokens)} AitoTokens` : 'AitoTokens' }}</h2>
-        <button type="button" class="aito-wallet__icon" aria-label="Atualizar saldo" :disabled="walletLoading" @click="state.refreshStatus(); state.loadHistory(historyOffset)"><q-icon name="mdi-refresh" size="22px" /></button>
+        <button type="button" class="aito-wallet__icon" aria-label="Atualizar saldo" :disabled="walletLoading" @click="state.refreshStatus()"><q-icon name="mdi-refresh" size="22px" /></button>
         <button v-close-popup type="button" class="aito-wallet__icon" aria-label="Fechar saldo"><q-icon name="mdi-close" size="22px" /></button>
       </header>
+      <div class="aito-wallet__body">
       <div v-if="walletError" class="aito-wallet__notice aito-wallet__notice--error" role="alert">{{ walletError }}</div>
       <div v-if="paymentNotice" class="aito-wallet__notice" role="status">{{ paymentNotice }}</div>
       <section v-if="adminMode" class="aito-wallet__summary" aria-label="Saldo da plataforma">
@@ -165,13 +165,12 @@ const date = value => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'sho
         </div>
         <div v-if="selected && state.signedIn.value" class="aito-wallet__coupon">
           <strong><q-icon name="mdi-ticket-percent-outline" size="20px" /> Cupom de afiliado</strong>
-          <span>Use um cupom elegível para economizar 5% sem reduzir seus AitoTokens.</span>
           <form class="aito-wallet__coupon-form" @submit.prevent="validateCoupon">
             <input v-model.trim="couponDraft" type="text" maxlength="32" placeholder="Código do cupom" aria-label="Código do cupom" autocomplete="off" :disabled="checkoutBusy || couponBusy" @input="editCoupon" />
             <button type="submit" :disabled="!normalizedCoupon || couponBusy || checkoutBusy">Aplicar</button>
           </form>
           <p v-if="couponError" class="aito-wallet__notice aito-wallet__notice--error" role="alert">{{ couponError }}</p>
-          <p v-if="effectiveQuote" class="aito-wallet__notice" role="status">Cupom {{ effectiveQuote.couponCode }} aplicado · desconto de {{ brl(effectiveQuote.discountCents) }}.</p>
+          <p v-if="effectiveQuote" class="aito-wallet__notice" role="status">Cupom {{ effectiveQuote.couponCode }} aplicado.</p>
           <p v-if="couponMessage" role="status">{{ couponMessage }}</p>
           <div class="aito-wallet__coupon-options">
             <button v-if="effectiveQuote && couponSaved !== effectiveQuote.couponCode" type="button" :disabled="couponBusy || checkoutBusy" @click="saveCoupon(effectiveQuote.couponCode)">Salvar para próximas recargas</button>
@@ -179,27 +178,17 @@ const date = value => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'sho
             <button v-if="couponDraft || couponSaved" type="button" :disabled="checkoutBusy || couponBusy" @click="removeCoupon">Remover cupom</button>
           </div>
         </div>
-        <div v-if="selected" class="aito-wallet__checkout"><div><span v-if="effectiveQuote"><s>{{ brl(effectiveQuote.originalBrlCents) }}</s> · </span>Total <strong>{{ brl(checkoutTotal) }}</strong></div><button type="button" class="aito-wallet__action" :aria-busy="checkoutBusy" :disabled="checkoutBusy || couponBusy || couponNeedsValidation || walletLoading || status?.checkoutConfigured === false" @click="createCheckout"><q-spinner v-if="checkoutBusy" size="18px" /><q-icon v-else name="mdi-credit-card-outline" size="19px" />{{ checkoutBusy ? 'Preparando…' : 'Gerar pagamento' }}</button></div>
-        <div v-if="pending" class="aito-wallet__pending">
+        <div v-if="pending" ref="pendingPanel" class="aito-wallet__pending">
           <div><strong>Checkout de {{ usd(pending.usdCents) }}</strong><span>{{ brl(pending.brlCents) }} neste pedido. O saldo aparece após a confirmação.</span></div>
           <div><a class="aito-wallet__action" :href="pending.url" target="_blank" rel="noopener noreferrer">Abrir InfinitePay <q-icon name="mdi-arrow-top-right" size="17px" /></a><button type="button" :disabled="Boolean(paymentBusy)" @click="state.checkPayment(pending)">{{ paymentBusy ? 'Verificando…' : 'Já paguei' }}</button></div>
         </div>
       </section>
-      <section class="aito-wallet__section" aria-labelledby="aito-wallet-history">
-        <h3 id="aito-wallet-history">Histórico de recargas</h3>
-        <p v-if="historyLoading && !history.length" role="status">Carregando pagamentos…</p>
-        <p v-else-if="!history.length">Nenhum pagamento nesta carteira.</p>
-        <ul v-else class="aito-wallet__history">
-          <li v-for="order in history" :key="order.orderNsu || order.id">
-            <div><strong>{{ usd(order.usdCents) }}<template v-if="Number.isFinite(order.brlCents)"> · {{ brl(order.brlCents) }}</template></strong><small>{{ date(order.createdAt) }}<template v-if="order.couponCode"> · Cupom {{ order.couponCode }} · desconto {{ brl(order.discountCents) }}</template></small></div>
-            <span>{{ orderStates[order.status] || order.status }}</span>
-            <a v-if="order.status === 'pending' && orderLink(order)" :href="orderLink(order)" target="_blank" rel="noopener noreferrer" aria-label="Abrir pagamento"><q-icon name="mdi-open-in-new" size="17px" /></a>
-            <button v-if="order.status === 'pending'" type="button" :disabled="Boolean(paymentBusy)" @click="state.checkPayment(order)">Verificar</button>
-          </li>
-        </ul>
-        <div v-if="historyTotal > historyLimit" class="aito-wallet__pager"><button type="button" :disabled="!historyOffset || historyLoading" @click="state.loadHistory(Math.max(0, historyOffset - historyLimit))">Anteriores</button><button type="button" :disabled="historyOffset + historyLimit >= historyTotal || historyLoading" @click="state.loadHistory(historyOffset + historyLimit)">Próximas</button></div>
-      </section>
       </template>
+      </div>
+      <footer v-if="!adminMode && selected" class="aito-wallet__checkout">
+        <div class="aito-wallet__total" aria-live="polite"><span>Total <q-badge v-if="effectiveQuote?.discountCents > 0" class="aito-wallet__discount">5% off</q-badge></span><div><s v-if="effectiveQuote?.discountCents > 0">{{ brl(effectiveQuote.originalBrlCents) }}</s> <strong>{{ brl(checkoutTotal) }}</strong></div></div>
+        <button type="button" class="aito-wallet__action" :aria-busy="checkoutBusy" :disabled="checkoutBusy || couponBusy || couponNeedsValidation || walletLoading || status?.checkoutConfigured === false" @click="createCheckout"><q-spinner v-if="checkoutBusy" size="18px" /><q-icon v-else name="mdi-credit-card-outline" size="19px" />{{ checkoutBusy ? 'Preparando…' : 'Gerar pagamento' }}</button>
+      </footer>
     </q-card>
   </q-dialog>
 </template>
@@ -265,5 +254,23 @@ html[data-aito-ia-theme='dark'] .aito-wallet__plans button { --package-tone: var
 .aito-wallet__notice { margin-top: 7px; padding: 6px 9px; border-radius: 6px; color: var(--aito-ai-gold); background: var(--aito-ai-gold-soft); font-size: .75rem; }
 .aito-wallet__notice--error { color: var(--aito-ai-error); background: var(--aito-ai-error-soft); }
 .aito-wallet__pager { display: flex; gap: 9px; justify-content: flex-end; }
-@media (max-width: 470px) { .aito-wallet { padding: 11px; } .aito-wallet__plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.aito-wallet { display: flex; flex-direction: column; padding: 0; overflow: hidden !important; background: var(--aito-ai-surface); background-image: radial-gradient(ellipse at 0 0, var(--aito-ai-accent-soft), transparent 75%); box-shadow: 0 22px 70px var(--aito-ai-shadow), inset 0 1px 1px #ffffff70; backdrop-filter: blur(22px); border-radius: 24px; }
+.aito-wallet__header { flex: none; padding: 16px 18px; border-bottom: 1px solid var(--aito-ai-line); }
+.aito-wallet__body { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 18px; }
+.aito-wallet__plans { gap: 9px; }
+.aito-wallet__plans button, .aito-wallet__plans button:is([class*='--']) { --package-tone: var(--aito-ai-accent-strong); border-radius: 14px; padding: 11px 9px; background: linear-gradient(145deg, var(--aito-ai-panel), var(--aito-ai-accent-soft)); box-shadow: inset 0 1px 1px #ffffff50, 0 4px 10px var(--aito-ai-shadow); }
+.aito-wallet__plans button:nth-child(even) { --package-tone: var(--aito-ai-purple); background: linear-gradient(145deg, var(--aito-ai-panel), var(--aito-ai-purple-soft)); }
+.aito-wallet__plans button[aria-pressed=true] { border-color: var(--aito-ai-accent-strong); box-shadow: inset 0 0 0 1px var(--aito-ai-accent-strong), 0 4px 12px var(--aito-ai-shadow); background: linear-gradient(145deg, var(--aito-ai-panel), var(--aito-ai-accent-soft)); }
+.aito-wallet__plans strong, .aito-wallet__usage .q-icon, .aito-wallet__plans .aito-wallet__plan-price, .aito-wallet__summary strong { color: var(--aito-ai-accent); }
+.aito-wallet__plans .aito-wallet__bonus, .aito-wallet__action { background: var(--aito-ai-gradient); color: var(--aito-ai-on-accent); border-radius: 12px; box-shadow: inset 0 1px 1px #ffffff70, 0 4px 9px var(--aito-ai-shadow); }
+.aito-wallet__summary, .aito-wallet__pending { border-color: var(--aito-ai-line); background: var(--aito-ai-accent-soft); }
+.aito-wallet__notice:not(.aito-wallet__notice--error) { color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
+.aito-wallet__checkout { flex: none; margin: 0; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--aito-ai-line); background: linear-gradient(130deg, var(--aito-ai-panel), var(--aito-ai-accent-soft)); box-shadow: 0 -5px 20px var(--aito-ai-shadow); }
+.aito-wallet__total { display: grid; gap: 2px; }
+.aito-wallet__total > span { display: flex; align-items: center; gap: 6px; }
+.aito-wallet__total strong { color: var(--aito-ai-accent); font-size: clamp(1rem, 4vw, 1.3rem); white-space: nowrap; }
+.aito-wallet__total s { font-size: .75rem; white-space: nowrap; }
+.aito-wallet__discount { background: var(--aito-ai-purple-soft); color: var(--aito-ai-purple); border: 1px solid var(--aito-ai-purple-line); font-weight: 750; }
+.aito-wallet__checkout .aito-wallet__action { flex: none; min-height: 46px; padding: 8px 12px; }
+@media (max-width: 599px) { .aito-wallet { width: 100vw; height: 100dvh; max-height: 100dvh !important; border-radius: 0; border: 0; } .aito-wallet__header { padding: max(12px, env(safe-area-inset-top)) 12px 12px; } .aito-wallet__body { padding-inline: 12px; } .aito-wallet__plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } .aito-wallet__checkout { padding-inline: 12px; } }
 </style>

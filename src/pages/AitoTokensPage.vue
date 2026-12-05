@@ -41,7 +41,6 @@ async function loadOffers() {
 function openWallet() {
   walletOpen.value = true
   wallet.refreshStatus()
-  wallet.loadHistory()
 }
 
 function buy(pack) {
@@ -163,14 +162,14 @@ const questions = publicPages['/aitotokens'].faq
 
 <style scoped>
 .tokens-landing {
-  --gold: #795015;
-  --ink: #262117;
-  --muted: #615546;
-  --line: #e8d9bf;
-  --button: linear-gradient(120deg, #ffe7a9, #eabd69);
+  --gold: #125b4c;
+  --ink: #112f2a;
+  --muted: #4c6863;
+  --line: #b8d8d0;
+  --button: linear-gradient(120deg, #c3f3e3, #7ad9bc);
   min-height: 100svh;
   color: var(--ink);
-  background: radial-gradient(ellipse at 88% 3%, #f9e3b4 0%, transparent 27rem), linear-gradient(180deg, #fffdf7, #fff 42%, #fffaf0);
+  background: radial-gradient(ellipse at 88% 3%, #d5c6f2 0%, transparent 27rem), linear-gradient(180deg, #ddf7ef, #f7fdfb 42%, #e3f6f0);
   color-scheme: light;
 }
 .tokens-landing a { color: inherit; }
@@ -191,11 +190,11 @@ const questions = publicPages['/aitotokens'].faq
 .tokens-landing__intro > p:not(.tokens-landing__tag) { max-width: 33rem; }
 .tokens-landing__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.3rem; margin-top: 1.5rem; }
 .tokens-landing__button, .tokens-landing__link { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 46px; font-weight: 720; }
-.tokens-landing__actions .tokens-landing__button { padding: .65rem 1rem; border: 1px solid #d6a14f; border-radius: .6rem; color: #281901; background: var(--button); text-decoration: none; }
-.tokens-landing__actions .tokens-landing__button:hover { background: #f6d591; }
-.tokens-landing__visual { grid-area: video; display: grid; gap: 1.1rem; place-items: center; margin: 0; padding: 1rem 0 0; background: radial-gradient(ellipse at 50% 45%, #efd298aa, transparent 72%); }
-.tokens-landing__visual :deep(.video-monitor) { filter: drop-shadow(0 20px 25px #67471926); }
-.tokens-landing__visual figcaption { position: relative; padding: .55rem .9rem; border: 1px solid var(--line); border-radius: 2rem; background: #fffaf0; color: var(--gold); text-align: center; font-size: .85rem; }
+.tokens-landing__actions .tokens-landing__button { padding: .65rem 1rem; border: 1px solid #92cbbd; border-radius: 1rem; color: var(--ink); background: var(--button); text-decoration: none; }
+.tokens-landing__actions .tokens-landing__button:hover { background: #9ce8d2; }
+.tokens-landing__visual { grid-area: video; display: grid; gap: 1.1rem; place-items: center; margin: 0; padding: 1rem 0 0; background: radial-gradient(ellipse at 50% 45%, #b1eaddaa, transparent 72%); }
+.tokens-landing__visual :deep(.video-monitor) { filter: drop-shadow(0 20px 25px #125b4c26); }
+.tokens-landing__visual figcaption { position: relative; padding: .55rem .9rem; border: 1px solid var(--line); border-radius: 2rem; background: #e1f6ef; color: var(--gold); text-align: center; font-size: .85rem; }
 .tokens-landing__section { padding-block: clamp(2rem, 6vw, 4rem); border-top: 1px solid var(--line); }
 .tokens-landing h2 { margin: 0 0 1rem; font-size: clamp(1.65rem, 4vw, 2.8rem); font-weight: 700; line-height: 1.15; letter-spacing: -.035em; }
 .tokens-landing__steps, .tokens-landing__pack-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
@@ -220,7 +219,9 @@ const questions = publicPages['/aitotokens'].faq
 .tokens-landing__pack-grid .tokens-landing__pack--lavender { --pack-tint: #f0eafd; --pack-stroke: #d3c5e8; --pack-ink: #4c396d; }
 .tokens-landing__pack-grid .tokens-landing__pack--azure { --pack-tint: #e8f2fa; --pack-stroke: #b8cfe0; --pack-ink: #2d506e; }
 .tokens-landing__pack-grid .tokens-landing__pack--rose { --pack-tint: #fbeceb; --pack-stroke: #e7c6c1; --pack-ink: #733d37; }
-.tokens-landing__pack-grid .tokens-landing__pack--amber { --pack-tint: #f9e5bd; --pack-stroke: #d7ae64; --pack-ink: #69440e; }
+.tokens-landing__pack-grid .tokens-landing__pack--amber { --pack-tint: #e1f6ef; --pack-stroke: #92cbbd; --pack-ink: #125b4c; }
+.tokens-landing__pack-grid > li[class] { --pack-tint: #e1f6ef; --pack-stroke: #92cbbd; --pack-ink: #125b4c; border-radius: 22px; background: linear-gradient(145deg, #ffffffee, var(--pack-tint)); box-shadow: inset 0 1px 1px #fff, 0 10px 24px #125b4c16; }
+.tokens-landing__pack-grid > li:nth-child(even) { --pack-tint: #eee6fa; --pack-stroke: #cbb3e8; --pack-ink: #55357b; }
 .tokens-landing__usage, .tokens-landing__bonus { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .28rem .63rem; border-radius: 1rem; font-weight: 700; font-size: .79rem; line-height: 1.35; }
 .tokens-landing__usage { margin-bottom: .75rem; border: 1px solid var(--pack-stroke); color: var(--pack-ink); background: var(--pack-tint); }
 .tokens-landing__bonus { color: #154432; background: linear-gradient(120deg, #e5f6df, #c6ebd6); }

@@ -28,7 +28,7 @@ import AitoVideoProgress from 'components/AitoVideoProgress.vue'
 import { aitoTokenCost, aitoTokens, usd, useAitoIA } from 'src/composables/useAitoIA'
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
-import { studioVideoModels, videoAspectPreview, videoCatalog, videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
+import { studioGenerationMode, studioVideoModels, videoAspectPreview, videoCatalog, videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
 import { readAnswer } from 'src/services/aitoiaChat'
 import { fileFromImage } from 'src/services/aitoiaArtifacts'
 import { animateMotionArtwork, fitMotionImage, maxMotionArtwork, motionArtworkFile, motionArtworkTypes, prepareMotionReference, readMotionBackground } from 'src/services/aitoiaMotionArtwork'
@@ -345,8 +345,7 @@ const generationModes = [
   { id: 'reference', label: 'Remixar com referência', icon: 'mdi-movie-open-edit-outline' },
   { id: 'transition', label: 'Transição entre vídeos', icon: 'mdi-transition' },
   { id: 'continuation', label: 'Continuar cena', icon: 'mdi-movie-open-outline' },
-  { id: 'genjutsu', label: 'Genjutsu', icon: 'mdi-motion-play-outline' },
-  { id: 'genjutsu-light', label: 'Genjutsu Light', icon: 'mdi-motion-play-outline' },
+  { id: 'genjutsu', label: 'Trocar Personagens', icon: 'mdi-motion-play-outline' },
 ]
 const studioTools = computed(() => [
   ...generationModes.filter(mode => mode.id !== 'continuation' || generationMode.value === mode.id),
@@ -458,7 +457,7 @@ const galleryCards = computed(() => {
       resolutions: [...new Set((model.options || []).map(option => option.resolution).filter(Boolean))] })
   }
   const choices = new Map()
-  const modes = new Set([generationMode.value, 'text', 'reference', 'edit', 'transition', 'genjutsu', 'genjutsu-light'])
+  const modes = new Set([generationMode.value, 'text', 'reference', 'edit', 'transition', 'genjutsu'])
   for (const mode of modes) {
     for (const model of compatibleModels(mode)) {
       const familyId = model.familyId || model.id
@@ -1079,7 +1078,6 @@ function showWallet() {
   if (!signedIn.value) return showAuth()
   walletOpen.value = true
   wallet.refreshStatus()
-  wallet.loadHistory()
 }
 function isAbort(cause) { return cause?.name === 'AbortError' || cause?.code === 'ERR_CANCELED' }
 async function report(cause) {
@@ -2219,6 +2217,7 @@ function clearSourceFrames() {
   sourceFrames.value = []
 }
 function changeGenerationMode(mode) {
+  mode = studioGenerationMode(mode)
   if (mode === generationMode.value) return
   clearSourceFrames()
   insertionAfter.value = null
@@ -2751,7 +2750,8 @@ async function restoreProject(project, signal) {
     storyboardDraft.value = normalizeStoryboard(project.storyboard)
     scriptTarget.value = project.scriptTarget || null
     voiceReferenceId.value = project.voiceReferenceId || ''
-    generationMode.value = !openingStudio && generationModes.some(mode => mode.id === project.generationMode) ? project.generationMode : 'text'
+    const restoredMode = studioGenerationMode(project.generationMode)
+    generationMode.value = !openingStudio && generationModes.some(mode => mode.id === restoredMode) ? restoredMode : 'text'
     generateAudio.value = project.generateAudio !== false
     if (videoCatalog.some(model => model.id === project.videoModel)) videoModel.value = project.videoModel
     referenceModelId.value = project.referenceModelId || ''

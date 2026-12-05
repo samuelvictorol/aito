@@ -121,7 +121,6 @@ function showWallet() {
   if (!signedIn.value) { showAuth(); return }
   walletOpen.value = true
   state.refreshStatus()
-  state.loadHistory()
 }
 function showSettings() {
   modelQuery.value = ''
