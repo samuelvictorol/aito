@@ -35,6 +35,16 @@ export const aitoLinks = [
     help: 'Compare os pacotes, consulte o valor em reais e recarregue a carteira usada no Chat, nos Estúdios e no AitoCodex.',
   },
   {
+    id: 'stickers', title: 'Criador de figurinhas', category: 'WhatsApp · Com áudio', path: '/estudio-de-video?tab=ferramentas',
+    logo: '/brands/whatsapp.svg', images: 2, tone: 'green',
+    help: 'Crie figurinhas estáticas, animadas ou clipes com áudio para compartilhar no WhatsApp. Explore também a biblioteca GIPHY.',
+  },
+  {
+    id: 'reels', title: 'Reels Downloader', category: 'Instagram', path: '/estudio-de-video?tab=ferramentas',
+    logo: '/brands/instagram.svg', images: 2, tone: 'purple',
+    help: 'Visualize e baixe Reels, depois recorte os trechos no Estúdio de Vídeo.',
+  },
+  {
     id: 'aito', title: 'Quem somos', category: 'AitoSoftwares', path: '/sobre',
     logo: '/aito-logo-restored.png', images: 5, tone: 'forest',
     help: 'Conheça o estúdio, os projetos em produção e a equipe que desenvolve software sob medida.',

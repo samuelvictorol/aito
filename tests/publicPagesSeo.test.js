@@ -9,7 +9,8 @@ import { publicPageAliases, publicPageSeo, publicPages } from '../src/data/publi
 import { aitoLinks } from '../src/data/aitoLinks.js'
 
 test('links showcase includes the Codex plugin and the credit wallet', async () => {
-  assert.deepEqual(aitoLinks.map(card => card.id), ['video', 'chat', 'marketing', 'codex', 'campanhas', 'chatbot', 'tokens', 'aito'])
+  assert.deepEqual(aitoLinks.map(card => card.id), ['video', 'chat', 'marketing', 'codex', 'campanhas', 'chatbot', 'tokens', 'stickers', 'reels', 'aito'])
+  for (const id of ['stickers','reels']) assert.equal(aitoLinks.find(card => card.id === id).path, '/estudio-de-video?tab=ferramentas')
   const codex = aitoLinks.find(card => card.id === 'codex')
   assert.equal(codex.path, '/aito-codex')
   assert.equal(codex.tone, 'purple')

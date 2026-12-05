@@ -5,7 +5,7 @@ export const simulatorFlows = Object.freeze([
     appointment: { text: 'Claro! Qual período funciona melhor para você? Os horários abaixo são fictícios.', options: [['Manhã · 9h', 'confirm'], ['Tarde · 15h', 'confirm']] },
     confirm: { text: '🦷 Perfeito! Seu horário de demonstração foi reservado. Na sua operação, o fluxo pode enviar lembretes e encaminhar o atendimento à recepção.', end: true },
     treatments: { text: 'Temos avaliação, limpeza e clareamento. O bot apresenta suas opções, tira dúvidas e organiza o próximo passo.', options: [['Quero uma avaliação', 'appointment'], ['Falar com a equipe', 'human']] },
-    human: { text: 'Sua conversa entrou na triagem da recepção. Um colaborador pode assumir com login próprio, assinatura e todo o histórico à vista.', end: true },
+    human: { text: 'Sua conversa entrou na triagem da recepção. O administrador pode assumir o atendimento pelo Desktop com o histórico à vista.', end: true },
   } },
   { id: 'payment', label: 'Compra e pagamento', icon: 'mdi-credit-card-check-outline', business: 'Ateliê Aurora', subtitle: 'Pedido e pagamento · simulação', nodes: {
     start: { text: 'Olá! ✨ Bem-vindo ao Ateliê Aurora. Nosso kit presente está disponível por R$ 89,90. Quer conhecer ou simular uma compra?', options: [['Conhecer o kit', 'details'], ['Simular compra', 'checkout']] },

@@ -14,7 +14,6 @@
         <UserProductsPanel />
       </main>
       <main v-else-if="activeMenu === 'webhooks'" class="user-app__main user-app__wide"><UserWebhooksPanel /></main>
-      <main v-else-if="activeMenu === 'wpp-colab'" class="user-app__main user-app__wide"><UserWhatsappCollaboratorsPanel /></main>
       <main v-else-if="activeMenu === 'profile'" class="user-app__main user-app__profile">
         <span class="user-app__eyebrow">Meu perfil</span><h1>Seu acesso, do seu jeito.</h1>
         <q-form class="user-app__profile-form" @submit.prevent="saveProfile"><q-input v-model="profile.name" outlined label="Nome" /><q-input v-model="profile.email" outlined label="E-mail" readonly /><q-input v-model="profile.phone" outlined label="Telefone com DDI e DDD" /><q-btn unelevated no-caps type="submit" label="Salvar perfil" icon="mdi-content-save" :loading="saving" /></q-form>
@@ -57,7 +56,6 @@ import UserProductsPanel from 'components/UserProductsPanel.vue'
 import NotificationBell from 'components/NotificationBell.vue'
 
 const UserWebhooksPanel = defineAsyncComponent(() => import('components/UserWebhooksPanel.vue'))
-const UserWhatsappCollaboratorsPanel = defineAsyncComponent(() => import('components/UserWhatsappCollaboratorsPanel.vue'))
 const UserFinancePanel = defineAsyncComponent(() => import('components/UserFinancePanel.vue'))
 const UserAitoTokensPanel = defineAsyncComponent(() => import('components/UserAitoTokensPanel.vue'))
 const UserCodexKey = defineAsyncComponent(() => import('components/UserCodexKey.vue'))
@@ -94,7 +92,6 @@ const menu = [
   { id: 'finance', label: 'Financeiro', icon: 'mdi-receipt-text-clock-outline' },
   { id: 'aito-tokens', label: 'AitoTokens', icon: 'mdi-circle-multiple-outline' },
   { id: 'webhooks', label: 'Webhooks', icon: 'mdi-webhook' },
-  { id: 'wpp-colab', label: 'WhatsApp da equipe', icon: 'mdi-whatsapp' },
   { id: 'tickets', label: 'Suporte', icon: 'mdi-lifebuoy' },
   { id: 'profile', label: 'Meus dados', icon: 'mdi-account-outline' },
 ]

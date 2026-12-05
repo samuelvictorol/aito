@@ -19,9 +19,9 @@ export const desktopSolutions = {
       { icon: 'mdi-sitemap-outline', title: 'Fluxograma que vira bot', text: 'Ligue mensagens, escolhas e ações no editor visual. Importe fluxos e teste cada caminho no simulador antes de ativar.' },
       { icon: 'mdi-robot-outline', title: 'IA no atendimento', text: 'Conecte sua chave de IA para o bot responder com contexto e encaminhar a conversa quando precisar de uma pessoa.' },
       { icon: 'mdi-storefront-outline', title: 'Catálogo, pedidos e pagamentos', text: 'Mostre produtos, organize pedidos e gere links de pagamento com a integração configurada.' },
-      { icon: 'mdi-account-multiple-outline', title: 'Um QR Code para toda a equipe', text: 'Conecte uma sessão do WhatsApp Web no computador. Cada colaborador entra no painel com seu login e continua a conversa pelo histórico.' },
+      { icon: 'mdi-qrcode', title: 'Conexão por QR Code', text: 'Conecte uma sessão do WhatsApp Web no computador e acompanhe as conversas pelo administrador do Desktop.' },
       { icon: 'mdi-message-reply-text-outline', title: 'Triagem, arquivos e atendimento humano', text: 'Organize conversas, compartilhe anexos e defina quem assume o atendimento.' },
-      { icon: 'mdi-palette-outline', title: 'Painel com sua marca', text: 'Personalize a identidade do painel e ajuste os acessos às ferramentas por colaborador.' },
+      { icon: 'mdi-palette-outline', title: 'Painel com sua marca', text: 'Personalize a identidade do painel e configure as ferramentas no aplicativo.' },
     ],
   },
   agent: {
@@ -37,12 +37,12 @@ export const desktopSolutions = {
 }
 
 export const desktopSolutionsFaq = [
-  { question: 'Qual é a diferença entre WhatsApp oficial e WhatsApp Web?', answer: 'A API oficial da Meta é usada para notificações, modelos aprovados e conversas no canal oficial. A conexão por QR Code do BotBuilder usa o WhatsApp Web, em uma modalidade não oficial voltada à conversa, aos bots e ao atendimento em equipe.' },
-  { question: 'Quanto custa e o que o plano Desktop inclui?', answer: 'Os valores dos planos de 1, 6 e 12 meses aparecem nesta página. Cada plano inclui Aito IA, AitoNotify, WhatsApp Bot Builder e acesso em equipe no instalador Windows. O agente e os fluxos com IA do Bot Builder usam AitoTokens vinculados à licença. Tarifas da Meta e serviços externos seguem as condições de cada provedor.' },
+  { question: 'Qual é a diferença entre WhatsApp oficial e WhatsApp Web?', answer: 'A API oficial da Meta é usada para notificações, modelos aprovados e conversas no canal oficial. A conexão por QR Code do BotBuilder usa o WhatsApp Web, em uma modalidade não oficial voltada à conversa e aos bots.' },
+  { question: 'Quanto custa e o que o plano Desktop inclui?', answer: 'Os valores dos planos de 1, 6 e 12 meses aparecem nesta página. Cada plano inclui Aito IA, AitoNotify e WhatsApp Bot Builder no instalador Windows. O agente e os fluxos com IA do Bot Builder usam AitoTokens vinculados à licença. Tarifas da Meta e serviços externos seguem as condições de cada provedor.' },
   { question: 'Como funcionam os 7 dias grátis?', answer: 'Crie e confirme sua primeira conta e abra Meus produtos para resgatar o teste. Os 7 dias começam no resgate. A oferta é única para novos clientes elegíveis sem licença ativa, com acesso aos módulos do Desktop e sem cartão.' },
   { question: 'Posso renovar antes de vencer?', answer: 'Sim. Com a licença ativa, o prazo comprado é somado à data de vencimento. Se já venceu, o novo prazo começa quando o pagamento é confirmado.' },
   { question: 'Como controlo os envios em massa?', answer: 'Selecione contatos autorizados, revise os modelos e acompanhe o resultado por canal. A API oficial está sujeita às políticas, à qualidade e aos limites da conta Meta.' },
-  { question: 'Minha equipe consegue atender fora do escritório?', answer: 'Sim. Mantenha o Desktop aberto e ative o acesso da equipe na área do cliente da AitoSoftwares. A equipe abre o link no navegador e entra com os logins cadastrados na instalação.' },
+  { question: 'Quem pode gerenciar o atendimento?', answer: 'O administrador da instalação gerencia o atendimento pelo aplicativo Desktop. O computador precisa permanecer ligado e com o aplicativo em execução.' },
 ]
 
 const canonical = 'https://aitosoftwares.com/whatsapp-solucoes'

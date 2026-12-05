@@ -4,10 +4,12 @@
       <div>
         <span class="finance__eyebrow">Minha conta</span>
         <h2 id="finance-title">Financeiro</h2>
-        <p>Consulte suas compras, renovações e documentos de pagamento.</p>
+        <p>Consulte compras, renovações, documentos de pagamento e consumo de IA.</p>
       </div>
       <q-btn flat round icon="mdi-refresh" aria-label="Atualizar histórico de compras" :loading="loading" @click="load" />
     </header>
+    <UserGenerationHistory />
+    <h3 class="q-ma-none">Histórico de compras</h3>
     <div class="finance__toolbar">
       <span>{{ total }} {{ total === 1 ? 'compra' : 'compras' }}</span>
       <q-select dark dense outlined clearable v-model="kind" :options="purchaseKinds" emit-value map-options label="Tipo de compra" @update:model-value="resetPage" />
@@ -53,6 +55,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from 'boot/axios'
 import PurchaseInvoiceActions from './PurchaseInvoiceActions.vue'
+import UserGenerationHistory from './UserGenerationHistory.vue'
 import { financeHeaders, purchaseDate, purchaseKind, purchaseKinds, purchaseMoney, purchasePeriod, safeReceiptUrl } from 'src/services/purchase-history'
 
 const page = ref(1)

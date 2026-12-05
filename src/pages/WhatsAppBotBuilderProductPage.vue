@@ -10,7 +10,6 @@ import DesktopSolutionFeatures from 'components/DesktopSolutionFeatures.vue'
 import IAChatComponent from 'components/IAChatComponent.vue'
 import KitProductCart from 'components/KitProductCart.vue'
 import KitSystemRequirements from 'components/KitSystemRequirements.vue'
-import KitTeamSection from 'components/KitTeamSection.vue'
 import SolutionMediaFrame from 'components/SolutionMediaFrame.vue'
 import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
 import { defaultProductCatalog, useProductCart } from 'src/services/product-cart'
@@ -41,7 +40,7 @@ const demos = [
 const modules = [
   { id: 'agentes', tone: 'gold', icon: 'mdi-auto-fix', title: 'Aito IA', text: 'Agente para campanhas, atendimento e diagnóstico.' },
   { id: 'notificacoes', tone: 'blue', icon: 'mdi-bullhorn-outline', title: 'AitoNotify', text: 'Disparos em massa em vários canais.' },
-  { id: 'chatbots', tone: 'green', icon: 'mdi-qrcode', title: 'WhatsApp Bot Builder', text: 'Chatbots e atendimento em equipe.' },
+  { id: 'chatbots', tone: 'green', icon: 'mdi-qrcode', title: 'WhatsApp Bot Builder', text: 'Chatbots e atendimento no Desktop.' },
 ]
 
 useMeta(() => ({ script: desktopSolutionsSeo(offer.value).script }))
@@ -128,7 +127,6 @@ function scrollToProductSection(event) {
         </section>
 
         <DesktopSolutionFeatures />
-        <KitTeamSection :image="offer.media?.teamAccess || solutionsMedia.web" />
 
         <section id="demonstracao" class="solution-demonstration">
           <div class="section-heading">
@@ -152,18 +150,6 @@ function scrollToProductSection(event) {
           <p class="demo-note">Telas de demonstração com dados fictícios ou ocultados.</p>
         </section>
 
-        <section class="solution-mobile">
-          <div>
-            <span class="eyebrow">ATENDIMENTO NO NAVEGADOR</span>
-            <h2>Seu time também atende <em>pelo celular.</em></h2>
-            <p>Mantenha o Desktop aberto e ative o acesso em WhatsApp da equipe, na área do cliente. Cada colaborador entra pelo navegador com seu próprio login e usa o WhatsApp já conectado. Sem configurar ngrok.</p>
-            <small>O computador precisa ficar ligado e com o aplicativo em execução.</small>
-          </div>
-          <div class="mobile-frames">
-            <div><SolutionMediaFrame :src="offer.media?.mobilePush || solutionsMedia.mobile" phone title="Todos os canais no celular" /><p class="mobile-caption">Escolha o canal e continue o atendimento.</p></div>
-            <div><SolutionMediaFrame :src="offer.media?.mobileAssistant || solutionsMedia.assistant" phone title="Assistente Aito IA" /><p class="mobile-caption">Conteúdo, fluxos e configurações com apoio da IA.</p></div>
-          </div>
-        </section>
 
         <section id="instalacao" class="guide installation">
           <div>
@@ -205,7 +191,7 @@ function scrollToProductSection(event) {
                 <div><span class="plan-chip">KIT DESKTOP</span><h3>{{ plan.label }}</h3><span class="kit-plan-platform"><q-icon name="mdi-microsoft-windows" /> Windows 10 e 11</span></div>
               </div>
               <div class="price"><strong>{{ money(plan.priceCents) }}</strong><span>{{ plan.months === 1 ? '1 mês' : plan.months + ' meses' }} · Uma instalação ativa</span></div>
-              <ul><li>Aito IA para preparar campanhas, fluxos e diagnósticos.</li><li>Disparos pelo WhatsApp oficial, Gmail e Telegram.</li><li>WhatsApp Web, Bot Builder e atendimento em equipe.</li></ul>
+              <ul><li>Aito IA para preparar campanhas, fluxos e diagnósticos.</li><li>Disparos pelo WhatsApp oficial, Gmail e Telegram.</li><li>WhatsApp Web e Bot Builder no aplicativo Desktop.</li></ul>
               <q-btn unelevated no-caps color="teal-6" label="Adicionar ao carrinho" icon="mdi-cart-plus"
                 :disable="!offer.available || !plan.enabled" @click="buy(plan.months)" />
               <small>Pagamento pela InfinitePay. Download após a confirmação.</small>

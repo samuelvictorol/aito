@@ -255,6 +255,7 @@ function leaveCard(event, id) {
 @keyframes hex-arrive { from { opacity: 0; transform: translateY(28px) scale(.82); } to { opacity: 1; transform: none; } }
 .link-cell:nth-child(5) { grid-column: 2 / span 2; }
 .link-cell:nth-child(n+5) { margin-top: -13%; }
+@media (min-width: 1001px) { .link-cell:nth-child(9) { grid-column: 3 / span 2; } }
 .link-cell[data-tone="forest"] {
   --top: #093b35; --paper: #072622; --glint: #113e34; --media-glow: #196353;
   --ink: #f2fffa; --accent: #a5ead3; --cell-stroke: #3f8374; --action-ink: #082a23;
@@ -315,6 +316,7 @@ function leaveCard(event, id) {
   .link-cell:nth-child(4) { grid-column: 2 / span 2; }
   .link-cell:nth-child(5) { grid-column: span 2; }
   .link-cell:nth-child(6) { grid-column: 1 / span 2; }
+  .link-cell:nth-child(9) { grid-column: 2 / span 2; }
   .link-cell__caption h2 { font-size: clamp(17px, 2.4vw, 24px); }
   .link-cell__help p { width: min(22vw, 190px); }
 }
