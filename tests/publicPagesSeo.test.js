@@ -8,6 +8,17 @@ import { buildPublicPages } from '../scripts/build-public-pages.mjs'
 import { publicPageAliases, publicPageSeo, publicPages } from '../src/data/publicPagesSeo.js'
 import { aitoLinks } from '../src/data/aitoLinks.js'
 
+test('links showcase includes the Codex plugin and the credit wallet', async () => {
+  assert.deepEqual(aitoLinks.map(card => card.id), ['video', 'chat', 'marketing', 'codex', 'campanhas', 'chatbot', 'tokens', 'aito'])
+  const codex = aitoLinks.find(card => card.id === 'codex')
+  assert.equal(codex.path, '/aito-codex')
+  assert.equal(codex.tone, 'purple')
+  assert.equal(aitoLinks.find(card => card.id === 'tokens').path, '/aitotokens')
+  for (let frame = 1; frame <= codex.images; frame++) {
+    assert.ok((await readFile(new URL(`../public/links-studio/codex-${frame}.webp`, import.meta.url))).length > 0)
+  }
+})
+
 test('public URLs and aliases have a robot social preview and consistent canonicals', async () => {
   const titleSet = new Set()
   for (const [path, page] of Object.entries(publicPages)) {

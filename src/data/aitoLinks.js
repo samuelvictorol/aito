@@ -15,6 +15,11 @@ export const aitoLinks = [
     help: 'Crie peças para o feed, stories e banners usando as cores, o logo e as referências da sua marca.',
   },
   {
+    id: 'codex', title: 'Plugin AitoCodex', category: 'Codex sem assinatura', path: '/aito-codex',
+    logo: '/codex-app-icon.png', images: 2, tone: 'purple',
+    help: 'Conecte o Codex à sua carteira AitoTokens para trabalhar com código e arquivos. O uso é cobrado por consumo.',
+  },
+  {
     id: 'campanhas', title: 'Disparo em massa', category: 'Solução WhatsApp', path: '/whatsapp-solucoes',
     logo: '/brands/whatsapp.svg', images: 2, tone: 'green',
     help: 'Monte campanhas com templates, escolha os contatos e acompanhe as entregas pela API oficial do WhatsApp.',

@@ -35,6 +35,7 @@ import { animateMotionArtwork, fitMotionImage, maxMotionArtwork, motionArtworkFi
 import { downloadAitoIAFile, zipAitoIAFiles } from 'src/services/aitoiaArchive'
 import { readStudioProject } from 'src/services/aitoiaStudioArchive'
 import { archiveStoryboard, normalizeStoryboard, storyboardType } from 'src/services/aitoiaStoryboard'
+import { isStudioAudioSource, maxStudioAudioBytes, soundComponentType } from 'src/services/aitoiaStudioAudio'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
 import { useAitoAvailability } from 'src/composables/useAitoAvailability'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
@@ -231,6 +232,7 @@ const builtInComponentNames = {
   Roteiros: 'Roteiro',
   [storyboardType]: 'Storyboard',
   [voiceComponentType]: 'Voz',
+  [soundComponentType]: 'Som',
 }
 const builtInComponentTypes = Object.keys(builtInComponentNames)
 const componentTypes = ref([...builtInComponentTypes])
@@ -242,6 +244,7 @@ const componentIcons = {
   Roteiros: 'mdi-script-text-outline',
   [storyboardType]: 'mdi-view-grid-outline',
   [voiceComponentType]: 'mdi-waveform',
+  [soundComponentType]: 'mdi-music-note',
 }
 const componentType = ref('Cenas')
 const componentName = computed(() => Object.hasOwn(builtInComponentNames, componentType.value)
@@ -689,6 +692,27 @@ const stickerProjectSources = computed(() => [
 ])
 const videoCutSources = computed(() => stickerProjectSources.value.filter(({ file }) =>
   file.type?.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|3gp)$/i.test(file.name)))
+const audioProjectSources = computed(() => [
+  ...stickerProjectSources.value,
+  ...projectComponents.value.flatMap(item => filesForComponent(item).map((file, index) => ({
+    id: 'component-' + item.id + '-' + index, file, title: item.title + (filesForComponent(item).length > 1 ? ' · ' + (index + 1) : ''),
+  }))),
+  ...(narration.value?.file ? [{ id: 'narration', file: narration.value.file, title: 'Locução do projeto' }] : []),
+].filter(({ file }) => isStudioAudioSource(file)))
+async function saveExtractedSound({ file, title }) {
+  if (!signedIn.value || !accountId.value || !activeId.value || projectLoading.value) throw Error('Abra um projeto para salvar o som.')
+  if (!file?.type.startsWith('audio/') || !file.size || file.size > maxStudioAudioBytes) throw Error('O áudio precisa ter até 10 MB.')
+  if (projectComponents.value.length >= 200) throw Error('Remova um componente antes de salvar outro.')
+  const owner = accountId.value, project = activeId.value
+  const item = normalizeComponent({ id: crypto.randomUUID(), title: title.slice(0, 80), type: soundComponentType, prompt: '', files: [file] })
+  projectComponents.value = [...projectComponents.value, item]
+  await saveProject()
+  if (accountId.value !== owner || project !== activeId.value) throw Error('O projeto foi alterado.')
+  if (storageError.value) {
+    projectComponents.value = projectComponents.value.filter(row => row.id !== item.id)
+    throw Error(storageError.value)
+  }
+}
 async function addStickerScene(file) {
   if (!mayEdit.value || !activeId.value || !signedIn.value) return
   await run('media', signal => insertClip(file, signal))
@@ -827,7 +851,7 @@ function editComponent(item) {
 function updateComponentForm(values) { componentForm.value = { ...componentForm.value, ...values } }
 function saveComponent() {
   const item = normalizeComponent(componentForm.value)
-  if (!item.title.trim() || (item.type === voiceComponentType && !item.file)) return
+  if (!item.title.trim() || ([voiceComponentType, soundComponentType].includes(item.type) && !item.file)) return
   projectComponents.value = projectComponents.value.some(row => row.id === item.id)
     ? projectComponents.value.map(row => row.id === item.id ? item : row) : [...projectComponents.value, item]
   componentForm.value = null
@@ -850,6 +874,7 @@ function setComponentImage(source) {
     const files = [...filesForComponent(componentForm.value), ...incoming]
     if (files.length > MAX_COMPONENT_FILES) throw new Error(`Use até ${MAX_COMPONENT_FILES} anexos por componente.`)
     for (const file of incoming) {
+      if (componentType.value === soundComponentType && !file.type.startsWith('audio/')) throw Error('O componente Sons aceita apenas arquivos de áudio.')
       if (file.type.startsWith('video/')) normalizeVideoReference(file)
       else if (file.type.startsWith('audio/')) { if (file.size > 10 * 1024 * 1024) throw new Error('Use áudios de até 10 MB.') }
       else if (file.type === 'image/gif') motionArtworkFile(file)
@@ -910,7 +935,7 @@ function toolUseComponent(id) {
 }
 function addComponentType() {
   const type = canonicalComponentType(componentTypeName.value.trim())
-  if (!type || componentTypes.value.includes(type) || componentTypes.value.length >= 21) return
+  if (!type || componentTypes.value.includes(type) || componentTypes.value.length >= 22) return
   componentTypes.value = [...componentTypes.value, type]
   componentTypeName.value = ''
   openComponents(type)
@@ -933,6 +958,21 @@ function changeCustomType(delta, rename) {
   componentTypes.value = next
 }
 async function useComponent(item, variation = false) {
+  if (item.type === soundComponentType && !variation) {
+    const use = () => {
+      if (!mayEdit.value || !signedIn.value || !projectComponents.value.includes(item)) return
+      try {
+        replaceNarration(item.file)
+        componentOpen.value = false
+        chooseEditorTab('voice')
+        void saveProject()
+        notice.value = 'Som adicionado à locução do Vídeo Master.'
+      } catch (cause) { notify({ type: 'negative', message: cause.message }) }
+    }
+    if (narration.value?.file) confirmStudioRemoval('Substituir o áudio atual?', 'O novo som será usado na faixa de locução do projeto.', use)
+    else use()
+    return
+  }
   if (storyboardMode.value && !variation) {
     const board = storyboardDraft.value
     if (board.pending) { notice.value = 'Aguarde a geração da imagem para alterar as referências.'; return }
@@ -2717,7 +2757,7 @@ async function restoreProject(project, signal) {
     sourceFrames.value = (project.sourceFrames || []).map(file => ({ file, url: URL.createObjectURL(file) }))
     insertionAfter.value = project.insertionAfter || null
     if (project.componentTypes?.length) {
-      componentTypes.value = [...new Set([...builtInComponentTypes, ...project.componentTypes.map(canonicalComponentType)])].slice(0, 21)
+      componentTypes.value = [...new Set([...builtInComponentTypes, ...project.componentTypes.map(canonicalComponentType)])].slice(0, 22)
     }
     projectComponents.value = (project.components || []).map(item => normalizeComponent({ ...item, type: canonicalComponentType(item.type) }))
     promptComponentIds.value = project.promptComponentIds || []
@@ -2921,7 +2961,8 @@ onBeforeUnmount(() => {
         <AitoStudioTools v-if="toolsVisited" v-show="tab === 'ferramentas'" :key="accountId + ':' + activeId"
           studio="video" :active="tab === 'ferramentas'" :dark="isDark" :section="toolsSection"
           :access="wallet.access" :signed-in="signedIn" :admin-mode="adminMode" :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId"
-          :sources="stickerProjectSources" @login="showAuth('login')" @wallet="showWallet"
+          :sources="stickerProjectSources" :audio-sources="audioProjectSources" :save-audio="saveExtractedSound"
+          :audio-disabled="Boolean(busy) || projectLoading" @login="showAuth('login')" @wallet="showWallet"
           @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event"
           @edit-reel="openReelCutter" @scene="addStickerScene" @reference="useStickerReference">
           <template #project>
@@ -2937,12 +2978,14 @@ onBeforeUnmount(() => {
             </AitoStudioComponentsPanel>
           </template>
           <template #crop>
-            <p class="video-studio__reel-hint">Selecione um vídeo e salve os trechos como novas cenas no projeto.</p>
-            <div class="row q-gutter-sm">
-              <q-btn outline no-caps icon="mdi-folder-open-outline" label="Escolher arquivo MP4"
-                @click="signedIn ? savedReelInput?.click() : showAuth('login')" />
-              <q-btn outline no-caps icon="mdi-filmstrip" label="Escolher cena do projeto"
-                @click="signedIn ? cutSourcesOpen = true : showAuth('login')" />
+            <div class="video-studio__reel-picker">
+              <p class="video-studio__reel-hint">Selecione um vídeo e salve os trechos como novas cenas no projeto.</p>
+              <div class="video-studio__reel-actions">
+                <q-btn outline no-caps icon="mdi-folder-open-outline" label="Escolher arquivo MP4"
+                  @click="signedIn ? savedReelInput?.click() : showAuth('login')" />
+                <q-btn outline no-caps icon="mdi-filmstrip" label="Escolher cena do projeto"
+                  @click="signedIn ? cutSourcesOpen = true : showAuth('login')" />
+              </div>
             </div>
           </template>
         </AitoStudioTools>
@@ -3001,7 +3044,6 @@ onBeforeUnmount(() => {
             <p v-else class="video-studio__catalog-empty">{{ optionsLoading ? 'Carregando modelos de vídeo…' : optionsError ||
               (hasReference || reference || referenceImages.length || voiceReference
                 ? 'Nenhum modelo deste modo aceita as referências anexadas.' : 'Nenhum modelo disponível para este modo.') }}</p>
-            <p class="video-studio__catalog-note"><q-icon name="mdi-information-outline" size="16px" /> Formato, resolução, duração e referências disponíveis variam conforme o modelo e a modalidade selecionados.</p>
           </q-expansion-item>
           <button class="video-studio__icon video-studio__catalog-refresh" type="button" title="Atualizar catálogo de vídeos" aria-label="Atualizar catálogo de vídeos" :disabled="optionsLoading || !mayEdit" @click="loadOptions">
             <q-spinner v-if="optionsLoading" size="19px" /><q-icon v-else name="mdi-refresh" size="21px" />
@@ -3178,7 +3220,7 @@ onBeforeUnmount(() => {
         @login="showAuth('login')" @source="useGiphyReference" />
     </main>
     </q-page-container>
-    <AitoStudioGenerationFooter v-if="composerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen"
+    <AitoStudioGenerationFooter v-if="composerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" model-note
       :title="transitionMode ? 'Gerar transição' : 'Gerar cena'" :subtitle="selectedModelName"
       :icon="transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
       @interact="cancelComposerCollapse?.()" @paste="pasteStudioMedia">
@@ -3191,7 +3233,7 @@ onBeforeUnmount(() => {
       <div v-if="selectedReferenceVariant && !maxImageReferences" class="video-studio__actions">
         <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="selectReferenceVariant"><q-icon name="mdi-image-multiple-outline" size="18px" /> Usar referências neste modelo</button>
       </div>
-      <AitoVideoModelSelect v-if="clipModels.length" inverse show-description :detailed="composerFullscreen"
+      <AitoVideoModelSelect v-if="clipModels.length" show-description :detailed="composerFullscreen"
         :model-value="selectedConfig?.id" :models="clipModels"
         :rate-text="offer?.seconds && Number.isFinite(offer?.priceUsdCents) ? tokenCost(offer.priceUsdCents / offer.seconds) && tokenCost(offer.priceUsdCents / offer.seconds) + '/s' : ''"
         :disable="!mayEdit || Boolean(busy)"
@@ -3259,7 +3301,7 @@ onBeforeUnmount(() => {
       <div v-else-if="offer" class="video-studio__fields video-studio__fields--clip">
         <div class="video-studio__aspect-control">
           <span>Formato</span>
-          <q-select :model-value="offer.format" :options="videoAspectOptions" emit-value map-options :dark="!isDark" dense outlined
+          <q-select :model-value="offer.format" :options="videoAspectOptions" emit-value map-options :dark="isDark" dense outlined
             class="video-studio__aspect-select" aria-label="Formato do clipe" :disable="!mayEdit"
             @update:model-value="changeVideoConfiguration('format', $event)">
             <template #selected-item="scope">
@@ -3486,6 +3528,9 @@ onBeforeUnmount(() => {
             <label v-if="componentType === voiceComponentType">Adicionar referência de voz
               <input type="file" accept="audio/*,.mp3,.wav,.m4a" :disabled="componentLoading" @change="fileFrom($event, setComponentVoice)" />
             </label>
+            <label v-else-if="componentType === soundComponentType">Adicionar som (até 10 MB)
+              <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac" multiple @change="setComponentImage($event.target.files); $event.target.value = ''" />
+            </label>
             <label v-else>Adicionar anexos de referência<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/*,audio/*,.mov,.mkv,.m4v" multiple @change="setComponentImage($event.target.files); $event.target.value = ''" /></label>
             <label v-if="componentType === 'Personagens'">Voz do personagem
               <select :value="componentForm.voiceId || ''" @change="updateComponentForm({ voiceId: $event.target.value })">
@@ -3493,7 +3538,7 @@ onBeforeUnmount(() => {
                 <option v-for="sample in voiceComponents" :key="sample.id" :value="sample.id">{{ sample.title }}</option>
               </select>
             </label>
-            <audio v-if="componentVoicePreview" class="video-studio__audio" controls preload="metadata" :src="componentVoicePreview" aria-label="Ouvir voz de referência" />
+            <audio v-if="componentVoicePreview && componentType === voiceComponentType" class="video-studio__audio" controls preload="metadata" :src="componentVoicePreview" aria-label="Ouvir voz de referência" />
             <div v-for="(file, index) in filesForComponent(componentForm)" :key="index" class="video-studio__component-asset">
               <img v-if="file.type.startsWith('image/')" :src="componentPosters.get(file)" :alt="file.name" />
               <video v-else-if="file.type.startsWith('video/')" :src="componentPosters.get(file)" controls playsinline preload="metadata" />
@@ -3504,7 +3549,7 @@ onBeforeUnmount(() => {
             <small class="video-studio__hint">{{ filesForComponent(componentForm).length }}/{{ MAX_COMPONENT_FILES }} anexos · os nomes dos arquivos seguem o nome do componente.</small>
             <div class="video-studio__actions">
               <button type="button" class="video-studio__secondary" @click="componentForm = null">Cancelar</button>
-              <button type="button" class="video-studio__primary" :disabled="componentLoading || !componentForm.title.trim() || (componentType === voiceComponentType && !componentForm.file)" @click="saveComponent">Salvar</button>
+              <button type="button" class="video-studio__primary" :disabled="componentLoading || !componentForm.title.trim() || ([voiceComponentType, soundComponentType].includes(componentType) && !componentForm.file)" @click="saveComponent">Salvar</button>
             </div>
           </template>
           <template v-else>
@@ -3521,13 +3566,13 @@ onBeforeUnmount(() => {
             </div>
             <div v-for="item in matchingComponents" :key="item.id" class="video-studio__inventory-item">
               <video v-if="componentVideo(item)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" muted playsinline preload="metadata" :aria-label="item.title" />
-              <img v-else-if="item.type !== voiceComponentType && componentPosters.has(item.file)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" alt="" loading="lazy" /><q-icon v-else :name="item.type === voiceComponentType ? 'mdi-waveform' : 'mdi-image-text'" size="23px" />
+              <img v-else-if="item.file?.type.startsWith('image/') && componentPosters.has(item.file)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" alt="" loading="lazy" /><q-icon v-else :name="item.file?.type.startsWith('audio/') ? 'mdi-waveform' : 'mdi-image-text'" size="23px" />
               <span><strong>{{ item.title }}</strong><small>{{ filesForComponent(item).length }} anexo(s)</small><small>{{ item.prompt }}</small><small v-if="item.voiceId">{{ voiceComponents.find(voice => voice.id === item.voiceId)?.title }}</small></span>
               <button type="button" class="video-studio__secondary" @click="useComponent(item)">{{ remakeMode && isRemakeReference(item) ? 'Usar em Refazer vídeos' : 'Usar' }}</button>
-              <button type="button" class="video-studio__secondary" @click="useComponent(item, true)">Gerar variação</button>
+              <button v-if="item.type !== soundComponentType" type="button" class="video-studio__secondary" @click="useComponent(item, true)">Gerar variação</button>
               <button type="button" class="video-studio__icon" :aria-label="`Editar ${item.title}`" @click="editComponent(item)"><q-icon name="mdi-pencil-outline" /></button>
-              <button v-if="item.type === 'Cenas' && item.file" type="button" class="video-studio__icon" :aria-label="`Baixar ${item.title}`"
-                @click="downloadAitoIAFile(item.file, item.file.name)"><q-icon name="mdi-download-outline" size="20px" /><q-tooltip>Baixar mídia da cena</q-tooltip></button>
+              <button v-if="['Cenas', soundComponentType].includes(item.type) && item.file" type="button" class="video-studio__icon" :aria-label="`Baixar ${item.title}`"
+                @click="downloadAitoIAFile(item.file, item.file.name)"><q-icon name="mdi-download-outline" size="20px" /><q-tooltip>Baixar arquivo</q-tooltip></button>
               <button type="button" class="video-studio__icon" :aria-label="`Excluir ${item.title}`" @click="removeComponent(item)"><q-icon name="mdi-delete-outline" /></button>
             </div>
           </template>
@@ -3628,7 +3673,11 @@ onBeforeUnmount(() => {
 .video-studio__tabs :deep(.q-tab__icon) { width: 18px; height: 18px; font-size: 18px; }
 .video-studio__tabs :deep(.q-tab--active) { color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
 .video-studio__tabs--ai :deep(.q-tab--active) { color: var(--aito-ai-purple); background: var(--aito-ai-purple-soft); }
-.video-studio__reel-hint { max-width: 60ch; color: var(--aito-ai-muted); line-height: 1.5; }
+.video-studio__reel-picker { display: grid; gap: .85rem; }
+.video-studio__reel-hint { margin: 0; max-width: 60ch; color: var(--aito-ai-muted); line-height: 1.5; }
+.video-studio__reel-actions { display: flex; flex-wrap: wrap; gap: .65rem; align-items: stretch; }
+.video-studio__reel-actions .q-btn { min-height: 44px; max-width: 100%; padding-inline: .85rem; }
+@media (max-width: 480px) { .video-studio__reel-actions .q-btn { flex: 1 1 100%; } }
 .video-studio__cut-sources { width: min(480px, 100%); background: var(--aito-ai-panel); color: var(--aito-ai-text); }
 .video-studio__cut-sources h2 { font-size: 1.2rem; font-weight: 700; margin: 0; line-height: 1.3; }
 .video-studio__cut-sources .q-item { color: inherit; }
@@ -3683,8 +3732,6 @@ onBeforeUnmount(() => {
 .video-studio__master-shortcut button { box-shadow: 0 4px 16px var(--aito-ai-shadow); border-radius: 24px; background: var(--aito-ai-panel); }
 .video-studio__main { padding-bottom: 80px; }
 .video-studio__master-overview { grid-column: 1 / -1; grid-row: 2; position: sticky; top: calc(var(--video-header-height) + var(--video-tabs-height, 56px) + 10px); z-index: 10; display: grid; gap: 12px; max-height: min(42dvh, 360px); overflow: auto; padding: 18px; border: 1px solid var(--aito-ai-purple); border-radius: 16px; background: color-mix(in srgb, var(--aito-ai-panel) 88%, var(--aito-ai-purple) 12%); box-shadow: 0 5px 18px var(--aito-ai-shadow); }
-.video-studio__catalog-note { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 8px 14px 12px; color: var(--aito-ai-muted); font-size: .78rem; line-height: 1.45; }
-.video-studio__catalog-note .q-icon { flex-shrink: 0; color: var(--aito-ai-accent); }
 .video-studio__master-overview header,.video-studio__master-overview header > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .video-studio__master-overview header { justify-content: space-between; }
 .video-studio__master-overview header > div:first-child > span { color: var(--aito-ai-muted); font-size: .82rem; }

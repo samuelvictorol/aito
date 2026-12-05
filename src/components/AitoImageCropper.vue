@@ -194,8 +194,9 @@ onBeforeUnmount(() => { ++revision; bitmap.value?.close() })
   </section>
 </template>
 <style scoped>
-.crop-tool,.crop-details,.crop-tool label{display:grid;gap:.55rem;min-width:0}.crop-tool{gap:1rem;color:var(--aito-ai-text);padding:clamp(.65rem,2vw,1.2rem)}
+.crop-tool,.crop-details,.crop-tool label{display:grid;gap:.55rem;min-width:0}.crop-tool{gap:1rem;color:var(--aito-ai-text)}
 .crop-sources,.crop-actions{display:flex;align-items:flex-end;flex-wrap:wrap;gap:.8rem}.crop-tool label{font-weight:600;font-size:.88rem}
+.crop-sources .q-btn,.crop-actions .q-btn{min-height:44px;max-width:100%}
 .crop-tool input,.crop-tool select{padding:.57rem .7rem;border-radius:.5rem;border:1px solid var(--aito-ai-line);background:var(--aito-ai-panel);color:inherit;min-width:0;max-width:100%;font:inherit}
 .crop-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(12rem,16rem);gap:1rem;align-items:start}
 .crop-workarea,.crop-preview{background:repeating-conic-gradient(#e7ebea 0% 25%,#f3f5f4 0% 50%) 50%/20px 20px;border-radius:.7rem;display:flex;align-items:center;justify-content:center;overflow:hidden}

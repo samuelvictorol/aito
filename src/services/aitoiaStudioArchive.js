@@ -6,6 +6,7 @@ import { maxRemakeSceneSeconds, remakeSplitDurations } from './aitoiaVideoRemake
 import { readSubtitleRegion } from './aitoiaSubtitleRemoval.js'
 import { normalizeComponent, filesForComponent, MAX_COMPONENT_FILES } from './aitoiaComponentReferences.js'
 import { importStoryboard } from './aitoiaStoryboard.js'
+import { maxStudioAudioBytes, soundComponentType } from './aitoiaStudioAudio.js'
 
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
 const artworkTypes = [...imageTypes, 'image/gif']
@@ -70,7 +71,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     manifest = JSON.parse(await json.text())
   } catch { throw invalid() }
   signal?.throwIfAborted()
-  if (manifest?.format !== `aitoia-${studio}` || !(studio === 'video' ? [1, 2, 3, 4, 5, 6, 7] : [1, 2]).includes(manifest.version)) throw invalid()
+  if (manifest?.format !== `aitoia-${studio}` || !(studio === 'video' ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3]).includes(manifest.version)) throw invalid()
   async function file(name, allowed, optionalRoot = false, hint = '') {
     if (name === undefined || name === null) return undefined
     if (typeof name !== 'string' || (!optionalRoot && !/^midias\/[^/]+$/.test(name))) throw invalid()
@@ -108,11 +109,19 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
       return { id: uuid(), label: text(item.label, 60), text: text(item.text, 2000), files: normalized.files,
         blob: normalized.file || undefined, selected: item.selected === true }
     }))
+    const sounds = manifest.version >= 3 ? await Promise.all(rows(manifest.sounds, 200).map(async item => {
+      const names = rows(item.media, MAX_COMPONENT_FILES)
+      const media = (await Promise.all(names.map(name => file(name, audioTypes)))).filter(Boolean)
+      if (!media.length || media.some(asset => asset.size > maxStudioAudioBytes)) throw invalid()
+      const normalized = normalizeComponent({ title: text(item.label, 60), files: media })
+      return { id: uuid(), type: soundComponentType, label: text(item.label, 60), text: text(item.text, 2000),
+        files: normalized.files, blob: normalized.file, selected: false }
+    })) : []
     if (manifest.version === 1 && (projectKit.filter(item => item.selected).length > 6 || references.length + projectKit.filter(item => item.selected && item.blob).length > 6)) throw invalid()
     return { title, formatId: format.id, prompt: text(manifest.prompt, 24000), palette, references, images,
       imageModelId: text(manifest.imageModelId, 180), modelResolution: text(manifest.modelResolution, 32),
       imageQuantity: Number.isInteger(manifest.imageQuantity) && manifest.imageQuantity >= 1 && manifest.imageQuantity <= 10 ? manifest.imageQuantity : 1,
-      projectKit: projectKit.map(({ selected: _selected, ...item }) => item),
+      projectKit: [...projectKit, ...sounds].map(({ selected: _selected, ...item }) => item),
       selectedKit: projectKit.filter(item => item.selected).map(item => item.id), imageId: images[manifest.selectedImage]?.id }
   }
   const format = videoFormats.find(item => item.label === manifest.aspectRatio)
@@ -131,7 +140,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
       cut: Boolean(scene.cut), kind: text(scene.kind, 40), clipId: clipIds.get(scene.clipId), scriptId: scriptIds.get(scene.scriptId),
       missingMedia: !asset && Boolean(scene.missingMedia || scene.expiresAt) }
   }))
-  const componentTypes = rows(manifest.componentTypes, manifest.version >= 7 ? 21 : 20).map(type => text(type, 32)).filter(Boolean)
+  const componentTypes = rows(manifest.componentTypes, manifest.version >= 7 ? 22 : 20).map(type => text(type, 32)).filter(Boolean)
   const componentRows = rows(manifest.components, 200)
   const componentIds = new Map(componentRows.filter(item => typeof item?.id === 'string').map(item => [item.id, uuid()]))
   const mappedComponents = values => rows(values, 200).map(id => componentIds.get(id)).filter(Boolean)
@@ -202,14 +211,19 @@ export function exportMarketingProject(project, components = []) {
   const exportMedia = (items, prefix) => items.map(({ blob, label, format }, index) => {
     return { label, media: add(blob, `midias/${prefix}-${index + 1}`), formatId: format?.id }
   })
-  const manifest = { format: 'aitoia-marketing', version: 2, title: project.title, formatId: project.formatId, prompt: project.prompt,
+  const sounds = components.filter(component => component.type === soundComponentType)
+  const manifest = { format: 'aitoia-marketing', version: sounds.length ? 3 : 2, title: project.title, formatId: project.formatId, prompt: project.prompt,
     imageModelId: project.imageModelId, modelResolution: project.modelResolution, imageQuantity: project.imageQuantity,
     palette: project.palette, references: exportMedia(project.references || [], 'referencia'),
     images: exportMedia(project.images || [], 'imagem'), selectedImage: project.images?.findIndex(item => item.id === project.imageId),
-    components: components.map((component, index) => {
+    components: components.filter(component => component.type !== soundComponentType).map((component, index) => {
       const files = normalizeComponent({ title: component.label, files: filesForComponent({ files: component.files, file: component.blob }) }).files
       return { label: component.label, text: component.text, media: files.map((blob, fileIndex) => add(blob, `midias/componente-${index + 1}-${fileIndex + 1}`)),
         mediaTypes: files.map(file => file.type), selected: project.selectedKit?.includes(component.id) || false }
-    }) }
+    }),
+    ...(sounds.length ? { sounds: sounds.map((component, index) => {
+      const media = normalizeComponent({ title: component.label, files: filesForComponent({ files: component.files, file: component.blob }) }).files
+      return { label: component.label, text: component.text, media: media.map((blob, fileIndex) => add(blob, `midias/som-${index + 1}-${fileIndex + 1}`)) }
+    }) } : {}) }
   return zipAitoIAFiles([{ name: 'projeto.json', blob: new Blob([JSON.stringify(manifest)], { type: 'application/json' }) }, ...files])
 }

@@ -21,6 +21,11 @@
   box-sizing: border-box;
 }
 
+.q-dialog__backdrop {
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+
 html,
 body,
 #app {

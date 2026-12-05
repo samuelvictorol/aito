@@ -8,7 +8,6 @@ const props = defineProps({
   models: { type: Array, required: true },
   label: { type: String, default: 'Modelo de vídeo' },
   disable: Boolean,
-  inverse: Boolean,
   detailed: Boolean,
   showDescription: Boolean,
   rateText: String,
@@ -22,18 +21,18 @@ const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
 
 <template>
   <q-select class="aito-video-model-select" :class="{ 'aito-video-model-select--detailed': detailed }" :model-value="modelValue" :options="models" :label="label" :stack-label="detailed"
-    option-value="id" emit-value map-options outlined dense :dark="inverse ? !isDark : isDark" :disable="disable"
+    option-value="id" emit-value map-options outlined dense :dark="isDark" :disable="disable"
     @update:model-value="emit('update:modelValue', $event)">
     <template v-if="detailed && selectedModel" #selected>
-      <span class="aito-video-model-select__selected">
-        <img v-if="videoModelPreview(selectedModel)?.cover" :src="videoModelPreview(selectedModel).cover" alt="" />
-        <span>{{ selectedModel.label }}</span>
-      </span>
+      <div class="aito-video-model-select__selected">
+        <img v-if="videoModelPreview(selectedModel)?.cover" :src="videoModelPreview(selectedModel).cover" width="68" height="40" alt="" />
+        <span class="aito-video-model-select__selected-label">{{ selectedModel.label }}</span>
+      </div>
     </template>
     <template #option="scope">
-      <q-item v-bind="scope.itemProps">
-        <q-item-section v-if="detailed && videoModelPreview(scope.opt)?.cover" side>
-          <img class="aito-video-model-select__thumb" :src="videoModelPreview(scope.opt).cover" width="62" height="36" loading="lazy" alt="" />
+      <q-item v-bind="scope.itemProps" class="aito-video-model-select__option">
+        <q-item-section v-if="detailed && videoModelPreview(scope.opt)?.cover" side class="aito-video-model-select__option-media">
+          <img class="aito-video-model-select__thumb" :src="videoModelPreview(scope.opt).cover" width="68" height="40" loading="lazy" alt="" />
         </q-item-section>
         <q-item-section>
           <q-item-label>{{ scope.opt.label }}</q-item-label>
@@ -59,11 +58,16 @@ const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
 <style scoped>
 .aito-video-model-select { min-width: 0; align-self: start; }
 .aito-video-model-select :deep(.q-field__control) { background: var(--aito-ai-bg); border-radius: 9px; }
-.aito-video-model-select--detailed :deep(.q-field__control) { min-height: 72px; }
-.aito-video-model-select--detailed :deep(.q-field__native) { padding-top: 22px; padding-bottom: 5px; min-height: 69px; }
-.aito-video-model-select--detailed :deep(.q-field__append) { min-height: 69px; }
-.aito-video-model-select__selected { display: inline-flex; align-items: center; min-width: 0; gap: 11px; padding-block: 2px; font-weight: 650; }
-.aito-video-model-select__selected img, .aito-video-model-select__thumb { width: 62px; height: 36px; border-radius: 5px; object-fit: cover; }
+.aito-video-model-select--detailed :deep(.q-field__control) { min-height: 80px; }
+.aito-video-model-select--detailed :deep(.q-field__native) { padding-top: 26px; padding-bottom: 10px; min-height: 80px; }
+.aito-video-model-select--detailed :deep(.q-field__append) { min-height: 80px; align-self: center; }
+.aito-video-model-select :deep(.aito-video-model-select__selected) { display: flex; align-items: center; width: 100%; min-width: 0; gap: 14px; padding-block: 2px; font-weight: 650; }
+.aito-video-model-select :deep(.aito-video-model-select__selected img) { display: block; flex: 0 0 68px; width: 68px; height: 40px; border-radius: 6px; object-fit: cover; }
+.aito-video-model-select :deep(.aito-video-model-select__selected-label) { min-width: 0; overflow-wrap: anywhere; white-space: normal; line-height: 1.35; }
+/* QSelect menus are teleported outside the component tree. */
+:global(.aito-video-model-select__option) { align-items: center; min-width: 0; padding-block: 10px; }
+:global(.aito-video-model-select__option-media) { padding-right: 14px; }
+:global(.aito-video-model-select__thumb) { display: block; flex: none; width: 68px; height: 40px; border-radius: 6px; object-fit: cover; }
 .aito-video-model-select__description { display: grid; gap: 5px; color: var(--aito-ai-muted); font-size: .84rem; }
 .aito-video-model-select__description textarea { resize: vertical; width: 100%; padding: 10px 12px; border: 1px solid color-mix(in srgb,var(--aito-ai-purple) 44%,var(--aito-ai-line)); border-radius: 9px; background: var(--aito-ai-purple-soft); color: var(--aito-ai-text); line-height: 1.45; cursor: default; }
 .aito-video-model-select__rate { display: flex; align-items: center; gap: 9px; padding: 8px 12px; border: 1px solid var(--aito-ai-line); border-radius: 9px; background: var(--aito-ai-gold-soft); }

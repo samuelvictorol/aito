@@ -26,7 +26,7 @@ function mediaInput(media, file) {
   return new Input({ formats: [MP4, QTFF, WEBM, MATROSKA], source: new BlobSource(file) })
 }
 
-async function ensureAac(media) {
+export async function ensureAac(media) {
   if (await media.canEncodeAudio('aac', aacOptions)) return
   aacFallback ||= import('@mediabunny/aac-encoder')
     .then(({ registerAacEncoder }) => registerAacEncoder())
@@ -57,7 +57,7 @@ function outputSize(width, height, maxLongSide = 1280, maxShortSide = 720) {
   return { width: Math.max(2, 2 * Math.round(width * scale / 2)), height: Math.max(2, 2 * Math.round(height * scale / 2)) }
 }
 
-async function executeConversion(media, input, format, options, { signal, onProgress, requireVideo, requireAudio }) {
+export async function executeConversion(media, input, format, options, { signal, onProgress, requireVideo, requireAudio }) {
   signal?.throwIfAborted()
   const target = new media.BufferTarget()
   const output = new media.Output({ format, target })

@@ -336,15 +336,17 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
 .sticker-panel-wrap{scroll-margin-top:100px}
 .sticker-panel--whatsapp :deep(.q-expansion-item__container > .q-item){min-height:98px;background:linear-gradient(112deg,#07564b 0%,#0a795a 62%,#138367 100%);color:#fff;padding:1rem clamp(.7rem,2vw,1.5rem)}
 .sticker-panel--whatsapp :deep(.q-item__section--side){color:#fff}
-.sticker-panel--giphy :deep(.q-expansion-item__container > .q-item){min-height:76px;padding:1rem clamp(.6rem,2vw,1.5rem)}
+.sticker-panel--giphy :deep(.q-expansion-item__container > .q-item){min-height:86px;padding:1rem clamp(.7rem,2vw,1.5rem);background:#050505;color:#fff}
 .sticker-panel--giphy :deep(.q-item__section--avatar){min-width:0}
+.sticker-panel--giphy :deep(.q-item__section--side){color:#fff}
+.sticker-panel--giphy :deep(.q-item__label--caption){margin-top:.3rem;color:#ddd;font-size:.84rem}
 .sticker-brand{display:grid;place-items:center;width:55px;height:55px;border-radius:15px;background:#fff;box-shadow:0 4px 18px #003d324d}
 .sticker-brand__symbol{display:block;width:38px;height:38px;background:#25d366;mask:url('/brands/whatsapp.svg') center/contain no-repeat;-webkit-mask:url('/brands/whatsapp.svg') center/contain no-repeat}
 .sticker-banner-title{font-size:clamp(1.05rem,2.3vw,1.42rem);font-weight:800;letter-spacing:-.025em}
 .sticker-banner-subtitle{margin-top:.3rem;color:#d1fae5;font-size:.84rem}
 .sticker-audio-badge{display:flex;align-items:center;gap:.4rem;border:1px solid #ffffff73;background:#ffffff20;border-radius:999px;padding:.4rem .7rem;font-weight:650;white-space:nowrap}
-.sticker-giphy-brand{display:block;width:clamp(86px,16vw,132px);height:auto;object-fit:contain;padding:.2rem;border-radius:6px;background:#141418}
-.sticker-giphy-content{display:grid;gap:1rem;padding:0 clamp(.65rem,2vw,1.2rem) 1rem;min-width:0}
+.sticker-giphy-brand{display:block;width:clamp(100px,16vw,145px);height:auto;object-fit:contain}
+.sticker-giphy-content{display:grid;gap:1rem;padding:1rem clamp(.85rem,2vw,1.35rem) 1.15rem;min-width:0}
 .sticker-giphy-content>.q-btn-group{justify-self:start;max-width:100%}
 .sticker-actions,.sticker-publish,.sticker-posts li{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .sticker-workshop h3,.sticker-art h3{font:750 1.15rem/1.16 var(--aito-ai-font);letter-spacing:-.035em;margin:0}

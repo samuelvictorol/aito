@@ -271,7 +271,10 @@ function leaveCard(event, id) {
   --top: #9ce1b7; --paper: #e1f8e7; --glint: #f3fff4;
   --ink: #103d26; --accent: #20583a; --cell-stroke: #77b68b;
 }
-.link-cell[data-tone="gold"] { --top: #f4e6c6; --paper: #fffdf5; --accent: #775723; --cell-stroke: #bda572; }
+.link-cell[data-tone="gold"] {
+  --top: #f1d79f; --paper: #fff9e7; --glint: #fffdf5; --media-glow: #fff7d8;
+  --ink: #38270c; --accent: #68450a; --cell-stroke: #bda572; --action-ink: #fffdf5;
+}
 .link-cell--help, .link-cell:focus-within { z-index: 2; }
 .link-cell__link, .link-cell__surface { position: absolute; inset: 0; display: block; clip-path: var(--hex); }
 .link-cell__link { background: var(--cell-stroke); color: var(--ink); text-decoration: none; }
@@ -323,7 +326,7 @@ function leaveCard(event, id) {
   .link-cell:nth-child(3n) { grid-column: 2 / span 2; }
   .link-cell:nth-child(3n+1) { grid-column: 1 / span 2; }
   .link-cell:nth-child(5) { grid-column: span 2; }
-  .link-cell:nth-child(7) { grid-column: 2 / span 2; }
+  .link-cell:nth-child(3n+1):last-child { grid-column: 2 / span 2; }
   .link-cell__category { font-size: clamp(10px, 2.6vw, 13px); }
   .link-cell__caption h2 { font-size: clamp(15px, 3.9vw, 23px); }
   .link-cell__help p { min-width: 0; width: min(43vw, 210px); padding: 10px; }

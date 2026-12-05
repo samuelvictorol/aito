@@ -41,6 +41,13 @@ a { color: inherit; }
 .q-btn { letter-spacing: 0.1px; }
 .q-card, .q-banner { border-radius: 18px; }
 
+/* Keep modal contents sharp; only the backdrop is blurred. The floating
+   project-scenes library does not use a QDialog and remains unobscured. */
+.q-dialog__backdrop {
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+
 /* Optional: soft selection */
 ::selection {
   background: rgba(32, 180, 190, 0.25);

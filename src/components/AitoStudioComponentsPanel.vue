@@ -9,7 +9,7 @@ const props = defineProps({
   dark: Boolean,
 })
 const emit = defineEmits(['login', 'create', 'open', 'use', 'edit', 'remove'])
-const expanded = ref(true)
+const expanded = ref(false)
 const detailId = ref(null)
 const detail = computed(() => props.groups.flatMap(group => group.items).find(item => item.id === detailId.value))
 watch(detail, item => { if (!item) detailId.value = null })
@@ -61,7 +61,7 @@ function act(event, value) {
                 <small v-if="item.description" class="project-library__description">{{ item.description }}</small></div>
               <div class="project-library__actions">
                 <q-btn flat dense round icon="mdi-eye-outline" :aria-label="'Visualizar ' + item.title" @click="detailId = item.id"><q-tooltip>Visualizar</q-tooltip></q-btn>
-                <q-btn flat dense round icon="mdi-plus-circle-outline" :aria-label="'Usar ' + item.title" :disable="disabled" @click="act('use', item.id)"><q-tooltip>Usar no projeto</q-tooltip></q-btn>
+                <q-btn v-if="group.canUse !== false" flat dense round icon="mdi-plus-circle-outline" :aria-label="'Usar ' + item.title" :disable="disabled" @click="act('use', item.id)"><q-tooltip>Usar no projeto</q-tooltip></q-btn>
                 <q-btn flat dense round icon="mdi-pencil-outline" :aria-label="'Editar ' + item.title" :disable="disabled" @click="act('edit', item.id)"><q-tooltip>Editar</q-tooltip></q-btn>
                 <q-btn flat dense round color="negative" icon="mdi-delete-outline" :aria-label="'Remover ' + item.title" :disable="disabled" @click="act('remove', item.id)"><q-tooltip>Remover</q-tooltip></q-btn>
               </div>

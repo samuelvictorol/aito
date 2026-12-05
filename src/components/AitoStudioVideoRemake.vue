@@ -663,7 +663,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="aito-remake" aria-label="Refazer vídeos">
-    <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" title="Refazer vídeos" icon="mdi-movie-roll"
+    <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" title="Refazer vídeos" icon="mdi-movie-roll" model-note
       :subtitle="action?.kind === 'split' ? 'Dividindo o vídeo…' : selectedFile?.name" @interact="emit('interact')">
       <template #action>
         <button v-if="!projectScope && !blocked" class="aito-remake__cta" type="button" @click="emit('login')">
@@ -703,7 +703,7 @@ onBeforeUnmount(() => {
           input-id="remake-master" label="Prompt master" rows="3" maxlength="20000" :disabled="locked"
           placeholder="Ex.: Traduza as falas para português do Brasil, use a personagem Ana e mantenha os cortes." />
         <div class="aito-remake__defaults">
-          <q-select :model-value="referenceIds" :options="references" option-value="id" option-label="title" outlined :dark="!isDark" dense
+          <q-select :model-value="referenceIds" :options="references" option-value="id" option-label="title" outlined :dark="isDark" dense
             multiple emit-value map-options use-chips :disable="locked" label="Componentes do projeto"
             @update:model-value="value => referenceIds = value || []">
             <template #option="scope">
