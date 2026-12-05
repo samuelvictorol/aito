@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { GiphyFetch } from '@giphy/js-fetch-api'
 import { api } from 'boot/axios'
 import { downloadGiphyMedia, giphyImageUrl, giphyMediaUrl, giphyPosterUrl, giphySceneSource, giphyVideoUrl, prepareGiphyScene } from 'src/services/aitoGiphyMedia'
+import AitoDeviceMediaDownload from './AitoDeviceMediaDownload.vue'
 
 const props = defineProps({
   access: { type: Function, required: true },
@@ -21,6 +22,7 @@ const type = ref('gifs')
 const filters = [{ id: 'gifs', label: 'GIFs' }, { id: 'videos', label: 'Clips' }, { id: 'stickers', label: 'Figurinhas' }]
 const list = shallowRef([])
 const chosen = shallowRef(null)
+const deviceDownload = ref(null)
 const error = ref('')
 const pickError = ref('')
 const picking = ref(false)
@@ -130,6 +132,15 @@ function preview(item) {
 }
 function close() { mediaRequest?.abort(); chosen.value = null }
 function requestLogin() { close(); emit('login') }
+function downloadItem(item) {
+  if (!item) return
+  const source = giphySceneSource(item, type.value)
+  track(item, 'onclick')
+  void deviceDownload.value?.start(signal => downloadGiphyMedia(item, {
+    imageOnly: source.type !== 'clip' && Boolean(giphyImageUrl(item)), clipOnly: source.type === 'clip',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
+  }), { title: title(item) })
+}
 async function copyLink() {
   if (!props.signedIn) return requestLogin()
   try { await navigator.clipboard.writeText(external.value); message.value = 'Link copiado.' }
@@ -188,12 +199,17 @@ onBeforeUnmount(() => { ++epoch; clearTimeout(timer); observer?.disconnect(); si
           <img :src="poster(item)" :alt="title(item)" loading="lazy" decoding="async" :width="item.images?.fixed_width?.width || 200" :height="item.images?.fixed_width?.height || 150" />
           <span>{{ creator(item) }}</span>
         </button>
+        <div class="giphy-tile__actions">
         <button v-if="saveScenes" class="giphy-tile__scene" type="button" :disabled="picking || (signedIn && sceneDisabled)"
           :aria-label="'Salvar como cena no projeto: ' + title(item)" :aria-busy="pickingSceneId === item.id" @click="pick(item, 'scene', true)">
           <q-spinner v-if="pickingSceneId === item.id" size="16px" />
           <q-icon v-else name="mdi-movie-open-plus-outline" size="17px" aria-hidden="true" />
           <span>Salvar cena</span><q-tooltip>Salvar como cena no projeto</q-tooltip>
         </button>
+        <button type="button" class="giphy-tile__download" :aria-label="'Baixar ' + title(item)" @click="downloadItem(item)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg><q-tooltip>Baixar no dispositivo</q-tooltip>
+        </button>
+        </div>
       </article></div>
       <div v-if="error" class="giphy-state" role="status">{{ error }} <q-btn flat dense no-caps label="Tentar novamente" @click="more" /></div>
       <p v-else-if="loading" class="giphy-state" role="status">Buscando…</p>
@@ -211,9 +227,11 @@ onBeforeUnmount(() => { ++epoch; clearTimeout(timer); observer?.disconnect(); si
           <q-btn v-if="saveScenes" outline no-caps icon="mdi-movie-open-plus-outline" label="Salvar como cena no projeto" :disable="sceneDisabled || picking" :loading="!!pickingSceneId" @click="pick(chosen, 'scene')" />
         </template>
         <q-btn v-else unelevated no-caps icon="mdi-login" :label="referenceFormat ? 'Entrar para usar como base' : 'Entrar para usar no Estúdio'" @click="requestLogin" />
+        <q-btn outline no-caps icon="mdi-download-outline" label="Baixar no dispositivo" @click="downloadItem(chosen)" />
         <p v-if="message || pickError" role="status">{{ pickError || message }}</p>
       </q-card>
     </q-dialog>
+    <AitoDeviceMediaDownload ref="deviceDownload" />
   </section>
 </template>
 <style scoped>
@@ -228,7 +246,9 @@ onBeforeUnmount(() => { ++epoch; clearTimeout(timer); observer?.disconnect(); si
 .giphy-tile{position:relative;min-width:0;overflow:hidden;border-radius:.55rem;background:var(--aito-ai-panel)}
 .giphy-tile__preview{position:relative;overflow:hidden;border:0;background:transparent;cursor:pointer;padding:0;display:block;width:100%;height:100%;text-align:start}
 .giphy-tile img{display:block;width:100%;height:100%;object-fit:cover}.giphy-tile__preview span{position:absolute;inset:auto 0 0;text-align:start;color:white;background:linear-gradient(transparent,#121212df);padding:1.1rem .5rem .35rem;font-size:.72rem;overflow-wrap:anywhere}
-.giphy-tile__scene{position:absolute;top:5px;right:5px;display:flex;align-items:center;justify-content:center;gap:4px;max-width:calc(100% - 10px);min-height:32px;padding:4px 7px;border:1px solid #ffffff70;border-radius:8px;background:#071f1ee0;color:#fff;font:700 .68rem/1.2 var(--aito-ai-font);cursor:pointer;backdrop-filter:blur(6px)}
+.giphy-tile__actions{position:absolute;top:5px;right:5px;left:5px;display:flex;justify-content:flex-end;align-items:center;gap:4px;pointer-events:none}
+.giphy-tile__scene,.giphy-tile__download{display:flex;align-items:center;justify-content:center;gap:4px;min-height:32px;padding:4px 7px;border:1px solid #ffffff70;border-radius:8px;background:#071f1ee0;color:#fff;font:700 .68rem/1.2 var(--aito-ai-font);cursor:pointer;backdrop-filter:blur(6px);pointer-events:auto}
+.giphy-tile__scene{min-width:0;max-width:calc(100% - 40px)}.giphy-tile__scene span{overflow:hidden;text-overflow:ellipsis}.giphy-tile__download{flex:0 0 34px;padding:4px}.giphy-tile__download:hover{background:#146757}
 .giphy-tile__scene:hover:not(:disabled){background:#146757}.giphy-tile__scene:disabled{opacity:.55;cursor:not-allowed}.giphy-tile button:focus-visible{outline:2px solid #fff;outline-offset:-3px}.giphy-tile__scene span{white-space:nowrap}
 .giphy-state{padding:.6rem;color:var(--aito-ai-muted);text-align:center}.giphy-detail{background:var(--aito-ai-panel);width:min(30rem,95vw);display:grid;gap:.65rem;padding:1rem}.giphy-detail h3{font:700 1.1rem/1.35 var(--aito-ai-font);margin:0;flex:1}.giphy-detail-head{flex-wrap:nowrap}
 .giphy-scene-note{margin:0 0 .55rem;color:var(--aito-ai-muted);font-size:.76rem;line-height:1.35}

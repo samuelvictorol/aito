@@ -19,6 +19,8 @@ import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
 import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
 import AitoGiphyReferences from 'components/AitoGiphyReferences.vue'
 import AitoTrendingVideos from 'components/AitoTrendingVideos.vue'
+import AitoDeviceMediaDownload from 'components/AitoDeviceMediaDownload.vue'
+import { isAppleMobile } from 'src/services/aitoiaDeviceMedia'
 import { downloadTrendingVideo } from 'src/services/aitoTrendingVideos'
 import { aitoTrendingVideo } from 'src/data/higgsfieldReferenceCollections'
 import AitoStudioGenerationFooter from 'components/AitoStudioGenerationFooter.vue'
@@ -83,6 +85,18 @@ const authMode = ref('register')
 const walletOpen = ref(false)
 const reelToCut = shallowRef(null)
 const savedReelInput = ref(null)
+const deviceDownload = ref(null)
+function saveDeviceMedia(file, filename, title) {
+  return deviceDownload.value?.start(file, { filename, title: title || filename })
+}
+function prepareDownloadVideo(file, signal) {
+  return prepareCompatibleVideo(file, { post: signedIn.value ? wallet.access().post : undefined, signal, preserveResolution: true })
+}
+function downloadComponent({ id, index = 0 }) {
+  const item = projectComponents.value.find(component => component.id === id)
+  const file = filesForComponent(item)[index]
+  if (file) void saveDeviceMedia(file, file.name, item.title)
+}
 const cutSourcesOpen = ref(false)
 const toolsBusy = ref(false)
 const tabs = [
@@ -1526,13 +1540,13 @@ function downloadSelectedScene() {
   const basename = `cena-${String(scenes.value.indexOf(scene) + 1).padStart(2, '0')}`
   const duration = segment.end - segment.start
   if (!isVideo || (!(scene.offset > .001) && Math.abs(element.duration - duration) < .04)) {
-    downloadAitoIAFile(file, file.name || basename)
+    void saveDeviceMedia(file, file.name || basename, scene.heading || basename)
     return
   }
-  const selected = exportFormats.value.find(item => item.extension === exportFormat.value) || exportFormats.value[0]
+  const selected = (isAppleMobile() && exportFormats.value.find(item => item.extension === 'mp4')) || exportFormats.value.find(item => item.extension === exportFormat.value) || exportFormats.value[0]
   if (!selected) { error.value = 'Este navegador não consegue exportar o recorte. Tente no Chrome ou Edge atualizado.'; return }
   void renderStudioEdit(timeline.value, segment, { mimeType: selected.mime,
-    onRendered: result => downloadAitoIAFile(result, `${basename}.${selected.extension}`) })
+    onRendered: result => saveDeviceMedia(result, `${basename}.${selected.extension}`, scene.heading || basename) })
 }
 
 async function renderStudioEdit(edit, segment, { mimeType, narrationFile, dimensions = exportSize.value, signal: outerSignal, onRendered }) {
@@ -1977,7 +1991,7 @@ function appendRemakes(assets) {
 }
 
 async function downloadRemakes(assets, signal) {
-  const selected = exportFormats.value[0]
+  const selected = (isAppleMobile() && exportFormats.value.find(item => item.extension === 'mp4')) || exportFormats.value[0]
   if (!selected) throw new Error('Seu navegador não oferece a exportação de vídeo.')
   progress.value = 0
   pause()
@@ -1990,7 +2004,7 @@ async function downloadRemakes(assets, signal) {
   })))
   try {
     await renderStudioEdit(edit, null, { mimeType: selected.mime, dimensions, signal,
-      onRendered: result => downloadAitoIAFile(result, `aitoia-video-refeito.${selected.extension}`) })
+      onRendered: result => saveDeviceMedia(result, `aitoia-video-refeito.${selected.extension}`, 'Vídeo refeito') })
   } finally { progress.value = 0 }
 }
 
@@ -2641,7 +2655,7 @@ function downloadGenerated() {
     }
     const extension = /\.[a-z0-9]{2,5}$/i.exec(file.name)?.[0] || '.mp4'
     const name = previous.title ? previous.title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\.(?:mp4|webm|mov|m4v|mkv|3gp)$/i, '') + extension : file.name
-    downloadAitoIAFile(file, name)
+    void saveDeviceMedia(file, name, previous.title)
   })
 }
 function addGenerated() {
@@ -3159,9 +3173,9 @@ onBeforeUnmount(() => {
               :importing-id="importingTrendingId" @login="showAuth('login')" @recreate="addTrendingScene" />
           </template>
           <template #project>
-            <AitoStudioComponentsPanel :groups="toolComponentGroups" :title="projectTitle" :dark="isDark"
+            <AitoStudioComponentsPanel :groups="toolComponentGroups" :title="projectTitle" :dark="isDark" allow-downloads
               :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy)" @login="showAuth('login')"
-              @create="toolCreateComponent" @open="openComponents" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="toolUseComponent">
+              @create="toolCreateComponent" @open="openComponents" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="toolUseComponent" @download="downloadComponent">
               <template #actions>
                 <q-form v-if="signedIn" class="row items-center q-gutter-sm" @submit.prevent="addComponentType">
                   <q-input v-model.trim="componentTypeName" :dark="isDark" outlined dense label="Novo tipo de componente" maxlength="32" :disable="!mayEdit || Boolean(busy)" />
@@ -3378,7 +3392,7 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="codeClip?.url && !codeClip.expired" class="video-studio__actions">
             <button type="button" class="video-studio__primary" :disabled="!mayEdit || Boolean(busy)" @click="addGeneratedSequence(codeClip)"><q-icon name="mdi-playlist-plus" size="18px" /> Adicionar ao vídeo master</button>
-            <button v-if="codeClip.file" type="button" class="video-studio__secondary" :disabled="Boolean(busy)" @click="downloadAitoIAFile(codeClip.file, codeClip.file.name)"><q-icon name="mdi-download-outline" size="18px" /> Baixar MP4</button>
+            <button v-if="codeClip.file" type="button" class="video-studio__secondary" :disabled="Boolean(busy)" @click="saveDeviceMedia(codeClip.file, codeClip.file.name, codeClip.title)"><q-icon name="mdi-download-outline" size="18px" /> Baixar MP4</button>
           </div>
         </section>
 
@@ -3400,7 +3414,7 @@ onBeforeUnmount(() => {
           <div class="video-studio__actions">
             <button class="video-studio__primary" type="button" :disabled="!canRecord || !mayEdit || Boolean(busy) || !timeline.duration" @click="renderVideo"><q-icon name="mdi-movie-open-outline" size="19px" /> {{ busy === 'render' ? 'Exportando…' : exportScope === 'scene' ? 'Exportar cena selecionada' : 'Exportar vídeo final' }}</button>
             <button v-if="busy === 'render'" class="video-studio__secondary" type="button" @click="activeOperation?.abort()">Cancelar</button>
-            <a v-if="recording" class="video-studio__secondary" :href="recording.url" :download="recording.filename"><q-icon name="mdi-download-outline" size="19px" /> Baixar vídeo</a>
+            <button v-if="recording" type="button" class="video-studio__secondary" @click="saveDeviceMedia(recording.blob, recording.filename, 'Vídeo Master')"><q-icon name="mdi-download-outline" size="19px" /> Baixar vídeo</button>
             <button v-if="subtitles" class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="downloadSubtitles"><q-icon name="mdi-subtitles-outline" size="19px" /> Legendas SRT</button>
           </div>
           <q-linear-progress v-if="busy === 'render'" rounded :value="progress" :color="isDark ? 'grey-4' : 'teal-8'" aria-label="Progresso de exportação" />
@@ -3535,6 +3549,7 @@ onBeforeUnmount(() => {
       </p>
     </AitoStudioGenerationFooter>
     <input ref="savedReelInput" type="file" hidden accept="video/mp4,.mp4" @change="selectSavedReel">
+    <AitoDeviceMediaDownload ref="deviceDownload" :prepare-video="prepareDownloadVideo" />
     <q-page-sticky v-if="tab !== 'scenes' && !composerFullscreen && !projectScenesOpen" position="bottom-right" :offset="[14, 14]" class="video-studio__master-shortcut">
       <button type="button" class="video-studio__secondary" :disabled="!mayEdit" aria-label="Ir para Vídeo Master" @click="chooseEditorTab('scenes')"><q-icon name="mdi-filmstrip" size="20px" /> Vídeo Master</button>
     </q-page-sticky>
@@ -3777,7 +3792,7 @@ onBeforeUnmount(() => {
               <button v-if="item.type !== soundComponentType" type="button" class="video-studio__secondary" @click="useComponent(item, true)">Gerar variação</button>
               <button type="button" class="video-studio__icon" :aria-label="`Editar ${item.title}`" @click="editComponent(item)"><q-icon name="mdi-pencil-outline" /></button>
               <button v-if="['Cenas', soundComponentType].includes(item.type) && item.file" type="button" class="video-studio__icon" :aria-label="`Baixar ${item.title}`"
-                @click="downloadAitoIAFile(item.file, item.file.name)"><q-icon name="mdi-download-outline" size="20px" /><q-tooltip>Baixar arquivo</q-tooltip></button>
+                @click="saveDeviceMedia(item.file, item.file.name, item.title)"><q-icon name="mdi-download-outline" size="20px" /><q-tooltip>Baixar arquivo</q-tooltip></button>
               <button type="button" class="video-studio__icon" :aria-label="`Excluir ${item.title}`" @click="removeComponent(item)"><q-icon name="mdi-delete-outline" /></button>
             </div>
           </template>

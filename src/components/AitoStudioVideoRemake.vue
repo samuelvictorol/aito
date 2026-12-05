@@ -9,7 +9,7 @@ import AitoMarketingStyles from './AitoMarketingStyles.vue'
 import AitoStudioGenerationFooter from './AitoStudioGenerationFooter.vue'
 import { aitoTokens } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
-import { downloadAitoIAFile } from 'src/services/aitoiaArchive'
+import AitoDeviceMediaDownload from './AitoDeviceMediaDownload.vue'
 import { AITOIA_RETENTION_MS } from 'src/services/aitoiaLocal'
 import { removedGeneration } from 'src/services/aitoiaGenerationActivity'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
@@ -43,6 +43,11 @@ const emit = defineEmits(['busy', 'balance', 'wallet', 'login', 'append', 'recov
 const composerOpen = defineModel('composerOpen', { type: Boolean, required: true })
 const composerFullscreen = defineModel('composerFullscreen', { type: Boolean, default: false })
 const root = '/aitoia/video/studio/remakes'
+const deviceDownload = ref(null)
+function saveDeviceMedia(file, filename) { return deviceDownload.value?.start(file, { filename, title: filename }) }
+function prepareDownloadVideo(file, signal) {
+  return prepareCompatibleVideo(file, { post: props.access().post, signal, preserveResolution: true })
+}
 const pendingStorageKey = 'aitoia-video-remakes-pending'
 const pendingLifetime = AITOIA_RETENTION_MS
 const maxReferences = 6
@@ -629,13 +634,13 @@ function downloadCombined() {
 function downloadSource(scene) {
   if (!scene.file || locked.value) return
   if (!(scene.providerDuration > scene.duration + .04)) {
-    downloadAitoIAFile(scene.file, scene.file.name)
+    void saveDeviceMedia(scene.file, scene.file.name)
     return
   }
   return execute('download', scene, async signal => {
     const result = await burnRemakeCaptions(scene.file, [], { duration: scene.duration, signal })
     signal.throwIfAborted()
-    downloadAitoIAFile(result, scene.file.name)
+    void saveDeviceMedia(result, scene.file.name)
   })
 }
 
@@ -874,8 +879,7 @@ onBeforeUnmount(() => {
         <div class="aito-remake__actions">
           <q-btn outline no-caps :color="isDark ? 'grey-4' : 'teal-8'" icon="mdi-folder-plus-outline" label="Salvar em Componentes" :disable="locked" @click="emit('component', asset)" />
           <q-btn outline no-caps :color="isDark ? 'grey-4' : 'teal-8'" icon="mdi-playlist-plus" label="Usar no vídeo master" :disable="locked" @click="emit('append', [asset])" />
-          <q-btn flat round dense icon="mdi-download-outline" :aria-label="`Baixar ${asset.title}`" :href="asset.previewUrl"
-            :download="asset.file.name"><q-tooltip>Baixar cena refeita</q-tooltip></q-btn>
+          <q-btn flat round dense icon="mdi-download-outline" :aria-label="`Baixar ${asset.title}`" @click="saveDeviceMedia(asset.file, asset.file.name)"><q-tooltip>Baixar cena refeita</q-tooltip></q-btn>
           <q-btn flat round dense icon="mdi-delete-outline" :aria-label="`Remover ${asset.title}`" :disable="locked"
             @click="removeScene(scenes.find(scene => scene.result === asset), true)"><q-tooltip>Remover resultado</q-tooltip></q-btn>
         </div>
@@ -903,6 +907,7 @@ onBeforeUnmount(() => {
       </q-card>
     </q-dialog>
     <AitoMarketingStyles v-if="active" v-model="master" medium="scene" :disabled="locked" @applied="editMasterPrompt" />
+    <AitoDeviceMediaDownload ref="deviceDownload" :prepare-video="prepareDownloadVideo" />
   </section>
 </template>
 

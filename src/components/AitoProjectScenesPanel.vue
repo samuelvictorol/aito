@@ -287,7 +287,7 @@ onBeforeUnmount(() => {
               <button v-if="!expired(clip)" type="button" class="project-scenes__primary" :disabled="disabled" @click="action('add', clip)"><q-icon name="mdi-playlist-plus" size="18px" />Adicionar ao vídeo master</button>
               <button v-if="signedIn && !expired(clip)" type="button" :disabled="disabled" @click="action('save', clip)"><q-icon name="mdi-folder-plus-outline" size="18px" />Salvar em projeto</button>
               <button v-if="!expired(clip) && clip.file?.type === 'video/mp4'" type="button" :disabled="disabled" @click="action('variation', clip)"><q-icon name="mdi-creation-outline" size="18px" />Gerar variação</button>
-              <button v-if="!expired(clip)" type="button" class="project-scenes__icon-action" :aria-label="`Baixar ${clipName(clip)}`" :disabled="disabled" @click="action('download', clip)"><q-icon name="mdi-download-outline" size="21px" /></button>
+              <button v-if="!expired(clip)" type="button" :aria-label="`Baixar ${clipName(clip)}`" :disabled="disabled" @click="action('download', clip)"><q-icon name="mdi-download-outline" size="21px" />Baixar<q-tooltip>Baixar no dispositivo</q-tooltip></button>
               <button type="button" class="project-scenes__icon-action" :aria-label="`Excluir ${clipName(clip)}`" :disabled="disabled" @click="action('remove', clip)"><q-icon name="mdi-delete-outline" size="21px" /></button>
             </div>
           </div>

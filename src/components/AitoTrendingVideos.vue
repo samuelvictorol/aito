@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { aitoTrendingVideos } from 'src/data/higgsfieldReferenceCollections'
 import { vGrabScroll } from 'src/directives/grabScroll'
 import AitoTrendingVideoCard from './AitoTrendingVideoCard.vue'
+import AitoDeviceMediaDownload from './AitoDeviceMediaDownload.vue'
+import { downloadTrendingVideo } from 'src/services/aitoTrendingVideos'
 
 const props = defineProps({ signedIn: Boolean, disabled: Boolean, importingId: String })
 const emit = defineEmits(['recreate', 'login'])
@@ -26,6 +28,7 @@ const displayed = computed(() => showAll.value ? available.value.slice(0, limit.
 const sentinel = ref(null)
 const confirmItem = ref(null)
 const fullscreenItem = ref(null)
+const deviceDownload = ref(null)
 const hovering = ref(false)
 const autoplay = ref(true)
 let timer
@@ -101,6 +104,12 @@ function toggleExpanded(event) {
   if (expanded.value) { ordered.value = shuffle(); limit.value = pageSize }
 }
 function openFullscreen(item) { activePreview.value = ''; fullscreenItem.value = item }
+function downloadVideo(item) {
+  if (!item) return
+  activePreview.value = ''
+  void deviceDownload.value?.start(signal => downloadTrendingVideo(item.id, AbortSignal.any([signal, AbortSignal.timeout(90000)])),
+    { title: item.title, filename: `${item.title}.mp4` })
+}
 </script>
 
 <template>
@@ -127,7 +136,7 @@ function openFullscreen(item) { activePreview.value = ''; fullscreenItem.value =
         <AitoTrendingVideoCard v-for="item in displayed" :key="item.id" :item="item"
           :playing="activePreview === item.id" :disabled="signedIn && (disabled || Boolean(importingId))" :importing="importingId === item.id"
           @preview="activePreview = $event ? item.id : (activePreview === item.id ? '' : activePreview)"
-          @unavailable="unavailableVideo(item.id)" @recreate="recreate(item)" @fullscreen="openFullscreen(item)" />
+          @unavailable="unavailableVideo(item.id)" @recreate="recreate(item)" @fullscreen="openFullscreen(item)" @download="downloadVideo(item)" />
       </div>
       <div v-if="showAll && limit < available.length" ref="sentinel" :key="limit" class="aito-trending__pagination"><button type="button" @click="more">Carregar mais vídeos</button></div>
     </div>
@@ -135,12 +144,13 @@ function openFullscreen(item) { activePreview.value = ''; fullscreenItem.value =
       <q-card v-if="fullscreenItem" class="aito-trending__full">
         <header><strong>{{ fullscreenItem.title }}</strong><q-btn flat round icon="mdi-close" aria-label="Fechar vídeo" @click="fullscreenItem = null" /></header>
         <video :src="fullscreenItem.url" autoplay controls playsinline crossorigin="anonymous" />
-        <footer><q-btn color="teal-7" no-caps label="Recriar" :disable="signedIn && (disabled || Boolean(importingId))" @click="recreate(fullscreenItem)" /></footer>
+        <footer><q-btn color="teal-7" no-caps label="Recriar" :disable="signedIn && (disabled || Boolean(importingId))" @click="recreate(fullscreenItem)" /><q-btn outline no-caps icon="mdi-download-outline" label="Baixar" @click="downloadVideo(fullscreenItem)" /></footer>
       </q-card>
     </q-dialog>
     <q-dialog :model-value="Boolean(confirmItem)" @update:model-value="value => { if (!value) confirmItem = null }">
       <q-card class="aito-trending__confirm aito-ai-theme"><q-card-section><div class="text-h6">Recriar vídeo?</div><p>Adicionar {{ confirmItem?.title }} como mídia ao projeto atual?</p></q-card-section><q-card-actions align="right"><q-btn flat no-caps label="Cancelar" @click="confirmItem = null" /><q-btn color="teal-7" no-caps label="Confirmar" :disable="signedIn && (disabled || Boolean(importingId))" @click="confirmRecreate" /></q-card-actions></q-card>
     </q-dialog>
+    <AitoDeviceMediaDownload ref="deviceDownload" />
   </details>
 </template>
 

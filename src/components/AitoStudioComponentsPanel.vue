@@ -7,8 +7,9 @@ const props = defineProps({
   signedIn: Boolean,
   disabled: Boolean,
   dark: Boolean,
+  allowDownloads: Boolean,
 })
-const emit = defineEmits(['login', 'create', 'open', 'use', 'edit', 'remove'])
+const emit = defineEmits(['login', 'create', 'open', 'use', 'edit', 'remove', 'download'])
 const expanded = ref(false)
 const detailId = ref(null)
 const detail = computed(() => props.groups.flatMap(group => group.items).find(item => item.id === detailId.value))
@@ -62,6 +63,7 @@ function act(event, value) {
               <div class="project-library__actions">
                 <q-btn flat dense round icon="mdi-eye-outline" :aria-label="'Visualizar ' + item.title" @click="detailId = item.id"><q-tooltip>Visualizar</q-tooltip></q-btn>
                 <q-btn v-if="group.canUse !== false" flat dense round icon="mdi-plus-circle-outline" :aria-label="'Usar ' + item.title" :disable="disabled" @click="act('use', item.id)"><q-tooltip>Usar no projeto</q-tooltip></q-btn>
+                <q-btn v-if="allowDownloads && group.name === 'Cenas' && item.previews.length" flat dense round icon="mdi-download-outline" :aria-label="'Baixar ' + item.title" @click="emit('download', { id: item.id, index: 0 })"><q-tooltip>Baixar no dispositivo</q-tooltip></q-btn>
                 <q-btn flat dense round icon="mdi-pencil-outline" :aria-label="'Editar ' + item.title" :disable="disabled" @click="act('edit', item.id)"><q-tooltip>Editar</q-tooltip></q-btn>
                 <q-btn flat dense round color="negative" icon="mdi-delete-outline" :aria-label="'Remover ' + item.title" :disable="disabled" @click="act('remove', item.id)"><q-tooltip>Remover</q-tooltip></q-btn>
               </div>
@@ -83,6 +85,7 @@ function act(event, value) {
           <video v-else-if="asset.type?.startsWith('video/')" :src="asset.url" controls playsinline preload="metadata" :aria-label="asset.label || detail.title" />
           <audio v-else-if="asset.type?.startsWith('audio/')" :src="asset.url" controls preload="metadata" :aria-label="asset.label || detail.title" />
           <figcaption>{{ asset.label || ('Anexo ' + (index + 1)) }}</figcaption>
+          <q-btn v-if="allowDownloads && asset.type?.startsWith('video/')" outline dense no-caps icon="mdi-download-outline" label="Baixar no dispositivo" @click="emit('download', { id: detail.id, index })" />
         </figure>
         <p v-if="!detail.description && !detail.previews.length">Sem descrição ou anexos.</p>
       </q-card-section>

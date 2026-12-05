@@ -7,7 +7,7 @@ const props = defineProps({
   disabled: Boolean,
   importing: Boolean,
 })
-const emit = defineEmits(['preview', 'recreate', 'unavailable', 'fullscreen'])
+const emit = defineEmits(['preview', 'recreate', 'unavailable', 'fullscreen', 'download'])
 
 const card = ref(null)
 const player = ref(null)
@@ -136,6 +136,7 @@ onBeforeUnmount(() => {
     <button class="trending-card__fullscreen" type="button" :aria-label="'Tela cheia: ' + item.title" @click="emit('fullscreen')"><q-icon name="mdi-arrow-expand" size="18px" /></button>
     <div class="trending-card__overlay">
       <strong>{{ item.title }}</strong>
+      <div class="trending-card__actions">
       <button
         type="button"
         class="trending-card__recreate"
@@ -148,6 +149,10 @@ onBeforeUnmount(() => {
         <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="15" height="14" rx="2"/><path d="M3 9h15M8 5l3 4m2-4 3 4m5 3v6m-3-3h6"/></svg>
         {{ importing ? 'Importando…' : 'Recriar' }}
       </button>
+      <button type="button" class="trending-card__download" :aria-label="'Baixar ' + item.title" @click="emit('download')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg><q-tooltip>Baixar no dispositivo</q-tooltip>
+      </button>
+      </div>
     </div>
   </article>
 </template>
@@ -229,7 +234,9 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.trending-card__actions { display: flex; gap: 5px; min-width: 0; }
 .trending-card__recreate {
+  flex: 1 1 auto; min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -247,6 +254,8 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 .trending-card__recreate svg { display: block; flex: 0 0 18px; color: inherit; }
+.trending-card__download { display: grid; place-items: center; flex: 0 0 40px; min-height: 38px; border-radius: 8px; border: 1px solid #c6fff2; background: #defaf1; color: #102520; cursor: pointer; pointer-events: auto; }
+.trending-card__download:hover { background: #bfffe9; }
 .trending-card__recreate:enabled:hover { background: #bfffe9; }
 .trending-card__recreate:disabled { opacity: .72; cursor: default; }
 .trending-card :is(button):focus-visible { outline: 2px solid #81fbd9; outline-offset: -3px; }
@@ -255,6 +264,7 @@ onBeforeUnmount(() => {
   .trending-card__overlay { padding: 24px 7px 7px; gap: 5px; }
   .trending-card__play { top: 7px; right: 7px; }
   .trending-card__recreate { min-height: 36px; }
+  .trending-card__download { flex-basis: 36px; min-height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .trending-card__skeleton { animation: none; }
