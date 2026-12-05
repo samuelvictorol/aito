@@ -197,7 +197,6 @@ onBeforeUnmount(() => { clearSource(); emit('busy', false) })
       </div>
     </div>
     <p v-if="notice" class="studio-audio-tool__notice" role="status">{{ notice }}</p>
-    <small><q-icon name="mdi-lock-outline" /> Processamento local no navegador, sem consumo de AitoTokens. Arquivos de até 70 MB.</small>
   </section>
 </template>
 

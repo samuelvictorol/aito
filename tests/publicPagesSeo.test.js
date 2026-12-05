@@ -75,9 +75,9 @@ test('static build publishes crawlable content, unique metadata, redirects and c
     const graph = siteSchema['@graph']
     const organization = graph.find(item => item['@type'] === 'Organization')
     const app = graph.find(item => item['@type'] === 'WebApplication')
-    assert.equal(organization.alternateName, 'Aito Softwares')
+    assert.deepEqual(organization.alternateName, ['Aito Softwares', 'Aito IA', 'Aito'])
     assert.equal(app.publisher['@id'], organization['@id'])
-    assert.equal(app.name, 'Estúdio de Vídeo Aito IA')
+    assert.equal(app.name, 'Aito Estúdio de Vídeo')
     const homePage = graph.find(item => item['@id'].endsWith('#webpage'))
     assert.equal(homePage['@type'], 'WebPage')
     assert.equal(homePage.mainEntity['@id'], app['@id'])

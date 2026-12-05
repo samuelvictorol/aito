@@ -1,6 +1,7 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { aitoTrendingVideos } from 'src/data/higgsfieldReferenceCollections'
+import { vGrabScroll } from 'src/directives/grabScroll'
 import AitoTrendingVideoCard from './AitoTrendingVideoCard.vue'
 
 const props = defineProps({ signedIn: Boolean, disabled: Boolean, importingId: String })
@@ -12,7 +13,41 @@ const rail = ref(null)
 const position = ref(0)
 const canAdvance = ref(true)
 const unavailable = ref(new Set())
-const available = computed(() => aitoTrendingVideos.filter(item => !unavailable.value.has(item.id)))
+function shuffle() {
+  const items = [...aitoTrendingVideos]
+  for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]] }
+  return items
+}
+const ordered = ref(shuffle())
+const available = computed(() => ordered.value.filter(item => !unavailable.value.has(item.id)))
+const pageSize = 12
+const limit = ref(pageSize)
+const displayed = computed(() => showAll.value ? available.value.slice(0, limit.value) : available.value)
+const sentinel = ref(null)
+const confirmItem = ref(null)
+const fullscreenItem = ref(null)
+const hovering = ref(false)
+const autoplay = ref(true)
+let timer
+function more() { limit.value = Math.min(available.value.length, limit.value + pageSize) }
+watch(sentinel, (element, _, cleanup) => {
+  if (!element || !('IntersectionObserver' in globalThis)) return
+  const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) more() }, { rootMargin: '180px' })
+  observer.observe(element)
+  cleanup(() => observer.disconnect())
+}, { flush: 'post' })
+onMounted(() => {
+  timer = setInterval(() => {
+    if (!autoplay.value || !expanded.value || showAll.value || hovering.value || activePreview.value || confirmItem.value || fullscreenItem.value || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches || rail.value?.matches(':focus-within')) return
+    const element = rail.value
+    if (!element || !element.getClientRects().length || element.scrollWidth <= element.clientWidth) return
+    const box = element.getBoundingClientRect()
+    if (box.bottom < 0 || box.top > innerHeight || element.classList.contains('is-grabbing')) return
+    if (!canAdvance.value) element.scrollTo({ left: 0, behavior: 'auto' })
+    else advance(1)
+  }, 3500)
+})
+onBeforeUnmount(() => clearInterval(timer))
 
 function updatePosition() {
   const element = rail.value
@@ -25,6 +60,7 @@ function advance(direction) {
 }
 async function toggleGallery() {
   showAll.value = !showAll.value
+  limit.value = pageSize
   activePreview.value = ''
   await nextTick()
   if (rail.value) rail.value.scrollLeft = 0
@@ -44,17 +80,32 @@ function unavailableVideo(id) {
   if (activePreview.value === id) activePreview.value = ''
   nextTick(updatePosition)
 }
-function recreate(id) {
+function recreate(item) {
+  activePreview.value = ''
+  if (props.signedIn && (props.disabled || props.importingId)) return
+  confirmItem.value = item
+}
+function confirmRecreate() {
+  const id = confirmItem.value?.id
+  confirmItem.value = null
+  fullscreenItem.value = null
+  if (!id) return
   if (!props.signedIn) { emit('login'); return }
   if (props.disabled || props.importingId) return
   activePreview.value = ''
   emit('recreate', id)
 }
+function toggleExpanded(event) {
+  expanded.value = event.currentTarget.open
+  activePreview.value = ''
+  if (expanded.value) { ordered.value = shuffle(); limit.value = pageSize }
+}
+function openFullscreen(item) { activePreview.value = ''; fullscreenItem.value = item }
 </script>
 
 <template>
   <details v-if="available.length" id="aito-trending" class="aito-trending" :open="expanded"
-    @toggle="expanded = $event.currentTarget.open; activePreview = ''">
+    @toggle="toggleExpanded">
     <summary>
       <span class="aito-trending__title"><q-icon name="mdi-fire" size="26px" aria-hidden="true" /> Trending Aito</span>
       <span class="aito-trending__subtitle">Inspire-se e recrie</span>
@@ -66,19 +117,30 @@ function recreate(id) {
         <div class="aito-trending__actions">
           <button class="aito-trending__view" type="button" :aria-pressed="showAll" @click="toggleGallery">{{ showAll ? 'Ver carrossel' : 'Ver todos' }}</button>
           <template v-if="!showAll">
+            <button class="aito-trending__arrow" type="button" :aria-label="autoplay ? 'Pausar carrossel' : 'Reproduzir carrossel'" @click="autoplay = !autoplay"><q-icon :name="autoplay ? 'mdi-pause' : 'mdi-play'" size="19px" /></button>
             <button class="aito-trending__arrow" type="button" aria-label="Vídeos anteriores" :disabled="position <= 2" @click="advance(-1)"><q-icon name="mdi-chevron-left" size="21px" /></button>
             <button class="aito-trending__arrow" type="button" aria-label="Próximos vídeos" :disabled="!canAdvance" @click="advance(1)"><q-icon name="mdi-chevron-right" size="21px" /></button>
           </template>
         </div>
       </div>
-      <div ref="rail" :class="['aito-trending__rail', { 'aito-trending__rail--all': showAll }]" @scroll.passive="updatePosition">
-        <AitoTrendingVideoCard v-for="item in available" :key="item.id" :item="item"
+      <div ref="rail" v-grab-scroll :class="['aito-trending__rail', { 'aito-trending__rail--all': showAll }]" @scroll.passive="updatePosition" @pointerenter="hovering = true" @pointerleave="hovering = false">
+        <AitoTrendingVideoCard v-for="item in displayed" :key="item.id" :item="item"
           :playing="activePreview === item.id" :disabled="signedIn && (disabled || Boolean(importingId))" :importing="importingId === item.id"
           @preview="activePreview = $event ? item.id : (activePreview === item.id ? '' : activePreview)"
-          @unavailable="unavailableVideo(item.id)" @recreate="recreate(item.id)" />
+          @unavailable="unavailableVideo(item.id)" @recreate="recreate(item)" @fullscreen="openFullscreen(item)" />
       </div>
-      <p class="aito-trending__credit">Referências externas · Recriar importa o vídeo para o projeto. Nenhuma geração de IA é iniciada automaticamente.</p>
+      <div v-if="showAll && limit < available.length" ref="sentinel" :key="limit" class="aito-trending__pagination"><button type="button" @click="more">Carregar mais vídeos</button></div>
     </div>
+    <q-dialog :model-value="Boolean(fullscreenItem)" maximized @update:model-value="value => { if (!value) fullscreenItem = null }">
+      <q-card v-if="fullscreenItem" class="aito-trending__full">
+        <header><strong>{{ fullscreenItem.title }}</strong><q-btn flat round icon="mdi-close" aria-label="Fechar vídeo" @click="fullscreenItem = null" /></header>
+        <video :src="fullscreenItem.url" autoplay controls playsinline crossorigin="anonymous" />
+        <footer><q-btn color="teal-7" no-caps label="Recriar" :disable="signedIn && (disabled || Boolean(importingId))" @click="recreate(fullscreenItem)" /></footer>
+      </q-card>
+    </q-dialog>
+    <q-dialog :model-value="Boolean(confirmItem)" @update:model-value="value => { if (!value) confirmItem = null }">
+      <q-card class="aito-trending__confirm aito-ai-theme"><q-card-section><div class="text-h6">Recriar vídeo?</div><p>Adicionar {{ confirmItem?.title }} como mídia ao projeto atual?</p></q-card-section><q-card-actions align="right"><q-btn flat no-caps label="Cancelar" @click="confirmItem = null" /><q-btn color="teal-7" no-caps label="Confirmar" :disable="signedIn && (disabled || Boolean(importingId))" @click="confirmRecreate" /></q-card-actions></q-card>
+    </q-dialog>
   </details>
 </template>
 
@@ -102,7 +164,15 @@ function recreate(id) {
 .aito-trending__arrow { display: grid; place-items: center; width: 33px; }
 .aito-trending__rail { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(135px, 15vw, 215px); gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: #41685e transparent; padding-bottom: 7px; min-width: 0; }
 .aito-trending__rail--all { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fill,minmax(min(150px, 100%),1fr)); overflow: visible; }
-.aito-trending__credit { color: #93aaa4; font-size: .71rem; line-height: 1.45; margin: 8px 0 0; }
+.aito-trending__rail:not(.aito-trending__rail--all) { cursor: grab; }
+.aito-trending__rail.is-grabbing { scroll-snap-type: none; }
+.aito-trending__rail.is-grabbing, .aito-trending__rail.is-grabbing :deep(button) { cursor: grabbing; user-select: none; }
+.aito-trending__pagination { display: flex; justify-content: center; padding: 12px; }
+.aito-trending__pagination button { background: #203832; color: #fff; border: 1px solid #ffffff30; border-radius: 20px; padding: 8px 16px; cursor: pointer; }
+.aito-trending__full { background: #080d0e; color: white; display: flex; flex-direction: column; height: 100%; }
+.aito-trending__full header, .aito-trending__full footer { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; }
+.aito-trending__full video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+.aito-trending__confirm { min-width: min(340px, 90vw); background: var(--aito-ai-surface); color: var(--aito-ai-text); }
 .aito-trending :is(button,summary):focus-visible { outline: 2px solid #7ce5c5; outline-offset: -2px; }
 @media (max-width: 600px) {
   .aito-trending__subtitle { display: none; }

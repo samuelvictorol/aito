@@ -5,7 +5,6 @@ export const videoCatalog = [
   { id: 'kling-4.0', maker: 'Kling', name: 'Kling 4.0', summary: 'Cenas cinematográficas com ações e enquadramentos detalhados.', poster: '100% 33.3333%' },
   { id: 'kling-4.0-flash', maker: 'Kling', name: 'Kling 4.0 Flash', summary: 'Clipes rápidos em 720p para experimentar uma ideia.', poster: '0% 66.6667%' },
   { id: 'minimax-h3', maker: 'MiniMax', name: 'MiniMax H3', summary: 'Movimento de personagem e detalhes em até 2K.', poster: '100% 66.6667%' },
-  { id: 'magi-2', maker: 'Sand AI', name: 'MAGI-2', summary: 'Cenas em 1080p com áudio gerado e referências de imagem, vídeo ou voz. Disponibilidade sob consulta.' },
   { id: 'minimax-h3-highspeed', maker: 'MiniMax', name: 'MiniMax H3 Highspeed', summary: 'Gere variações rápidas de uma cena em 480p ou 768p, com controle dos quadros inicial e final.' },
   { id: 'minimax-h3-lite', maker: 'MiniMax', name: 'MiniMax H3 Lite', summary: 'Teste ideias em 480p ou 768p com baixo custo, a partir de texto, imagens ou vídeos de referência.' },
   { id: 'wan-3.0-prime', maker: 'Alibaba', name: 'Wan 3.0 Prime', summary: 'Geração rápida para cenas em movimento e estilos variados.', poster: '0% 100%' },
@@ -54,7 +53,6 @@ const modelGuidance = {
   'minimax-h3': ['Movimento expressivo e detalhamento de personagens. Indicado para ações físicas, gestos e planos nos quais a continuidade do corpo e a nitidez são importantes.', 'delivery motion cinema'],
   'minimax-h3-highspeed': ['Gera variantes de movimento rapidamente, especialmente para testar ações e duração. Use os quadros inicial e final nas opções compatíveis para planejar transições.', 'test value motion reference'],
   'minimax-h3-lite': ['Modelo econômico para pré-visualizar conceitos, animar o storyboard e testar timing ou composição em resoluções menores. Pode ser o primeiro passo de uma produção.', 'test value creative'],
-  'magi-2': ['Geração de sequências com movimento, texto e possíveis referências multimídia em alta definição. Avalie a modalidade de áudio, duração e disponibilidade antes de planejar uma entrega.', 'cinema creative sound'],
   'wan-3.0-prime': ['Útil para protótipos de movimento e clipes com diferentes estilos, equilibrando tempo de geração e resultado. Experimente durações curtas e use quadros de referência para orientar continuidade.', 'test value motion'],
   'wan-3.0': ['Indicado para cenas com continuidade, ação de personagens e composições variadas. Explore referências e controle de quadros quando disponíveis; áudio nativo conforme o modo.', 'delivery cinema reference sound'],
   'wan-2.7': ['Ótimo para orientar a identidade visual entre tomadas e controlar os quadros de início e fim em modalidades compatíveis. Indicado para transições, continuidade e animação de storyboard.', 'value reference cinema'],
@@ -110,12 +108,25 @@ export function videoModelPreview(model) {
 
 export const studioGenerationMode = mode => mode === 'genjutsu-light' ? 'genjutsu' : mode
 
+export const upcomingVideoModels = [
+  { id: 'isekai', name: 'Higgsfield Isekai', maker: 'Higgsfield', cover: '/aitoia-model-previews/isekai-illustration.webp', description: 'Personalize animações em estilo anime e cartoon com fotos de personagens, cenários e vídeos de referência de 4 a 30 segundos.' },
+  { id: 'gemini-omni-flash-1.2', name: 'Gemini Omni Flash 1.2', maker: 'Google DeepMind', cover: '/marketing-estilos/dark-fantasy.webp', description: 'Vídeos com referências visuais, áudio nativo e continuidade de cenas, com resolução de até 4K conforme o modo.' },
+]
+const cartoonFamilies = new Set(['seedance-2.5', 'seedance-2.0', 'kling-4.0', 'kling-4.0-flash', 'wan-3.0', 'wan-3.0-prime', 'pixverse-6', 'minimax-h3-highspeed', 'minimax-h3-lite', 'grok-imagine-video-1.5'])
+
 export function studioVideoModels(catalog, { mode, hasVideo = false, imageCount = 0, hasAudio = false, maxSeconds }) {
   mode = studioGenerationMode(mode)
+  if (mode === 'cartoon') {
+    const filters = { hasVideo, imageCount, hasAudio, maxSeconds }
+    const text = studioVideoModels(catalog, { ...filters, mode: 'text' })
+    const references = hasVideo || imageCount || hasAudio ? studioVideoModels(catalog, { ...filters, mode: 'reference' }) : []
+    return [...text, ...references].filter(model => cartoonFamilies.has(model.familyId || model.id))
+  }
   const models = mode === 'text' ? catalog?.videoModels :
     mode === 'transition' ? catalog?.transitionModels || (catalog?.transitionModel ? [catalog.transitionModel] : []) :
       catalog?.referenceModels?.filter(model => studioGenerationMode(model.mode) === mode)
   const suitable = (models || []).flatMap(model => {
+    if ((model.familyId || model.id) === 'magi-2') return []
     if (hasVideo && !model.supportsVideo || hasAudio && !model.audioReference ||
       imageCount > (model.maxImageReferences ?? 0) ||
       mode === 'text' && (model.requiresVideo || !imageCount && model.minImageReferences > 0) ||
@@ -139,7 +150,7 @@ export function videoAspectPreview(value) {
 }
 
 export function chatVideoModels(catalog, { hasVideo = false, imageCount = 0 } = {}) {
-  const accepts = (model, supportsLegacyVideo = false) => (!hasVideo || (model.supportsVideo ?? supportsLegacyVideo)) &&
+  const accepts = (model, supportsLegacyVideo = false) => (model.familyId || model.id) !== 'magi-2' && (!hasVideo || (model.supportsVideo ?? supportsLegacyVideo)) &&
     (hasVideo || !model.requiresVideo) && (model.maxImageReferences ?? 0) >= imageCount
   const text = (catalog?.videoModels || []).filter(model => accepts(model))
   const references = (catalog?.referenceModels || []).filter(model => model.mode !== 'continuation' && accepts(model, true))

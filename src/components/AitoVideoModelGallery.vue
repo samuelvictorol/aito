@@ -83,7 +83,8 @@ watch(opened, value => {
             <div class="model-gallery__info">
               <small>{{ card.maker }}</small><h3>{{ card.label }}</h3><p>{{ card.summary }}</p>
               <div v-if="card.tags?.length" class="model-gallery__card-tags"><q-badge v-for="tag in card.tags" :key="tag.id" :color="tag.color" :label="tag.label" /></div>
-              <strong v-if="Number.isFinite(card.minimum)">A partir de ≈ {{ tokens.format(card.minimum) }} AitoTokens/s</strong>
+              <strong v-if="card.availability === 'coming_soon'">Em breve · sem cobrança disponível</strong>
+              <strong v-else-if="Number.isFinite(card.minimum)">A partir de ≈ {{ tokens.format(card.minimum) }} AitoTokens/s</strong>
               <strong v-else>Preço por segundo sob consulta</strong>
               <details v-if="card.modes.length">
                 <summary>{{ card.modes.length }} {{ card.modes.length === 1 ? 'modalidade' : 'modalidades' }}</summary>
@@ -98,7 +99,8 @@ watch(opened, value => {
               <button v-if="card.choice" type="button" :disabled="disabled" @click="emit('choose', card.choice); opened = false">
                 Usar modelo <q-icon name="mdi-arrow-top-right" size="17px" />
               </button>
-              <span v-if="card.availability === 'contact_sales'">Disponibilidade sob consulta</span>
+              <span v-if="card.availability === 'coming_soon'">Aguardando API pública e tarifas do provedor. Imagem ilustrativa.</span>
+              <span v-else-if="card.availability === 'contact_sales'">Disponibilidade sob consulta</span>
               <span v-else-if="!card.choice">Indisponível para a seleção atual</span>
             </div>
           </article>

@@ -13,7 +13,7 @@ const socialImageAlt = 'Robô da Aito IA em fundo verde escuro'
 
 export const homeIntro = ''
 export const homeLinks = [
-  { path: '/estudio-de-video', label: 'Estúdio de Vídeo com IA' },
+  { path: '/estudio-de-video', label: 'Aito Estúdio de Vídeo com IA' },
   { path: '/aitoia-marketing-studio', label: 'Estúdio de Marketing' },
   { path: '/aito-codex', label: 'Aito Codex para Windows' },
   { path: '/whatsapp-solucoes', label: 'Soluções para WhatsApp' },
@@ -22,7 +22,7 @@ export const homeLinks = [
 ]
 
 const organization = {
-  '@type': 'Organization', '@id': `${siteOrigin}/#organization`, name: siteName, alternateName: 'Aito Softwares', url: `${siteOrigin}/`,
+  '@type': 'Organization', '@id': `${siteOrigin}/#organization`, name: siteName, alternateName: ['Aito Softwares', 'Aito IA', 'Aito'], url: `${siteOrigin}/`,
   logo: `${siteOrigin}/aito-logo-restored.png`, sameAs: ['https://www.instagram.com/aitosoftwares/'],
 }
 const desktopSeo = desktopSolutionsSeo()
@@ -41,7 +41,7 @@ export const publicPages = {
     links: [{ path: topic.route, label: `Abrir ${topic.label}` }, { path: '/ajuda', label: 'Todos os guias da Aito IA' }],
   }])),
   '/chat': {
-    title: 'Aito IA | Chat com modelos GPT sem assinatura',
+    title: 'Aito IA – Chat com inteligência artificial | AitoSoftwares',
     heading: 'Chat Aito IA',
     description: 'Use modelos GPT sem assinar o ChatGPT. No Chat Aito IA da AitoSoftwares, você analisa PDFs, cria imagens e paga pelo uso com créditos pré-pagos em reais.',
     intro: homeIntro,
@@ -69,12 +69,14 @@ export const publicPages = {
     links: [{ path: '/whatsapp-solucoes/teste-gratis', label: 'Experimentar a demonstração' }],
   },
   '/': {
-    title: 'Estúdio de Vídeo Aito IA | Criar vídeos com Higgsfield',
-    heading: 'Estúdio de Vídeo da Aito IA',
-    description: 'Crie vídeos a partir de texto, refaça cenas, gere locução em português e monte o Vídeo Master no navegador. Consulte o custo de cada geração em AitoTokens.',
+    title: 'Aito IA – Estúdio de Vídeo com IA | AitoSoftwares',
+    heading: 'Aito Estúdio de Vídeo com IA',
+    description: 'Aito Estúdio de Vídeo é a plataforma de criação de vídeos com inteligência artificial da AitoSoftwares. Crie cenas, cartoons, refaça vídeos e monte o Vídeo Master pagando em AitoTokens.',
+    faq: [{ question: 'O que é o Aito Estúdio de Vídeo?', answer: 'É o estúdio de criação de vídeos com inteligência artificial da Aito IA, desenvolvido pela AitoSoftwares. Ele reúne geração de cenas, animação, edição e créditos pré-pagos AitoTokens.' }],
     features: [
       { title: 'Criação de cenas com IA', text: 'Use um prompt com referências de imagem ou vídeo, conforme o modelo.' },
       { title: 'Refazer vídeos', text: 'Divida o vídeo de referência em cenas para editar e regenerar trechos.' },
+      { title: 'Criar cartoons com Aito IA', text: 'Crie animações e personagens com modelos de vídeo compatíveis e referências visuais.' },
       { title: 'Composição por código', text: 'Use modelos de motion para renderizar cenas e adicionar ao vídeo master.' },
     ],
     links: [{ path: '/ajuda/video', label: 'Como criar e refazer vídeos com IA' }, { path: '/aitotokens', label: 'Como funcionam os AitoTokens' },
@@ -158,7 +160,7 @@ export const publicPageAliases = {
 const products = {
   '/chat': { name: 'Aito IA', alternateName: 'Aito IA Chat', applicationCategory: 'ProductivityApplication' },
   '/aito-codex': { name: 'AitoCodex', alternateName: 'Aito Codex', applicationCategory: 'DeveloperApplication', operatingSystem: 'Windows' },
-  '/': { name: 'Estúdio de Vídeo Aito IA', applicationCategory: 'MultimediaApplication' },
+  '/': { name: 'Aito Estúdio de Vídeo', alternateName: ['Estúdio de Vídeo Aito IA', 'Aito IA Vídeo'], applicationCategory: 'MultimediaApplication' },
   '/aitoia-marketing-studio': { name: 'Estúdio de Marketing Aito IA', applicationCategory: 'DesignApplication' },
 }
 
@@ -166,7 +168,7 @@ function pageGraph(path, canonical, page) {
   const publisher = { '@id': organization['@id'] }
   const website = {
     '@type': 'WebSite', '@id': `${siteOrigin}/#website`, url: siteOrigin + '/', name: siteName,
-    alternateName: 'Aito Softwares', inLanguage: 'pt-BR', publisher,
+    alternateName: ['Aito Softwares', 'Aito IA', 'Aito'], inLanguage: 'pt-BR', publisher,
   }
   const document = {
     '@type': 'WebPage', '@id': canonical + '#webpage', url: canonical,

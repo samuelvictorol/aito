@@ -30,7 +30,7 @@ import AitoVideoProgress from 'components/AitoVideoProgress.vue'
 import { aitoTokenCost, aitoTokens, usd, useAitoIA } from 'src/composables/useAitoIA'
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
-import { studioGenerationMode, studioVideoModels, videoAspectPreview, videoCatalog, videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
+import { studioGenerationMode, studioVideoModels, upcomingVideoModels, videoAspectPreview, videoCatalog, videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
 import { giphyAttribution, linkedGiphyScene } from 'src/services/aitoiaGiphyAttribution'
 import { readAnswer } from 'src/services/aitoiaChat'
 import { fileFromImage } from 'src/services/aitoiaArtifacts'
@@ -349,6 +349,7 @@ const generationModes = [
   { id: 'transition', label: 'Transição entre vídeos', icon: 'mdi-transition' },
   { id: 'continuation', label: 'Continuar cena', icon: 'mdi-movie-open-outline' },
   { id: 'genjutsu', label: 'Trocar Personagens', icon: 'mdi-motion-play-outline' },
+  { id: 'cartoon', label: 'Criar Cartoon', icon: 'mdi-animation-play-outline' },
 ]
 const studioTools = computed(() => [
   ...generationModes.filter(mode => mode.id !== 'continuation' || generationMode.value === mode.id),
@@ -362,6 +363,7 @@ const remakeMode = computed(() => generationMode.value === 'remake')
 const storyboardMode = computed(() => generationMode.value === 'storyboard')
 const galleryMode = computed(() => generationMode.value === 'gallery')
 const upscaleMode = computed(() => generationMode.value === 'upscale')
+const cartoonMode = computed(() => generationMode.value === 'cartoon')
 const composerVisible = computed(() => tab.value === 'ai' && !remakeMode.value && !galleryMode.value && !upscaleMode.value && !storyboardMode.value)
 const remakeBusy = ref(false)
 const studioOffers = model => (model?.options || []).filter(item => model.sourceDuration || studioAiSeconds.includes(item.seconds))
@@ -392,7 +394,7 @@ const referenceModel = computed(() => generationMode.value !== 'text' ? selected
 const minimumImageReferences = computed(() => selectedConfig.value?.minImageReferences ?? 0)
 const supportsVideoReference = computed(() => selectedConfig.value?.supportsVideo === true)
 const hasReference = computed(() => Boolean(reference.value || referenceImages.value.length || componentEntries.value.length || (acceptsVoiceReference.value && voiceReference.value)))
-const legacyAudioReferences = computed(() => generationMode.value === 'text' && Boolean(reference.value || referenceImages.value.length || componentImages.value.length ||
+const legacyAudioReferences = computed(() => (generationMode.value === 'text' || (cartoonMode.value && !selectedConfig.value?.mode)) && Boolean(reference.value || referenceImages.value.length || componentImages.value.length ||
   componentVideos.value.length || componentAudios.value.length || voiceReference.value))
 const supportsGeneratedAudio = computed(() => (legacyAudioReferences.value ? selectedConfig.value?.generateAudioWithReferences : selectedConfig.value?.generateAudio) === true)
 const audioChangesDefault = computed(() => supportsGeneratedAudio.value && generateAudio.value !==
@@ -408,7 +410,7 @@ const canQuoteVideo = computed(() => Boolean(offer.value && (prompt.value.trim()
   referenceImages.value.length + componentImages.value.length + (needsFrames.value ? componentVideos.value.length : 0) <= maxImageReferences.value &&
   (transitionMode.value ? sourceFrames.value.length === 2 || transitionClips.value.every(Boolean) :
     continuationMode.value ? sourceFrames.value.length === 1 :
-      (generationMode.value === 'text' || hasReference.value) &&
+      (generationMode.value === 'text' || (cartoonMode.value && !selectedConfig.value?.mode) || hasReference.value) &&
       (!referenceModel.value?.requiresVideo || reference.value || componentVideos.value.length) && (!(reference.value || componentVideos.value.length) || supportsVideoReference.value) &&
       referenceImages.value.length + componentImages.value.length >= minimumImageReferences.value)))
 const modelOptions = computed(() => selectedConfig.value?.options || [])
@@ -444,12 +446,13 @@ const modelCards = computed(() => {
 })
 const galleryCards = computed(() => {
   if (!modelGalleryOpen.value) return []
-  const families = new Map((options.value?.modelPricing || []).filter(family => family.type === 'video').map(family => [family.id, family]))
+  const families = new Map((options.value?.modelPricing || []).filter(family => family.type === 'video' && family.id !== 'magi-2').map(family => [family.id, family]))
   // Some existing projects can still use variants that have left the public price list.
   const extras = new Map()
   const catalog = options.value || {}
   for (const model of [...(catalog.videoModels || []), ...(catalog.referenceModels || []), ...transitionModels.value, ...(catalog.upscaleModels || [])]) {
     const familyId = model.familyId || model.id
+    if (familyId === 'magi-2') continue
     if (families.has(familyId)) continue
     const family = videoCatalog.find(item => item.id === familyId)
     if (!extras.has(familyId)) extras.set(familyId, { id: familyId, label: family?.name || model.label,
@@ -467,13 +470,17 @@ const galleryCards = computed(() => {
       if (!choices.has(familyId)) choices.set(familyId, { mode, id: model.id })
     }
   }
-  return [...families.values(), ...extras.values()].map(family => {
+  const cards = [...families.values(), ...extras.values()].map(family => {
     const details = videoCatalog.find(item => item.id === family.id)
     const prices = family.modes.filter(mode => (mode.unit || 'second') === 'second')
       .map(mode => mode.estimatedAitoTokens).filter(Number.isFinite)
     return { ...family, summary: videoModelSpecialty(family), tags: videoModelTags(family), preview: videoModelPreview(family), poster: details?.poster,
       minimum: prices.length ? Math.min(...prices) : null, choice: choices.get(family.id) }
   })
+  return [...cards, ...upcomingVideoModels.filter(model => !families.has(model.id) && !extras.has(model.id)).map(model => ({
+    id: model.id, label: model.name, maker: model.maker, summary: model.description,
+    type: 'video', availability: 'coming_soon', modes: [], preview: { cover: model.cover }, minimum: null,
+  }))]
 })
 function useGalleryModel(choice) {
   chooseTool(choice.mode)
@@ -2563,7 +2570,7 @@ async function quoteVideo() {
     }
     const tokens = { ...(referenceToken && { referenceToken }), ...(imageReferenceTokens.length && { imageReferenceTokens }),
       ...(audioReferenceToken && { audioReferenceToken }) }
-    const body = { model: choice.id, option: preset.id, prompt: prompt.value.trim(), ...audioSetting,
+    const body = { model: choice.id, option: preset.id, prompt: cartoonMode.value ? `Crie uma animação cartoon ou anime seguindo a direção de arte e os personagens descritos. ${prompt.value.trim()}` : prompt.value.trim(), ...audioSetting,
       componentContext: componentGenerationContext(components, bindings), walletId: selectedWallet, ...tokens }
     const quote = await access.post('/aitoia/video/studio/generations/quote', body, { signal })
     signal.throwIfAborted()
@@ -3057,6 +3064,9 @@ onBeforeUnmount(() => {
           </q-tabs>
         </nav>
 
+        <AitoTrendingVideos v-if="tab === 'ferramentas'" :key="'tools-trending:' + accountId + ':' + activeId"
+          :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
+          :importing-id="importingTrendingId" @login="showAuth('login')" @recreate="addTrendingScene" />
         <AitoStudioTools v-if="toolsVisited" v-show="tab === 'ferramentas'" :key="accountId + ':' + activeId"
           studio="video" :active="tab === 'ferramentas'" :dark="isDark" :section="toolsSection"
           :access="wallet.access" :signed-in="signedIn" :admin-mode="adminMode" :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId"
@@ -3145,6 +3155,10 @@ onBeforeUnmount(() => {
               (hasReference || reference || referenceImages.length || voiceReference
                 ? 'Nenhum modelo deste modo aceita as referências anexadas.' : 'Nenhum modelo disponível para este modo.') }}</p>
           </q-expansion-item>
+          <div v-if="cartoonMode" class="video-studio__cartoon-info">
+            <div><strong>Criar animações e cartoons</strong><p>Selecione um modelo disponível e descreva personagens, estilo, cenário e movimento. Use imagens de referência para manter a identidade dos personagens.</p></div>
+            <article v-for="model in upcomingVideoModels" :key="model.id"><img :src="model.cover" alt="Ilustração de referência" loading="lazy" /><div><strong>{{ model.name }}</strong><small>{{ model.maker }} · Em breve</small><p>{{ model.description }}</p><small>Aguardando API e cotação oficial de AitoTokens.</small></div></article>
+          </div>
           <button class="video-studio__icon video-studio__catalog-refresh" type="button" title="Atualizar catálogo de vídeos" aria-label="Atualizar catálogo de vídeos" :disabled="optionsLoading || !mayEdit" @click="loadOptions">
             <q-spinner v-if="optionsLoading" size="19px" /><q-icon v-else name="mdi-refresh" size="21px" />
           </button>
@@ -3287,7 +3301,7 @@ onBeforeUnmount(() => {
 
         <section v-else-if="tab === 'scenes' || tab === 'voice'" ref="masterPreview" class="video-studio__panel video-studio__preview" aria-labelledby="video-studio-preview">
           <header><h2 id="video-studio-preview"><q-icon name="mdi-filmstrip" size="20px" /> {{ tab === 'scenes' ? 'Preview do Vídeo Master' : 'Prévia' }}</h2><span>{{ format.label }} · {{ durationLabel(timeline.duration) }}</span></header>
-          <div class="video-studio__screen"><canvas ref="canvas" :width="format.width" :height="format.height" aria-label="Prévia da composição do vídeo" /></div>
+          <div class="video-studio__screen" :class="{ 'video-studio__screen--empty': tab === 'scenes' && !scenes.some(scene => scene.media || scene.missingMedia || scene.heading?.trim() || scene.caption?.trim()) }"><canvas ref="canvas" :width="format.width" :height="format.height" aria-label="Prévia da composição do vídeo" /></div>
           <div class="video-studio__actions" role="group" aria-label="Reproduzir">
             <button type="button" class="video-studio__secondary" :aria-pressed="previewMode === 'all'" @click="previewMode = 'all'">Vídeo master</button>
             <button type="button" class="video-studio__secondary" :disabled="!selectedScene" :aria-pressed="previewMode === 'scene'" @click="previewMode = 'scene'">Cena selecionada</button>
@@ -3379,7 +3393,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div v-else-if="!continuationMode && ((selectedConfig && supportsVideoReference) || maxImageReferences || reference || referenceImages.length)" class="video-studio__reference">
-        <h3>{{ generationMode === 'text' ? 'Referências opcionais' : 'Referências' }}</h3>
+        <h3>{{ generationMode === 'text' || cartoonMode ? 'Referências opcionais' : 'Referências' }}</h3>
         <input ref="referenceInput" type="file" :accept="videoReferenceAccept" hidden @change="fileFrom($event, chooseReference)" />
         <button v-if="supportsVideoReference" class="video-studio__drop" type="button" :disabled="!mayEdit" @dragover.prevent @drop.prevent="chooseReference($event.dataTransfer.files[0])" @click="referenceInput?.click()"><q-icon name="mdi-file-video-outline" size="24px" /><span><strong>{{ reference?.file.name || 'Anexar vídeo-base' }}</strong><small>{{ referenceModel?.sourceDuration ? `Vídeo de ${referenceModel.sourceSecondsMin ?? 4} a ${Math.min(referenceModel.sourceSecondsMax ?? maxClipSeconds, maxClipSeconds)} segundos, até 60 MB` : 'MP4, MOV, WebM e formatos comuns · até 60 MB' }}</small></span></button>
         <video v-if="reference" class="video-studio__reference-preview" :src="reference.url" controls playsinline preload="metadata" aria-label="Vídeo-base selecionado" />
@@ -3872,6 +3886,8 @@ onBeforeUnmount(() => {
 .video-studio__transition-clip .video-studio__drop:focus-within { outline: 2px solid var(--aito-ai-accent); outline-offset: 2px; }
 .video-studio__screen { display: grid; place-items: center; overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 12px; background: var(--aito-ai-bg); }
 .video-studio__screen canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: min(53vh, 450px); }
+.video-studio__screen--empty { background: url('/aito-master-empty.webp') center / cover no-repeat; }
+.video-studio__screen--empty canvas { visibility: hidden; }
 .video-studio__transport { display: flex; align-items: center; gap: 9px; color: var(--aito-ai-muted); font-size: .8rem; }
 .video-studio__transport input { flex: 1; min-width: 0; accent-color: var(--aito-ai-accent-strong); }
 .video-studio__transport span { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -3901,8 +3917,15 @@ onBeforeUnmount(() => {
    scroll out of view with the catalog, leaving the galleries unobstructed.
    Modes without galleries keep the sticky navigation. */
 .video-studio__grid--references > :is(.video-studio__tabs, .video-studio__generation-toolbar) { position: static; }
-.video-studio__generation-modes { margin: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--aito-scrollbar-thumb, var(--aito-ai-line)) transparent; padding-bottom: 3px; scroll-padding-inline: 5px; }
-.video-studio__generation-modes > button { flex: none; white-space: nowrap; }
+.video-studio__generation-modes { margin: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--aito-scrollbar-thumb, var(--aito-ai-line)) transparent; padding: 3px 7px 5px; scroll-padding-inline: 7px; border-radius: 999px; }
+.video-studio__generation-modes > button { flex: none; white-space: nowrap; border-radius: 999px; }
+.video-studio__cartoon-info { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(260px,100%),1fr)); gap: 10px; padding: 12px; }
+.video-studio__cartoon-info > div { grid-column: 1 / -1; }
+.video-studio__cartoon-info article { display: flex; align-items: start; gap: 12px; padding: 10px; border: 1px solid var(--aito-ai-line); border-radius: 14px; background: var(--aito-ai-panel); }
+.video-studio__cartoon-info img { width: 92px; aspect-ratio: 1; border-radius: 10px; object-fit: cover; }
+.video-studio__cartoon-info strong, .video-studio__cartoon-info small { display: block; }
+.video-studio__cartoon-info small { color: var(--aito-ai-muted); }
+.video-studio__cartoon-info p { margin: 6px 0; font-size: .85rem; }
 @media (pointer: fine) {
   .video-studio__generation-modes, .video-studio__generation-modes > button { cursor: grab; user-select: none; }
   .video-studio__generation-modes.is-grabbing, .video-studio__generation-modes.is-grabbing > button { cursor: grabbing; }

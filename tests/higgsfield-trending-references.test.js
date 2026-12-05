@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { aitoTrendingVideos, aitoTrendingVideo } from '../src/data/higgsfieldReferenceCollections.js'
 import { downloadTrendingVideo } from '../src/services/aitoTrendingVideos.js'
 
-test('Trending Aito contains 21 compatible curated video references, without a live ranking', () => {
+test('Trending Aito contains 53 compatible curated video references, without a live ranking', () => {
   const expectedIds = [
     'reference-01', 'reference-02', 'reference-03', 'reference-04', 'reference-05',
     'reference-07', 'reference-08', 'reference-09', 'reference-10', 'reference-11',
@@ -15,8 +15,10 @@ test('Trending Aito contains 21 compatible curated video references, without a l
     'cdn.higgsfield.ai', 'static-public-media.higgsfield.ai',
     'd2ol7oe51mr4n9.cloudfront.net', 'd8j0ntlcm91z4.cloudfront.net',
   ])
-  assert.deepEqual(aitoTrendingVideos.map(video => video.id), expectedIds)
-  assert.equal(new Set(aitoTrendingVideos.map(video => video.url)).size, expectedIds.length)
+  assert.deepEqual(aitoTrendingVideos.slice(0, 21).map(video => video.id), expectedIds)
+  assert.equal(aitoTrendingVideos.length, 53)
+  assert.equal(new Set(aitoTrendingVideos.map(video => video.url)).size, 53)
+  assert.equal(new Set(aitoTrendingVideos.map(video => video.id)).size, 53)
 
   for (const video of aitoTrendingVideos) {
     assert.deepEqual(Object.keys(video).sort(), video.id === 'reference-15' ? ['coverTime', 'id', 'title', 'url'] : ['id', 'title', 'url'])
@@ -27,7 +29,7 @@ test('Trending Aito contains 21 compatible curated video references, without a l
     assert.ok(mediaHosts.has(url.hostname))
     assert.equal(url.search, '')
     assert.equal(url.hash, '')
-    assert.ok(url.pathname.endsWith('.mp4') || video.id === 'reference-07')
+    assert.ok(url.pathname.endsWith('.mp4') || url.pathname.startsWith('/what-if-styles/published/'))
     assert.doesNotMatch(video.url, /master\.m3u8|\/community\?|zcea1ceb3/)
   }
   assert.equal(new URL(aitoTrendingVideo('reference-07').url).pathname,

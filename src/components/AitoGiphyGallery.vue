@@ -181,7 +181,6 @@ onBeforeUnmount(() => { ++epoch; clearTimeout(timer); observer?.disconnect(); si
       <a href="https://giphy.com" target="_blank" rel="noopener noreferrer" class="giphy-brand"><img src="/giphy-attribution.gif" alt="Powered by GIPHY" width="100" height="28" /></a>
       <q-btn v-if="compact" flat dense no-caps icon-right="mdi-arrow-top-right" label="Abrir biblioteca" @click="emit('open')" />
     </div>
-    <p v-if="saveScenes" class="giphy-scene-note">Salve mídias no seu projeto apenas quando você tiver autorização para reutilizá-las.</p>
     <div class="giphy-results" :class="{ 'giphy-results--compact': compact || referenceFormat }">
       <p v-if="sceneError" class="giphy-state" role="alert">{{ sceneError }}</p>
       <div ref="grid" class="giphy-grid"><article v-for="item in list" :key="item.id" v-impression="item" class="giphy-tile" :style="tileStyle(item)">

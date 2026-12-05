@@ -108,11 +108,22 @@ async function removeCoupon() {
   if (couponSaved.value) await saveCoupon('')
 }
 async function createCheckout() {
-  if (!selected.value || couponNeedsValidation.value) return
+  if (!selected.value || couponNeedsValidation.value || checkoutBusy.value) return
   const usedQuote = effectiveQuote.value
-  const success = await props.state.checkout(selected.value, usedQuote)
-  if (!success && usedQuote) couponQuote.value = null
-  if (success) { await nextTick(); pendingPanel.value?.scrollIntoView({ block: 'nearest' }) }
+  // Reserve the tab during the user's click, before the asynchronous checkout.
+  // If a browser blocks it, use the current tab once the verified URL arrives.
+  const paymentWindow = window.open('about:blank', '_blank')
+  if (paymentWindow) paymentWindow.opener = null
+  let success = false
+  try {
+    success = await props.state.checkout(selected.value, usedQuote)
+    if (!success && usedQuote) couponQuote.value = null
+    if (success && pending.value?.url) {
+      if (paymentWindow && !paymentWindow.closed) paymentWindow.location.replace(pending.value.url)
+      else window.location.assign(pending.value.url)
+      await nextTick(); pendingPanel.value?.scrollIntoView({ block: 'nearest' })
+    }
+  } finally { if (!success && paymentWindow && !paymentWindow.closed) paymentWindow.close() }
 }
 watch([() => props.modelValue, props.state.accountId], loadCoupon, { immediate: true, flush: 'post' })
 watch([selectedAmount, walletId], () => {

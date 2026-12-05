@@ -186,7 +186,7 @@
   -webkit-backdrop-filter: blur(11px) saturate(125%);
   backdrop-filter: blur(11px) saturate(125%);
 }
-:root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__generation-toolbar { border-radius: 22px; padding: 6px; --aito-glass-float: var(--aito-glass-footer, var(--aito-ai-surface)); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__generation-toolbar { border-radius: 999px; padding: 6px; overflow: hidden; --aito-glass-float: var(--aito-glass-footer, var(--aito-ai-surface)); }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-mode :is(a,span),
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__tabs,.marketing__tabs) .q-tab {
   border-radius: 999px;

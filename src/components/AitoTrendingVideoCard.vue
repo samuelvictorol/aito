@@ -7,7 +7,7 @@ const props = defineProps({
   disabled: Boolean,
   importing: Boolean,
 })
-const emit = defineEmits(['preview', 'recreate', 'unavailable'])
+const emit = defineEmits(['preview', 'recreate', 'unavailable', 'fullscreen'])
 
 const card = ref(null)
 const player = ref(null)
@@ -133,6 +133,7 @@ onBeforeUnmount(() => {
         <q-icon :name="playing ? 'mdi-pause' : 'mdi-play'" size="22px" />
       </span>
     </button>
+    <button class="trending-card__fullscreen" type="button" :aria-label="'Tela cheia: ' + item.title" @click="emit('fullscreen')"><q-icon name="mdi-arrow-expand" size="18px" /></button>
     <div class="trending-card__overlay">
       <strong>{{ item.title }}</strong>
       <button
@@ -208,6 +209,7 @@ onBeforeUnmount(() => {
   background: #080a0ab8;
   border: 1px solid #ffffff44;
 }
+.trending-card__fullscreen { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #080a0ab8; color: white; border: 1px solid #ffffff44; cursor: pointer; }
 .trending-card__overlay {
   position: absolute;
   inset-inline: 0;
