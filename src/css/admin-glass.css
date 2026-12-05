@@ -1,0 +1,168 @@
+/* Neutral admin materials; glass is concentrated in the navigation layer. */
+.admin-app {
+  --admin-ink: var(--glass-ink, #f2f3f4);
+  --admin-muted: var(--glass-muted, #b6bac1);
+  --admin-line: var(--glass-stroke, #ffffff21);
+  --admin-material: var(--glass-surface, #222326);
+  --admin-lift: var(--glass-shadow, 0 10px 30px #0005);
+  --admin-glint: inset 0 1px 0 #ffffff20, inset 0 -1px 0 #0003;
+  --admin-accent: #8be5c9;
+  --admin-gold: #efcb83;
+  color: var(--admin-ink);
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  background: radial-gradient(ellipse at 12% 0%, #37383c 0%, transparent 42%),
+    radial-gradient(ellipse at 90% 85%, #2a2b2d 0%, transparent 45%), #0c0d0e;
+}
+.admin-app__page { background: transparent; min-height: 100vh; }
+.admin-app__shell { position: relative; z-index: 1; width: 100%; max-width: 1680px; padding: 22px clamp(16px, 2.2vw, 34px) 32px; margin: auto; min-width: 0; }
+.admin-app__panels { background: var(--admin-material); border: 1px solid var(--admin-line); border-radius: 26px; box-shadow: var(--admin-glint), var(--admin-lift); backdrop-filter: none; }
+.admin-app__panels :deep(.q-tab-panel) { padding: clamp(16px, 2.2vw, 28px); }
+
+/* One floating glass layer per navigation region. Avoid stacked blur on every
+   dashboard card/table so the numbers and labels remain crisp. */
+.business-header {
+  margin: 8px 8px 0;
+  border-radius: 26px;
+  background: linear-gradient(180deg, #414247e8, #222326ed);
+  color: var(--admin-ink);
+  border: 1px solid #ffffff38;
+  box-shadow: inset 0 1px 0 #ffffff30, 0 12px 30px #0006;
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  backdrop-filter: blur(18px) saturate(120%);
+}
+.business-header .q-toolbar { min-height: 58px; padding: 0 18px; gap: 10px; }
+.business-header .q-toolbar__title { font-size: clamp(16px, 1.5vw, 19px); font-weight: 700; letter-spacing: -.025em; min-width: 0; }
+.business-admin-name { color: #d6d7db; font-size: 12px; }
+.business-header :deep(.q-btn) { border-radius: 999px; min-height: 38px; }
+.header-communication, .header-landings { color: var(--admin-ink); border: 1px solid #ffffff2e; border-radius: 999px; background: linear-gradient(180deg, #ffffff17, #ffffff06); box-shadow: var(--admin-glint); padding-inline: 13px; }
+.header-communication :deep(.q-icon), .header-landings :deep(.q-icon) { color: var(--admin-accent); }
+.admin-app :deep(.q-drawer) { background: transparent; border: 0; }
+.admin-app :deep(.q-drawer__content.business-drawer) {
+  max-width: calc(100% - 12px);
+  max-height: calc(100% - 16px);
+  margin: 8px 4px 8px 8px;
+  border: 1px solid #ffffff32;
+  border-radius: 26px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: linear-gradient(150deg, #343539, #25262a 50%, #1c1d20);
+  color: var(--admin-ink);
+  box-shadow: var(--admin-glint), var(--admin-lift);
+  scrollbar-width: thin;
+  scrollbar-color: #64656c transparent;
+}
+.business-brand { height: 84px; gap: 12px; padding: 19px 21px; color: var(--admin-ink); }
+.business-brand strong { letter-spacing: -.02em; }
+.business-brand img { width: 38px; height: 38px; filter: drop-shadow(0 0 11px #8be5c925); }
+.business-nav { padding: 8px; }
+.business-nav :deep(.q-item) { color: #d5d8dd; min-height: 46px; margin-bottom: 3px; border: 1px solid transparent; border-radius: 16px; transition: background-color 140ms ease, border-color 140ms ease; }
+.business-nav :deep(.q-item--active) { color: #f4fff9; background: linear-gradient(150deg, #8be5c92e, #ffffff0a 80%); border-color: #9cdccb55; box-shadow: inset 0 1px 0 #ffffff20, 0 4px 12px #0003; font-weight: 650; }
+.business-nav :deep(.q-item__section--avatar) { min-width: 36px; color: #9cd1c0; }
+.business-nav :deep(.q-item:hover:not(.q-item--active)) { background: #ffffff08; border-color: #ffffff10; }
+.business-detail { background: #17181b78; border: 1px solid var(--admin-line); border-radius: 20px; padding: 2px; margin-top: 8px; }
+.business-detail :deep(.q-expansion-item__content) { padding-left: 3px; }
+.business-drawer-footer { color: #9d9fa5; font-size: 11px; padding: 22px; }
+
+/* Shared neutral contents. Explicit admin scope: several modules also render
+   in the customer area and must retain that area's palette. */
+.admin-app :deep(:is(.business, .finance-dashboard, .partners, .coupon-manager, .affiliate-sales, .portal-module, .manager, .admin-course-manager, .course-purchases, .course-comments, .admin-certificates, .assistant-admin, .token-admin, .giphy-admin, .site-videos, .email-audit, .licenses)) { color: var(--admin-ink); }
+.admin-app :deep(:is(.business, .finance-dashboard, .portal-module, .manager, .token-admin, .course-purchases, .admin-course-manager, .email-audit) :is(h1,h2,h3,h4)) { color: var(--admin-ink); letter-spacing: -.025em; }
+.admin-app :deep(:is(.business, .partners, .portal-module, .token-admin, .token-usage, .finance-dashboard, .admin-password, .email-audit, .site-videos, .insta-downloader, .provider-keys, .access-security) :is(p,small,dt)) { color: var(--admin-muted); }
+.admin-app :deep(:is(.manager__head span,.portal-module__eyebrow,.finance-dashboard__eyebrow,.admin-course-manager__eyebrow,.course-purchases__eyebrow,.admin-certificates__eyebrow,.course-comments__eyebrow,.access-security__eyebrow,.email-audit__eyebrow)) { color: var(--admin-accent); }
+.admin-app :deep(:is(.token-usage__metric,.token-usage__box,.token-admin__box,.provider-keys,.provider-keys__entry,.admin-video-queue,.insta-downloader,.site-videos__page,.email-audit__panel,.offer-admin,.commerce-integration,.package-manager,.access-security,.admin-password,.manager__history article,.wallets__card,.board-column,.board-task,.project-card,.business-stats article,.sales-summary article,.finance-dashboard__stats article,.course-purchases__metrics article,.course-purchases__config,.licenses__grid article,.licenses__orders article,.license-list__item,.access-security__facts>div)) {
+  background: linear-gradient(150deg, #ffffff09, #ffffff01 65%), var(--admin-material);
+  color: var(--admin-ink);
+  border-color: var(--admin-line);
+  border-radius: 19px;
+  box-shadow: inset 0 1px 0 #ffffff0d, 0 5px 16px #0002;
+}
+.admin-app :deep(:is(.token-usage__funding-provider,.token-admin__provider-field,.site-videos__slot,.usage-check__pending)) { border-color: var(--admin-line); border-radius: 15px; }
+.admin-app :deep(.token-usage__treasury .token-usage__treasury-main) { background: radial-gradient(ellipse at 95% 0%, #a9803533, transparent 85%), #292724; border-color: #a38a5c; box-shadow: inset 0 1px 0 #e7c58d35, 0 5px 18px #0004; }
+.admin-app :deep(.token-usage__metric--internal) { border-color: #92794d; }
+.admin-app :deep(.token-usage__metric--internal .q-icon) { color: var(--admin-gold); }
+.admin-app :deep(:is(.token-usage__metric span,.token-usage__forecast dt,.token-usage__split-labels,.token-usage__live-status,.token-usage__note,.token-usage__amounts dt,.token-usage__metadata dt,.token-usage__brl,.token-usage__conversion,.token-usage__amounts dd+dd,.license-list__item small,.package-current small,.package-current code,.package-actions small,.distribution-summary small,.project-card__top,.project-card__stats,.business-stats span,.board-task__meta,.board-task__footer,.board-column__empty)) { color: var(--admin-muted); }
+.admin-app :deep(:is(.token-usage__metric strong,.token-usage__amounts dd,.token-usage__metadata dd,.token-usage__forecast dd,.business-stats strong,.sales-summary strong,.project-card h3,.license-list__heading strong)) { color: var(--admin-ink); }
+.admin-app :deep(:is(.token-usage__reconciled,.offer-note,.commerce-env,.access-security__guide,.package-current,.distribution-summary button,.business-note,.admin-app__stats span)) { background: #ffffff0a; color: #dce0e5; border-color: var(--admin-line); border-radius: 14px; }
+.admin-app :deep(.distribution-summary button[aria-pressed=true]) { background: #8be5c91c; border-color: #8be5c968; }
+.admin-app :deep(.admin-password>.q-icon) { color: var(--admin-accent); }
+.admin-app :deep(:is(.admin-password h2,.project-card p,.token-usage__funding-provider h4)) { color: var(--admin-ink); }
+.admin-app :deep(:is(.token-admin__provider-icon,.project-card__status,.portal-module__tag,.admin-app__tag)) { background: #88dab918; color: #c1e9d9; border-color: #a3d8c23d; border-radius: 999px; }
+.admin-app :deep(:is(.license-list__token,.licenses__token,.email-audit__text,.admin-video-queue__preview)) { background: #131416; color: var(--admin-ink); border-radius: 12px; }
+.admin-app :deep(.license-list__token code) { color: #d7e2dd; }
+.admin-app :deep(:is(.email-audit__model-list button[aria-pressed=true],.project-card__status)) { border-color: #84ddbb50; background: #81e4c218; color: #d4faeb; }
+.admin-app :deep(.project-card) { border: 1px solid var(--admin-line); padding: 23px; }
+.admin-app :deep(.project-manager__grid) { gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+.admin-app :deep(.cost-chart) { background: var(--admin-material) !important; border-color: var(--admin-line) !important; border-radius: 18px; }
+.admin-app :deep(.cost-chart__head) { color: var(--admin-ink) !important; }
+.admin-app :deep(.token-admin__warning) { color: var(--admin-gold); }
+
+.admin-app__eyebrow { color: var(--admin-accent); }
+.admin-app__section-head span { color: var(--admin-muted); }
+.admin-app__tag { color: #cbded5; background: #ffffff09; border-color: var(--admin-line); }
+.admin-detail-menu__grid { gap: 14px; }
+.admin-detail-menu__item { background: linear-gradient(145deg, #ffffff0c, #ffffff02 65%), var(--admin-material); border-color: var(--admin-line); border-radius: 20px; color: var(--admin-ink); box-shadow: var(--admin-glint); }
+.admin-detail-menu__item span { color: var(--admin-ink); font-size: .86rem; }
+.admin-detail-menu__item small { color: var(--admin-muted); }
+.admin-detail-menu__item>.q-icon:first-child,.admin-detail-menu__arrow { color: var(--admin-accent); }
+.admin-detail-menu__item:hover,.admin-detail-menu__item:focus-visible { background: #37393c; border-color: #9cd1c084; box-shadow: var(--admin-glint), 0 10px 24px #0004; }
+
+/* Capsule segmented controls, not every input and table cell. */
+.admin-app :deep(:is(.token-admin__tabs,.business-tabs,.email-audit__tabs,.admin-app__tabs)) { background: #151618a6; border: 1px solid var(--admin-line); border-radius: 999px; padding: 4px; box-shadow: inset 0 1px 3px #0005, inset 0 -1px 0 #ffffff15; }
+.admin-app :deep(:is(.token-admin__tabs,.business-tabs,.email-audit__tabs,.admin-app__tabs) .q-tab) { min-height: 38px; padding-inline: 13px; border-radius: 999px; color: #c5c7cc; }
+.admin-app :deep(:is(.token-admin__tabs,.business-tabs,.email-audit__tabs,.admin-app__tabs) .q-tab--active) { color: #eafff7 !important; background: linear-gradient(155deg,#b0eadc30,#41a58a25); border: 1px solid #a7e3d34a; box-shadow: inset 0 1px 0 #ffffff28, 0 2px 6px #0005; }
+.admin-app :deep(:is(.token-admin__tabs,.business-tabs,.email-audit__tabs,.admin-app__tabs) .q-tab__indicator) { display: none; }
+.admin-app :deep(.q-btn:not(.q-btn--round)) { border-radius: 999px; }
+.admin-app__primary, .admin-app :deep(:is(.portal-module__primary,.manager__cta,.project-card__board-cta,.admin-course-manager__primary)) { color: #10251d; background: linear-gradient(155deg, #d0fae9, #83ddbe 75%); box-shadow: inset 0 1px 1px #fff8, 0 4px 10px #0003; border-radius: 999px; font-weight: 750; }
+.admin-app :deep(.q-btn--outline) { color: var(--admin-ink); background: #ffffff06; box-shadow: inset 0 1px 0 #ffffff10; }
+.admin-app :deep(.q-btn--outline:before) { border-color: #ffffff2f; }
+.admin-app :deep(.q-btn--outline:hover) { background: #ffffff10; }
+.admin-app :deep(.q-btn--flat.text-teal-8),.admin-app :deep(.q-btn--outline.text-teal-8),.admin-app :deep(.q-btn--flat.text-teal-9),.admin-app :deep(.q-btn--outline.text-teal-9) { color: var(--admin-accent) !important; }
+.admin-app :deep(.q-btn:focus-visible),.admin-app :deep(.q-item:focus-visible),.admin-app :deep(.q-tab:focus-visible) { outline: 2px solid var(--admin-accent); outline-offset: 3px; }
+
+/* Matte data and intentional focus/validation indicators. */
+.admin-app__table, .admin-app :deep(.q-table__container) { background: #1a1b1e; color: var(--admin-ink); border-color: var(--admin-line); border-radius: 17px; }
+.admin-app :deep(.q-table__container .q-table thead tr) { background: #ffffff07; }
+.admin-app :deep(.q-table th) { color: #d3d6dc; font-weight: 670; }
+.admin-app :deep(.q-table td) { color: #e1e2e5; border-color: #ffffff12; }
+.admin-app :deep(.q-table tbody tr:hover td) { background: #ffffff0c; }
+.admin-app :deep(.q-table__bottom),.admin-app :deep(.q-table__top) { color: var(--admin-muted); border-color: #ffffff15; }
+.admin-app :deep(.q-field__control) { background: #ffffff09 !important; border-radius: 15px; color: var(--admin-ink); box-shadow: inset 0 1px 0 #ffffff0a; }
+.admin-app :deep(.q-field--outlined .q-field__control:before) { border-color: #ffffff27 !important; border-radius: inherit; }
+.admin-app :deep(.q-field--outlined.q-field--focused .q-field__control:after) { border-color: var(--admin-accent); border-radius: inherit; }
+.admin-app :deep(:is(.q-field__native,.q-field__input,.q-field__marginal,.q-field__prefix,.q-field__suffix)) { color: var(--admin-ink) !important; }
+.admin-app :deep(.q-field__label),.admin-app :deep(.q-field__bottom) { color: var(--admin-muted) !important; }
+.admin-app :deep(.q-field--error .q-field__bottom),.admin-app :deep(.q-field--error .q-field__label) { color: #ffadba !important; }
+.admin-app :deep(.q-field--float .q-field__native::placeholder),.admin-app :deep(.q-field--float .q-field__input::placeholder) { color: #aaaeb5; }
+.admin-app :deep(.q-field--labeled:not(.q-field--float) .q-field__native::placeholder),.admin-app :deep(.q-field--labeled:not(.q-field--float) .q-field__input::placeholder) { opacity: 0; }
+.admin-app :deep(input[type="date"]) { color-scheme: dark; }
+
+@media(max-width: 1000px) {
+  .admin-app__shell { padding: 15px 14px 24px; }
+  .admin-app :deep(.q-drawer__content.business-drawer) { margin: 6px; max-height: calc(100% - 12px); }
+}
+@media(max-width: 700px) {
+  .business-header { margin: 5px 5px 0; border-radius: 23px; }
+  .business-header .q-toolbar { padding: 0 8px; min-height: 56px; gap: 3px; }
+  .business-header .q-toolbar__title { font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .business-admin-name { display: none; }
+  .business-header :deep(.q-btn) { min-height: 42px; }
+  .business-header .header-communication,.business-header .header-landings { min-width: 40px; padding: 4px 8px; }
+  .business-header .header-communication :deep(.block),.business-header .header-landings :deep(.block) { display: none !important; }
+  .business-header .header-communication :deep(.q-icon),.business-header .header-landings :deep(.q-icon:first-child) { margin: 0; }
+  .admin-app__shell { padding: 14px 8px 22px; }
+  .admin-app__panels { border-radius: 22px; }
+  .admin-app__panels :deep(.q-tab-panel) { padding: 13px; }
+  .admin-detail-menu__grid { gap: 9px; }
+  .admin-detail-menu__item { padding: 12px; min-height: 125px; border-radius: 16px; }
+  .admin-app :deep(.token-usage__metric strong) { font-size: 1.1rem; }
+  .admin-app :deep(.token-usage__funding-provider) { padding: .65rem; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .business-header { background: #252629; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .admin-app__panels { background: #212225; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .business-nav :deep(.q-item),.admin-detail-menu__item { transition: none; }
+  .admin-detail-menu__item:hover { transform: none; }
+}

@@ -1,0 +1,342 @@
+/* Liquid Glass for the public products, portals and customer journeys.
+ * Only the public route appearance is affected. The communication consoles,
+ * institutional 3D site, desktop client and original device mockups are isolated.
+ * Keep reading surfaces more opaque than the floating navigation materials. */
+html[data-aito-glass='public'] {
+  --public-light-canvas: radial-gradient(ellipse at 96% 5%, #c1f1e8 0, transparent 45%), radial-gradient(ellipse at 3% 88%, #b3eedb 0, transparent 45%), linear-gradient(150deg, #eef9f6, #f7fcfa 49%, #dcf1ee);
+  --public-gold-canvas: radial-gradient(ellipse at 94% 4%, #ffe8ad 0, transparent 41%), radial-gradient(ellipse at 4% 80%, #d8f0e4 0, transparent 46%), linear-gradient(135deg, #fff9e7, #fffdf6 50%, #f1f8ed);
+  --public-purple-canvas: radial-gradient(ellipse at 92% 7%, #e3d8fc 0, transparent 44%), radial-gradient(ellipse at 2% 86%, #d1f4e9 0, transparent 46%), linear-gradient(145deg, #f9f5ff, #f7fafb 55%, #eaf8f4);
+  --public-dark-canvas: radial-gradient(ellipse at 94% 2%, #164b4273, transparent 39%), radial-gradient(ellipse at 4% 60%, #214e4260, transparent 48%), linear-gradient(148deg, #081619, #101a1d 56%, #071715);
+  --public-light-surface: linear-gradient(151deg, #ffffffe6, #f7fcfadb 55%, #e6f6f2c7);
+  --public-dark-surface: linear-gradient(145deg, #263b3edf, #18282be8 54%, #102322e8);
+  --public-light-control: linear-gradient(160deg, #fffffff0, #e6f5f0d9);
+  --public-dark-control: linear-gradient(158deg, #3a5353db, #233b3cda 52%, #183131e8);
+  --public-light-edge: #ffffffed;
+  --public-dark-edge: #94d4c14f;
+  --public-light-shadow: 0 12px 32px #215b4812, 0 2px 6px #254f4210, inset 0 1px 0 #ffffffed;
+  --public-dark-shadow: 0 15px 36px #0004, 0 2px 5px #0003, inset 0 1px 0 #dcfff423;
+  --public-light-control-shadow: 0 3px 8px #2b65511a, inset 0 1px 0 #fff;
+  --public-dark-control-shadow: 0 4px 12px #0003, inset 0 1px 0 #d6fff438;
+  --public-emerald: linear-gradient(155deg, #d4ffef 0%, #9ae9d1 45%, #62d7bb);
+  --public-violet: linear-gradient(155deg, #f8f2ff 0%, #e6d9ff 43%, #cabbf4);
+  --public-gold: linear-gradient(155deg, #fffae5 0%, #f7e3ad 47%, #eccb79);
+  --public-dark-float: linear-gradient(150deg, #42625ad9, #243e3bda 45%, #163432e8);
+  --public-light-float: linear-gradient(145deg, #ffffffe6, #e2f5eef2 58%, #cbede2de);
+  --public-radius: 22px;
+}
+
+html[data-aito-glass='public'] :is(.user-app, .user-app__page, .customer-login.q-layout, .customer-login__page, .course-preview,
+  .course-preview__page, .course-learning, .course-learning__page, .course-payment, .course-payment__page,
+  .certificate-verify, .certificate-verify__page, .legal-page, .legal-page__page, .moved-page, .google-callback__page,
+  .solutions-product, .lab-page, .learn-launch) {
+  background: var(--public-dark-canvas);
+}
+
+html[data-aito-glass='public'] :is(.partner-app, .affiliate-login, .aito-help, .renewal, .updates, .purchase-portal, .collab, .desktop-public, .aito-not-found, .communication-host, .public-communication-redirect) {
+  background: var(--public-light-canvas);
+}
+
+html[data-aito-glass='public'] :is(.tokens-landing, .project-recharge) { background: var(--public-gold-canvas); }
+html[data-aito-glass='public'] .codex-landing { background: var(--public-purple-canvas); }
+html[data-aito-glass='public'] .aito-not-found__panel { background: var(--public-light-surface); border-color: var(--public-light-edge); box-shadow: var(--public-light-shadow); }
+/* Only the public demo wrapper is scoped public; the admin host stays intact. */
+html[data-aito-glass='public'] .communication-host__bar { margin: 5px; border-radius: 22px; border: 1px solid var(--public-light-edge); background: var(--public-light-float); color: #183e33; box-shadow: var(--public-light-control-shadow); }
+html[data-aito-glass='public'] .communication-host__bar a { color: #184b3d; font-weight: 700; }
+html[data-aito-glass='public'] .communication-host__status { background: var(--public-dark-canvas); }
+
+/* Use the system font on native-like controls while leaving editorial media
+   and promotional typography intact. */
+html[data-aito-glass='public'] :is(.user-app, .partner-app, .customer-login.q-layout, .affiliate-login, .course-learning,
+  .course-preview, .course-payment, .certificate-verify, .project-recharge, .renewal, .updates, .purchase-portal, .collab, .aito-help) {
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+
+/* Customer portal and account sections */
+html[data-aito-glass='public'] .user-app__shell { display: flow-root; }
+html[data-aito-glass='public'] .user-app__header {
+  margin-top: 12px;
+  padding: 12px clamp(12px, 2.1vw, 28px);
+  border: 1px solid var(--public-dark-edge);
+  border-radius: var(--public-radius);
+  background: var(--public-dark-float);
+  box-shadow: var(--public-dark-shadow);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+html[data-aito-glass='public'] .user-app__nav {
+  border: 1px solid var(--public-dark-edge);
+  border-radius: 25px;
+  margin-top: 14px;
+  padding: 6px;
+  background: #233b3bd9;
+  box-shadow: var(--public-dark-control-shadow);
+  gap: 5px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+html[data-aito-glass='public'] :is(.user-app__nav button,.user-app__ai-link) {
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  padding: .65rem 1rem;
+  color: #e4f8f3;
+  background: transparent;
+  font-weight: 600;
+}
+html[data-aito-glass='public'] .user-app__nav button.is-active {
+  background: var(--public-emerald);
+  border-color: #e6fff2a8;
+  box-shadow: 0 3px 10px #092b20a0, inset 0 1px 0 #fff;
+  color: #0a3527;
+  font-weight: 750;
+}
+html[data-aito-glass='public'] .user-app__nav button:not(.is-active):hover { background: #ffffff14; }
+html[data-aito-glass='public'] .user-app__ai-link { color: #fae6b0; border-color: #f8da8e4f; background: #b1914626; }
+html[data-aito-glass='public'] .user-app__main { padding-top: clamp(26px,6vw,70px); }
+html[data-aito-glass='public'] .user-app .products__top h1 { font-weight: 720; letter-spacing: -.04em; }
+html[data-aito-glass='public'] .user-app .products__shortcuts a { border-radius: 999px; background: var(--public-dark-control); box-shadow: var(--public-dark-control-shadow); }
+html[data-aito-glass='public'] .user-app .user-app__assistant { background: var(--public-dark-float); border-color: #b2f1dd84; box-shadow: var(--public-dark-control-shadow); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+html[data-aito-glass='public'] .user-app :is(h1, .user-courses h1,.user-certificates__head h1) {
+  background-image: none;
+  color: #f2fffc;
+  -webkit-text-fill-color: currentColor;
+}
+html[data-aito-glass='public'] .user-app :is(.user-app__grid section,.token-account__wallet,.token-account__empty,
+  .product-card,.license-card,.download-card,.products__empty,.products__desktop-offer,.products__codex,.products-terms,
+  .finance__purchase,.finance__header,.finance-dashboard__stats article,.finance-dashboard__table,.certificate-card,
+  .user-course-card,.codex-key,.webhook-console__panel,.webhook-console__empty,.collaborator-settings__installation,
+  .portal-module__table,.tickets-panel__notification,.license-list__item,.aito-token-history .q-table__container) {
+  background: var(--public-dark-surface);
+  border-color: var(--public-dark-edge);
+  border-radius: var(--public-radius);
+  box-shadow: var(--public-dark-shadow);
+}
+/* Keep different product / payment statuses semantically tinted. */
+html[data-aito-glass='public'] .user-app .product-card--cloud { background: linear-gradient(145deg,#434263dc,#222b3de8 63%,#1d2535e8); border-color: #c2b5f775; }
+html[data-aito-glass='public'] .user-app .license-card > header { background: linear-gradient(145deg,#426a5d85,#183f35a6); border-radius: 20px 20px 8px 8px; }
+html[data-aito-glass='public'] .user-app :is(.license-token,.license-list__token,.webhook-console__url,.webhook-console__placeholder) { background: #111e20d9; border-color: #95cbb74a; border-radius: 13px; }
+html[data-aito-glass='public'] .user-app .user-app__profile-form .q-field__control { background: var(--public-dark-control); }
+
+/* Affiliate portal stays light, including its balances and disclosure lists. */
+html[data-aito-glass='public'] .partner-header { margin: 8px 10px 0; width: auto; border: 1px solid #ffffffb5; border-radius: 26px; background: var(--public-light-float); box-shadow: var(--public-light-shadow); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+html[data-aito-glass='public'] .partner-page nav { padding: 6px; gap: 5px; border: 1px solid var(--public-light-edge); border-radius: 27px; background: #f6fff8aa; box-shadow: var(--public-light-control-shadow); }
+html[data-aito-glass='public'] .partner-page nav button { border: 1px solid transparent; min-height: 40px; color: #345748; background: transparent; font-weight: 600; }
+html[data-aito-glass='public'] .partner-page nav button.selected { background: var(--public-emerald); border-color: #f4fff9; color: #0e4d35; font-weight: 750; box-shadow: var(--public-light-control-shadow); }
+html[data-aito-glass='public'] .partner-page :is(.partner-stats article,.partner-coupons article,.partner-withdrawal,.partner-tip,.q-table__container) {
+  background: var(--public-light-surface);
+  border-color: #f9fffb;
+  border-radius: var(--public-radius);
+  box-shadow: var(--public-light-shadow);
+}
+html[data-aito-glass='public'] .partner-page .partner-stats .partner-rank { background: linear-gradient(148deg,#fffcec,#f0e6bdc9); }
+html[data-aito-glass='public'] .partner-page :is(.partner-overview p,.partner-stats article > span,.partner-stats small,.partner-section p,.partner-withdrawal small,.partner-coupons dt) { color: #456759; }
+html[data-aito-glass='public'] .partner-page .partner-rank strong { color: #795b19; }
+
+/* Auth and payment pages: a central calm, opaque reading panel with a
+   rounded edge and a small highlight, never a giant blur across the page. */
+html[data-aito-glass='public'] :is(.customer-login__panel,.course-payment__card,.certificate-verify__card,.google-callback__panel,.moved-card) {
+  background: var(--public-dark-surface);
+  border: 1px solid var(--public-dark-edge);
+  border-radius: 30px;
+  box-shadow: var(--public-dark-shadow);
+}
+html[data-aito-glass='public'] .affiliate-login > img { border-radius: 22px; background: var(--public-light-surface); padding: 7px; box-shadow: var(--public-light-shadow); }
+html[data-aito-glass='public'] .affiliate-login > p { color: #426e58; }
+html[data-aito-glass='public'] .affiliate-login .q-btn { border-radius: 999px; min-height: 46px; }
+
+/* Editorial/product headers become spaced glass navigation surfaces, preserving
+   the original screen/monitor frames and videos. */
+html[data-aito-glass='public'] :is(.tokens-landing__nav,.codex-top,.aito-help__nav,.purchase-shell > header) {
+  background: var(--public-light-float);
+  border: 1px solid var(--public-light-edge);
+  border-radius: 28px;
+  padding: 11px clamp(12px,2.1vw,24px);
+  margin-top: 12px;
+  box-shadow: var(--public-light-control-shadow);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+html[data-aito-glass='public'] .aito-help__nav { width: min(1240px, calc(100% - 24px)); margin-inline: auto; }
+html[data-aito-glass='public'] :is(.tokens-landing,.codex-landing,.aito-help,.purchase-portal) { display: flow-root; }
+html[data-aito-glass='public'] :is(.tokens-landing__button,.codex-account,.codex-landing .codex-downloads a,.codex-landing .codex-downloads button,.tokens-landing__link,.aito-help__back) {
+  border-radius: 99px;
+  box-shadow: var(--public-light-control-shadow);
+}
+html[data-aito-glass='public'] .tokens-landing__actions { gap: .6rem; }
+html[data-aito-glass='public'] .tokens-landing__actions .tokens-landing__button { background: var(--public-gold); border-color: #fff9da; border-radius: 999px; }
+html[data-aito-glass='public'] .tokens-landing__actions .tokens-landing__link { padding: .65rem .9rem; color: #4b442f; background: linear-gradient(145deg,#fffefce6,#fff8e8db); border: 1px solid #fffdf3; text-decoration: none; }
+html[data-aito-glass='public'] .tokens-landing__actions .tokens-landing__link:hover { background: #fff; color: #302710; }
+html[data-aito-glass='public'] .tokens-landing :is(.tokens-landing__card,.tokens-landing__pack-grid li,.tokens-landing__visual figcaption) {
+  border-color: #fffef6;
+  border-radius: var(--public-radius);
+  box-shadow: var(--public-light-shadow);
+}
+html[data-aito-glass='public'] .tokens-landing .tokens-landing__card { background: var(--public-light-surface); }
+html[data-aito-glass='public'] .tokens-landing .tokens-landing__pack-grid li { background: linear-gradient(145deg,var(--pack-tint),#fffdf5ef 75%); }
+html[data-aito-glass='public'] .tokens-landing :is(.tokens-landing__buy,.tokens-landing__retry) { border-radius: 99px; box-shadow: var(--public-light-control-shadow); }
+html[data-aito-glass='public'] .tokens-landing .tokens-landing__faq details { border-radius: 18px; background: #ffffffe0; border-color: #ffffff; box-shadow: var(--public-light-shadow); }
+html[data-aito-glass='public'] .codex-account { background: var(--public-light-control); }
+html[data-aito-glass='public'] .codex-landing :is(.codex-setup li,.codex-wallet) { background: linear-gradient(145deg,#ffffffec,#f8f5fedc); border-color: #fff; border-radius: var(--public-radius); box-shadow: var(--public-light-shadow); }
+html[data-aito-glass='public'] .codex-landing .codex-copy .codex-downloads__official { background: linear-gradient(145deg,#624798,#48306e); border-color: #ede3ffaa; box-shadow: 0 5px 15px #60418e30,inset 0 1px 0 #ffffff50; }
+html[data-aito-glass='public'] .codex-landing .codex-copy .codex-downloads__setup { background: var(--public-light-control); border-color: #fff; }
+html[data-aito-glass='public'] .codex-landing .codex-question { border-radius: 16px; padding-inline: 16px; margin-block: 9px; background: #ffffffbd; }
+html[data-aito-glass='public'] .codex-landing .codex-hero__monitor { filter: drop-shadow(0 12px 22px #49316d22); }
+
+/* WhatsApp product, app simulation and original device bezels */
+html[data-aito-glass='public'] .solutions-product .solutions-navbar {
+  border: 1px solid var(--public-dark-edge);
+  border-radius: 25px;
+  background: var(--public-dark-float);
+  box-shadow: var(--public-dark-shadow);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  padding: 9px clamp(12px,2vw,24px);
+  margin-top: 12px;
+  inset-inline: max(10px, calc((100vw - 1232px) / 2));
+}
+html[data-aito-glass='public'] .solutions-product :is(.module-links > a,.plan-card--source,.desktop-trial,.product-upsell) {
+  border-radius: var(--public-radius);
+  border-color: var(--public-dark-edge);
+  box-shadow: var(--public-dark-shadow);
+}
+html[data-aito-glass='public'] .solutions-product :is(.plan-card--source,.desktop-trial) { background: var(--public-dark-surface); }
+html[data-aito-glass='public'] .solutions-product .module-links > a { background: linear-gradient(148deg,#ffffff13,transparent 50%),var(--tile-bg); }
+html[data-aito-glass='public'] .solutions-product .product-action-dock { background: var(--public-dark-float); border-radius: 999px; border-color: #d6fff77a; box-shadow: 0 16px 42px #0007,inset 0 1px 0 #d7ffe56b; backdrop-filter: blur(20px) saturate(1.35); -webkit-backdrop-filter: blur(20px) saturate(1.35); }
+html[data-aito-glass='public'] .solutions-product .product-action-dock > .kit-buy-float { background: var(--public-emerald); border-color: #e6fff4c2; border-radius: 999px; box-shadow: var(--public-dark-control-shadow); }
+html[data-aito-glass='public'] .solutions-product .product-action-dock > .product-assistant,
+html[data-aito-glass='public'] .solutions-product.solutions-product .product-action-dock > .floating-prototype { background: var(--public-dark-control); border-radius: 999px; border-color: #a7e2c86b; box-shadow: var(--public-dark-control-shadow); }
+html[data-aito-glass='public'] .solutions-product :is(.customer-login,.nav-trial,.nav-simulator,.trial-cta,.simulator-cta,.demo-tabs button) { border-radius: 999px; box-shadow: var(--public-dark-control-shadow); }
+html[data-aito-glass='public'] .solutions-product .demo-tabs button[aria-pressed='true'] { background: var(--public-emerald); color: #093a26; }
+html[data-aito-glass='public'] .solutions-product.solutions-product .guide details { background: var(--public-dark-surface); border-radius: 20px; border-color: var(--public-dark-edge); box-shadow: var(--public-dark-shadow); }
+html[data-aito-glass='public'] .solutions-product .interactive-demo { background: var(--public-light-surface); border: 1px solid var(--public-light-edge); box-shadow: var(--public-light-shadow); }
+html[data-aito-glass='public'] .solutions-product .scenario-tabs button { border-radius: 99px; box-shadow: var(--public-light-control-shadow); }
+
+/* Support and help documentation */
+html[data-aito-glass='public'] .aito-help :is(.aito-help__index a,.aito-help__accordion,.aito-help__model-grid article,.aito-help__family-grid article,
+  .aito-help__marketing-model,.aito-help__example,.aito-help__example-output) {
+  background: var(--public-light-surface);
+  border-color: #fffefa;
+  border-radius: 21px;
+  box-shadow: var(--public-light-shadow);
+}
+html[data-aito-glass='public'] .aito-help :is(.aito-help__topics a,.aito-help__search,.aito-help__tour-steps button,.aito-help__quiet-badge,.aito-help__example input,.aito-help__example select) { border-radius: 99px; }
+html[data-aito-glass='public'] .aito-help .aito-help__topics a { background: var(--public-light-control); border-color: #ffffff; box-shadow: var(--public-light-control-shadow); }
+html[data-aito-glass='public'] .aito-help .aito-help__topics a[aria-current='page'] { background: var(--public-emerald); color: #123e30; }
+html[data-aito-glass='public'] .aito-help .aito-help__search { background: var(--public-light-control); border-color: #ffffff; box-shadow: var(--public-light-control-shadow); }
+html[data-aito-glass='public'] .aito-help .aito-help__screen { box-shadow: var(--public-light-shadow); }
+html[data-aito-glass='public'] .aito-help .aito-help__accordion details[open] { background: #ffffff80; }
+
+/* Learning journeys, user-owned material and long-form legal text */
+html[data-aito-glass='public'] :is(.course-learning__header,.course-preview__header,.legal-page__header,.learn-launch__header) {
+  border-radius: 26px;
+  border: 1px solid var(--public-dark-edge);
+  background: var(--public-dark-float);
+  box-shadow: var(--public-dark-control-shadow);
+  padding: 12px clamp(12px,2vw,22px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+html[data-aito-glass='public'] :is(.course-learning__header,.course-preview__header,.legal-page__header) { margin-top: 12px; }
+html[data-aito-glass='public'] :is(.course-learning__shell,.course-preview__shell,.legal-page__shell) { display: flow-root; }
+html[data-aito-glass='public'] :is(.course-learning__topics,.course-learning__upcoming,.course-learning__notes,.course-comment,.course-learning__attachments a,
+  .course-preview__topics article,.course-preview__video,.course-preview__attachment-list a,.learn-launch__course-card,.learn-launch__media-card,.learn-launch__lead-form,.learn-launch__about-panel,.legal-page__content) {
+  background: var(--public-dark-surface);
+  border-color: var(--public-dark-edge);
+  border-radius: var(--public-radius);
+  box-shadow: var(--public-dark-shadow);
+}
+html[data-aito-glass='public'] :is(.course-learning__page,.course-preview__page,.legal-page__page) :is(h1,.course-preview__hero-copy h1) { background-image: none; color: #f2fffc; -webkit-text-fill-color: currentColor; }
+html[data-aito-glass='public'] :is(.course-learning__topics button,.course-learning__complete,.course-preview__button,.learn-launch__button,.learn-launch__login,.learn-launch__back,.learn-launch__submit) { border-radius: 99px; }
+html[data-aito-glass='public'] .course-learning__topics button.active { background: var(--public-emerald); color: #0b3828; }
+html[data-aito-glass='public'] .course-preview__sticky-cta { border: 1px solid var(--public-dark-edge); border-radius: 24px 24px 0 0; background: var(--public-dark-float); box-shadow: var(--public-dark-shadow); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+
+/* Public purchase, recharge, update and renewal pages. */
+html[data-aito-glass='public'] :is(.renewal .plans label,.renewal-confirmed,.updates article,.project-recharge section,.purchase-card,.authorized-package,.purchase-portal .license-card,.purchase-portal .upgrade-card,.purchase-terms) {
+  background: var(--public-light-surface);
+  border-color: #ffffff;
+  border-radius: var(--public-radius);
+  box-shadow: var(--public-light-shadow);
+}
+html[data-aito-glass='public'] .renewal .plans label.plan-selected { background: var(--public-emerald); border-color: #47a489; box-shadow: var(--public-light-control-shadow); }
+html[data-aito-glass='public'] .project-recharge section { background: linear-gradient(145deg,#fffef1f5,#fff9e5de); }
+html[data-aito-glass='public'] .purchase-portal :is(.license-token,.expiry-notice) { border-radius: 14px; }
+html[data-aito-glass='public'] .collab :is(.collab-header,.collab-inbox,.collab-conversation,.collab-login,.collab-error) { background: var(--public-light-surface); border: 1px solid var(--public-light-edge); border-radius: var(--public-radius); box-shadow: var(--public-light-shadow); }
+html[data-aito-glass='public'] .collab .collab-header { padding: 12px; margin-top: 10px; }
+
+/* Notification builder: no recoloring of the iOS/Android phone, messages,
+   notification UI or their native media previews. */
+html[data-aito-glass='public'] .lab :is(.lab-header,.lab-builder,.lab-template-library,.lab-template,.lab-help details) { background: var(--public-dark-surface); border-color: var(--public-dark-edge); border-radius: var(--public-radius); box-shadow: var(--public-dark-shadow); }
+html[data-aito-glass='public'] .lab :is(.lab-pills span,.lab-preview-heading .q-btn-toggle,.lab-assistant,.lab-form-actions .q-btn) { border-radius: 999px; }
+html[data-aito-glass='public'] .lab .lab-header { padding-inline: 12px; }
+html[data-aito-glass='public'] .lab .lab-builder .q-field__control { background: var(--public-dark-control); }
+html[data-aito-glass='public'] .aito-dance :is(.aito-dance__header,.aito-dance__panel,.aito-dance__credits-card,.aito-dance__switcher,.aito-dance__hotspot,.aito-dance__controls) { border-color: var(--public-dark-edge); box-shadow: var(--public-dark-control-shadow); }
+html[data-aito-glass='public'] .aito-dance :is(.aito-dance__switcher,.aito-dance__hotspot,.aito-dance__credits-toggle,.aito-dance__back) { background: var(--public-dark-float); border-radius: 999px; }
+
+/* Preserve the /links starfield, the hexagons, colors and exact positions.
+   The extra gradient is a small polished edge, not a replacement of the media. */
+html[data-aito-glass='public'] .links-page .link-cell {
+  filter: drop-shadow(0 9px 12px #0008) drop-shadow(0 1px 3px #d0fff429);
+}
+html[data-aito-glass='public'] .links-page .link-cell__link { background: linear-gradient(147deg,#ffffff8f 0%,var(--cell-stroke) 33%,var(--cell-stroke) 72%,#ffffff36); }
+html[data-aito-glass='public'] .links-page .link-cell__surface { background: linear-gradient(145deg,var(--glint) 2%,var(--paper) 53%,var(--top) 100%); }
+html[data-aito-glass='public'] .links-page .link-cell__surface::after { content: ''; position: absolute; inset: 0; pointer-events: none; clip-path: inherit; background: linear-gradient(166deg,#ffffff4b,transparent 22%,transparent 81%,#ffffff14); }
+html[data-aito-glass='public'] .links-page .link-cell__caption { z-index: 1; }
+html[data-aito-glass='public'] .links-page .link-cell__arrow { background: #ffffff1a; box-shadow: inset 0 1px 0 #fff7; z-index: 1; }
+html[data-aito-glass='public'] .links-page .link-cell__link:hover .link-cell__arrow,
+html[data-aito-glass='public'] .links-page .link-cell__link:focus-visible .link-cell__arrow { background: var(--accent); }
+html[data-aito-glass='public'] .links-page :is(.link-cell__help button,.link-cell__zoom i) { background: linear-gradient(145deg,#fff,#eefaf1); box-shadow: var(--public-light-control-shadow); }
+html[data-aito-glass='public'] .links-page .link-cell__help button[aria-expanded='true'] { background: #205e49; color: #fff; }
+html[data-aito-glass='public'] .links-page .link-cell__help p { background: var(--public-dark-surface); border-radius: 16px; box-shadow: var(--public-dark-shadow); }
+html[data-aito-glass='public'] .links-page .links-account-float { background: var(--public-dark-float); border-color: #c3f7e497; box-shadow: var(--public-dark-shadow); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+html[data-aito-glass='public'] .links-viewer { background: var(--public-dark-canvas); }
+html[data-aito-glass='public'] .links-viewer :is(header,footer) { background: var(--public-dark-float); border-color: var(--public-dark-edge); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+
+/* Teleported public dialogs must be themed using their own classes too. The
+   existing Quasar backdrop blur stays unchanged; no filter on the content. */
+html[data-aito-glass='public'] :is(.codex-install,.codex-key__dialog,.products__key-dialog,.webhook-console__dialog,
+  .finance-dashboard__dialog,.portal-module__dialog,.affiliate-application,.password-reset-card,
+  .kit-cart,.cart-terms,.desktop-trial__dialog,.lab-dialog,.solution-image-viewer) {
+  border: 1px solid #a0e9d27a;
+  border-radius: 30px;
+  background: linear-gradient(152deg,#375e55f0 0%,#203b39f5 36%,#122a2ff7 83%,#28433cfa);
+  box-shadow: 0 24px 80px #0007,inset 0 1px 0 #e5fff3a6,inset 0 -1px 0 #c3d7c33a;
+  color: #f1fffb;
+}
+html[data-aito-glass='public'] .codex-install .codex-downloads__official { background: var(--public-emerald); color: #0f382b; border-radius: 999px; }
+html[data-aito-glass='public'] .codex-install .codex-downloads__setup { background: var(--public-dark-control); border-color: #91cdbe99; border-radius: 999px; }
+html[data-aito-glass='public'] .codex-install { width: min(700px,100%); }
+html[data-aito-glass='public'] .codex-install header > .q-btn { background: var(--public-dark-control); border: 1px solid #e2fff352; box-shadow: var(--public-dark-control-shadow); }
+html[data-aito-glass='public'] :is(.user-app__phone-dialog,.partner-notices,.mfa-card,.aito-help__image-dialog) {
+  border-radius: 29px;
+  border: 1px solid #fff;
+  background: var(--public-light-surface);
+  box-shadow: 0 24px 70px #09231c3d,inset 0 1px 0 #fff;
+}
+
+/* Float only navigation and essential controls on lower-powered devices;
+   the reading surfaces remain opaque gradients with no repeated blur. */
+@media (max-width: 640px) {
+  html[data-aito-glass='public'] :is(.user-app__header,.tokens-landing__nav,.codex-top,.aito-help__nav,.purchase-shell > header,.solutions-product .solutions-navbar,
+    .course-learning__header,.course-preview__header,.legal-page__header) { border-radius: 19px; }
+  html[data-aito-glass='public'] .user-app__nav { border-radius: 20px; }
+  html[data-aito-glass='public'] .user-app__nav button { min-height: 40px; padding: 7px 10px; }
+  html[data-aito-glass='public'] .tokens-landing__nav { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; align-items: center; }
+  html[data-aito-glass='public'] .tokens-landing__nav > a:last-child { grid-area: 1 / 2; justify-self: end; }
+  html[data-aito-glass='public'] .tokens-landing__nav > a:not(:first-child):not(:last-child) { padding: 5px 0; white-space: nowrap; }
+  html[data-aito-glass='public'] .tokens-landing__nav > a:nth-child(3) { justify-self: end; }
+  html[data-aito-glass='public']:has(.tokens-landing) .aito-install-button { top: calc(117px + env(safe-area-inset-top,0px)); }
+  html[data-aito-glass='public'] .tokens-landing__hero { padding-top: max(50px, 12vw); }
+  html[data-aito-glass='public'] .solutions-product .solutions-navbar { inset-inline: 8px; margin-top: 8px; }
+  html[data-aito-glass='public'] :is(.user-app__header,.partner-header,.tokens-landing__nav,.codex-top,.aito-help__nav,.solutions-navbar,.links-account-float) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-aito-glass='public'] {
+    --public-light-surface: #f7fcf9;
+    --public-dark-surface: #1b302f;
+    --public-light-float: #f2faf6;
+    --public-dark-float: #223936;
+    --public-light-control: #eaf7f1;
+    --public-dark-control: #29423e;
+  }
+  html[data-aito-glass='public'] :is(.user-app__header,.user-app__nav,.partner-header,.tokens-landing__nav,.codex-top,.aito-help__nav,.purchase-shell > header,.solutions-navbar,.product-action-dock,.course-learning__header,.course-preview__header,.legal-page__header,.learn-launch__header,.course-preview__sticky-cta,.links-account-float,.links-viewer header,.links-viewer footer) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

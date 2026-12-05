@@ -1,0 +1,150 @@
+/* Liquid Glass for the web: a readable material layer, not a filter on every
+   item. All rules are opt-in per route, including teleported Quasar content. */
+html[data-aito-glass] {
+  --glass-font: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
+  --glass-radius: 24px;
+  --glass-control-radius: 999px;
+  --glass-ink: #102d2a;
+  --glass-muted: #4a6764;
+  --glass-accent: #057a64;
+  --glass-accent-ink: #062f26;
+  --glass-accent-fill: linear-gradient(135deg, #d1fff2 0%, #96e9d4 60%, #70d4bf 100%);
+  --glass-surface: linear-gradient(145deg, rgba(255, 255, 255, .91), rgba(242, 252, 250, .75));
+  --glass-control: linear-gradient(155deg, rgba(255, 255, 255, .88), rgba(242, 253, 250, .52));
+  --glass-float: linear-gradient(145deg, rgba(250, 255, 253, .92), rgba(224, 247, 242, .78));
+  --glass-stroke: rgba(92, 153, 143, .30);
+  --glass-highlight: rgba(255, 255, 255, .94);
+  --glass-shadow: 0 12px 30px -18px rgba(16, 90, 76, .40), 0 2px 7px -4px rgba(22, 90, 77, .25), inset 0 1px 0 var(--glass-highlight);
+  --glass-control-shadow: 0 3px 9px -4px rgba(21, 95, 85, .35), inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 rgba(45, 120, 107, .12);
+  --glass-dialog-shadow: 0 24px 65px -15px rgba(8, 42, 39, .36), inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 rgba(53, 153, 132, .14);
+  --glass-backdrop: blur(18px) saturate(1.2);
+  --glass-solid: #eef9f7;
+  --glass-canvas: radial-gradient(ellipse at 1% 12%, #a4e7d8 0, transparent 44%), radial-gradient(ellipse at 100% 12%, #c1f2e9 0, transparent 48%), radial-gradient(ellipse at 10% 100%, #83d9c7 0, transparent 43%), linear-gradient(145deg, #e7f8f5, #d5f2ec 64%, #e7f7f6);
+}
+
+html[data-aito-glass-tone='dark'], html[data-aito-glass='studio'][data-aito-ia-theme='dark'] {
+  --glass-ink: #f2faf7;
+  --glass-muted: #b0c2be;
+  --glass-accent: #8ce6ca;
+  --glass-accent-ink: #092e22;
+  --glass-accent-fill: linear-gradient(145deg, #c1f8e6, #77d5b7 60%, #5bbca4);
+  --glass-surface: linear-gradient(142deg, rgba(38, 48, 48, .94), rgba(24, 30, 30, .87));
+  --glass-control: linear-gradient(150deg, rgba(57, 69, 69, .93), rgba(32, 40, 40, .84));
+  --glass-float: linear-gradient(145deg, rgba(48, 61, 60, .91), rgba(20, 30, 29, .84));
+  --glass-stroke: rgba(168, 194, 188, .22);
+  --glass-highlight: rgba(244, 255, 250, .20);
+  --glass-shadow: 0 12px 30px -18px #000c, inset 0 1px 0 var(--glass-highlight);
+  --glass-control-shadow: 0 4px 12px -5px #000b, inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 #0003;
+  --glass-dialog-shadow: 0 25px 70px -15px #000d, inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 #a5e9d016;
+  --glass-solid: #202c2b;
+  --glass-canvas: radial-gradient(ellipse at 8% 10%, #183b36 0, transparent 40%), radial-gradient(ellipse at 90% 100%, #152d2a 0, transparent 44%), linear-gradient(145deg, #101818, #101514 70%, #0d1615);
+}
+
+html[data-aito-glass='admin'] {
+  --glass-ink: #f2f4f3;
+  --glass-muted: #b9c0bd;
+  --glass-stroke: rgba(183, 191, 187, .23);
+  --glass-highlight: rgba(255, 255, 255, .16);
+  --glass-surface: linear-gradient(145deg, rgba(42, 44, 45, .97), rgba(23, 25, 26, .95));
+  --glass-control: linear-gradient(150deg, #373a3b, #242627);
+  --glass-float: linear-gradient(135deg, rgba(48, 51, 52, .92), rgba(20, 22, 23, .91));
+  --glass-solid: #242627;
+  --glass-canvas: radial-gradient(ellipse at 15% 0%, #292d2d 0, transparent 50%), radial-gradient(ellipse at 100% 90%, #1b2020 0, transparent 42%), #101112;
+}
+
+html[data-aito-glass='studio'][data-aito-ia-theme='dark'] {
+  --glass-canvas: radial-gradient(ellipse at 10% 2%, #263432 0, transparent 45%), radial-gradient(ellipse at 98% 85%, #1b2b28 0, transparent 50%), linear-gradient(125deg, #101212, #181a1a 56%, #111413);
+  --glass-surface: linear-gradient(145deg, #2a2e2ef5, #1d2020ee);
+  --glass-control: linear-gradient(150deg, #414746b0, #262b2bf2);
+  --glass-float: linear-gradient(145deg, #383f3eea, #1a2020df);
+}
+
+html[data-aito-glass] body { font-family: var(--glass-font); }
+html[data-aito-glass] :where(.q-card, .q-banner, .q-list--bordered) { border-radius: var(--glass-radius); }
+html[data-aito-glass] :where(.q-btn:not(.q-btn--round), .q-tab, .q-chip, .q-badge) { border-radius: var(--glass-control-radius); }
+html[data-aito-glass] :where(.q-btn:not(.q-btn--round):not(.q-btn--flat):not(.q-btn--outline)) { box-shadow: var(--glass-control-shadow); }
+html[data-aito-glass] :where(.q-btn, .q-tab) { letter-spacing: 0; }
+html[data-aito-glass] :where(.q-tab--active) { box-shadow: inset 0 1px 0 var(--glass-highlight); }
+html[data-aito-glass] :where(.q-field--outlined .q-field__control, .q-field--filled .q-field__control) { border-radius: 15px; }
+html[data-aito-glass] :where(.q-field--outlined .q-field__control) { box-shadow: inset 0 1px 0 var(--glass-highlight); }
+html[data-aito-glass] :where(.q-field--outlined .q-field__control):before { border-color: var(--glass-stroke); }
+html[data-aito-glass] :where(button, a, [role='button'], input, textarea, select):focus-visible { outline-offset: 3px; }
+html[data-aito-glass] :where(.q-btn, .q-tab, .q-item)[tabindex]:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 2px; }
+
+/* The clear material is reserved for transient layers (menu, modal, floating
+   controls). Ordinary content keeps a stronger, more readable surface. */
+html[data-aito-glass] .q-dialog__backdrop { -webkit-backdrop-filter: blur(8px) saturate(1.12); backdrop-filter: blur(8px) saturate(1.12); }
+html[data-aito-glass] :where(.q-dialog__inner--minimized > .q-card) {
+  border-radius: 27px;
+  box-shadow: var(--glass-dialog-shadow);
+}
+html[data-aito-glass] .q-menu {
+  border: 1px solid rgba(118, 153, 147, .36);
+  border-radius: 17px;
+  box-shadow: 0 16px 38px -13px #113d3666, inset 0 1px 0 #ffffffc0;
+  background-color: #f8fffd;
+  background-image: linear-gradient(155deg, #fffffff5, #eaf8f3e8);
+  color: #123831;
+}
+html[data-aito-glass] .q-menu:is(.q-dark, .q-menu--dark) {
+  border-color: #a0b8b34a; background-color: #252b2b;
+  background-image: linear-gradient(150deg, #363f3df5, #202927fa); color: #f1faf6;
+  box-shadow: 0 16px 35px -13px #000d, inset 0 1px 0 #ffffff2b;
+}
+
+/* Shared overlays. Preserve the original semantic light/dark choice and text
+   colors (for example gold wallet plans) when the underlying route differs. */
+html[data-aito-glass] .aito-install-button {
+  border-radius: var(--glass-control-radius);
+  border-color: var(--glass-stroke);
+  background: var(--glass-float); color: var(--glass-ink);
+  box-shadow: var(--glass-control-shadow);
+  -webkit-backdrop-filter: var(--glass-backdrop); backdrop-filter: var(--glass-backdrop);
+  overflow: hidden;
+}
+html[data-aito-glass] .aito-install-close { border-color: var(--glass-stroke); }
+html[data-aito-glass] :is(.auth-dialog, .install-card, .codex-offer) {
+  border: 1px solid #c7fff04d;
+  background: radial-gradient(ellipse at 10% 0%, #57b8a12e 0, transparent 50%), linear-gradient(140deg, #263e3ae8, #142827f2 66%, #10201fe8);
+  box-shadow: 0 25px 70px -15px #000c, inset 0 1px 1px #c9fff07d, inset 0 -1px 0 #88b7aa35;
+  -webkit-backdrop-filter: var(--glass-backdrop); backdrop-filter: var(--glass-backdrop);
+}
+html[data-aito-glass='studio'][data-aito-ia-theme='light'] :is(.auth-dialog, .install-card) {
+  background: var(--glass-float); border-color: var(--glass-stroke); box-shadow: var(--glass-dialog-shadow);
+}
+html[data-aito-glass] .auth-dialog__tabs { border-radius: 999px; }
+html[data-aito-glass] :where(.auth-dialog__tabs button, .auth-dialog__action, .guest-recharge__continue, .daily-challenge__continue, .install-card__action) {
+  border-radius: 999px; box-shadow: var(--glass-control-shadow);
+}
+html[data-aito-glass] .guest-recharge {
+  border-color: #f0d39d; background: linear-gradient(145deg, #fffffff2, #fff4d9ed 78%, #fffbeef5);
+  box-shadow: 0 24px 65px -17px #32290d66, inset 0 1px 0 #fff, inset 0 -1px 0 #d9c18b66;
+  -webkit-backdrop-filter: var(--glass-backdrop); backdrop-filter: var(--glass-backdrop);
+}
+html[data-aito-glass] .guest-recharge__plans button {
+  border-radius: 18px; box-shadow: 0 3px 9px -6px #60491b66, inset 0 1px 0 #fff;
+}
+html[data-aito-glass] :is(.daily-challenge, .support-shortcut__dialog) {
+  border-radius: 27px;
+  border-color: #c7fff04d;
+  background: linear-gradient(145deg, #314541ed, #152623f5);
+  box-shadow: var(--glass-dialog-shadow);
+  -webkit-backdrop-filter: var(--glass-backdrop); backdrop-filter: var(--glass-backdrop);
+}
+html[data-aito-glass='studio'][data-aito-ia-theme='light'] .daily-challenge {
+  background: var(--glass-float); border-color: var(--glass-stroke);
+}
+html[data-aito-glass] .support-shortcut { border-radius: 50%; box-shadow: var(--glass-control-shadow); }
+html[data-aito-glass='studio'] .aito-maintenance:not(.aito-maintenance--compact) { background: var(--glass-canvas); }
+html[data-aito-glass='studio'] .aito-maintenance:not(.aito-maintenance--compact) .aito-maintenance__panel {
+  background: var(--glass-surface); border-color: var(--glass-stroke); border-radius: var(--glass-radius); box-shadow: var(--glass-shadow);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-aito-glass] { --glass-float: var(--glass-solid); --glass-backdrop: none; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html[data-aito-glass] { --glass-float: var(--glass-solid); --glass-surface: var(--glass-solid); --glass-backdrop: none; --glass-stroke: currentColor; }
+  html[data-aito-glass] :where(.q-dialog__backdrop, .q-menu, .q-header, .q-footer, .q-drawer, .aito-install-button) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html[data-aito-glass] .q-dialog__backdrop { background-color: #0009; }
+}

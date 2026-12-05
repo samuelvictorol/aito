@@ -29,6 +29,9 @@ import AitoIAMaintenance from './components/AitoIAMaintenance.vue'
 import { useAitoAvailabilityBoundary } from './composables/useAitoAvailability'
 import { installAitoIATheme } from './composables/useAitoIATheme'
 import './css/aitoia-theme.css'
+import './css/liquid-glass.css'
+import './css/liquid-glass-public.css'
+import { applyLiquidGlassScope } from './services/liquidGlassScope'
 import { useRoute, useRouter } from 'vue-router'
 import { publicPageSeo } from './data/publicPagesSeo'
 
@@ -40,6 +43,9 @@ if (typeof document !== 'undefined') {
 }
 useMeta(() => publicPageSeo(route.path))
 installAitoIATheme(route)
+watch(() => [route.path, route.name], () => {
+  if (typeof document !== 'undefined') applyLiquidGlassScope(document.documentElement, route)
+}, { immediate: true, flush: 'sync' })
 const { maintenance, checkingAvailability, refreshAvailability } = useAitoAvailabilityBoundary(route, router)
 const AitoInstallDialog = defineAsyncComponent(() => import('./components/AitoInstallDialog.vue'))
 const AitoCodexOffer = defineAsyncComponent(() => import('./components/AitoCodexOffer.vue'))
@@ -116,6 +122,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('appinstalled', markInstalled)
 }
 onBeforeUnmount(() => {
+  if (typeof document !== 'undefined') applyLiquidGlassScope(document.documentElement, null)
   window.removeEventListener('aito:session-expired', handleSessionExpired)
   window.removeEventListener('aito:session-changed', refreshCustomerSession)
   window.removeEventListener('storage', refreshCustomerSession)

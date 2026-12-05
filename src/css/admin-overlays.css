@@ -1,11 +1,32 @@
-/* Teleported Quasar surfaces inherit the admin palette only while /admin is mounted. */
-body.aito-admin-dark .q-dialog .q-card{background:#141c27;color:#e5ecf5;border-color:#405064}
-body.aito-admin-dark .q-dialog .q-field__control{background:#1b2532;color:#d7e2ee}
-body.aito-admin-dark .q-dialog .q-field__native,body.aito-admin-dark .q-dialog .q-field__label,body.aito-admin-dark .q-dialog .q-field__marginal,body.aito-admin-dark .q-dialog .q-field__messages{color:#c8d5e5}
-body.aito-admin-dark .q-dialog .q-field--outlined .q-field__control:before{border-color:#53647b}
-body.aito-admin-dark .q-dialog .q-card h2,body.aito-admin-dark .q-dialog .q-card h3{color:#eff5fb}
-body.aito-admin-dark .q-dialog .q-card p,body.aito-admin-dark .q-dialog .q-card small{color:#bac9db}
-body.aito-admin-dark .q-dialog .q-card .ticket-thread article{background:#202d3b;color:#d8e3f1}
-body.aito-admin-dark .q-dialog .q-card .ticket-thread article.ticket-thread-admin{background:#293b48}
-body.aito-admin-dark .q-menu{background:#17212d;color:#e1ebf5;border:1px solid #415167}
-body.aito-admin-dark .q-menu .q-item__label,body.aito-admin-dark .q-menu .q-item__section{color:inherit}
+/* Teleported Quasar surfaces are gated by the route's visual scope. The
+   independently mounted communication admin retains its own appearance. */
+html[data-aito-glass='admin'] .q-dialog .q-card {
+  background: linear-gradient(155deg, #343539f2, #222326f2 65%);
+  color: #f2f3f5; border: 1px solid #ffffff35; border-radius: 26px;
+  box-shadow: inset 0 1px 0 #ffffff30, 0 24px 64px #0008;
+  color-scheme: dark;
+}
+html[data-aito-glass='admin'] .q-dialog .q-field__control { background: #ffffff0c; color: #e7e9ea; border-radius: 15px; }
+html[data-aito-glass='admin'] .q-dialog :is(.q-field__native,.q-field__input,.q-field__marginal,.q-field__prefix,.q-field__suffix) { color: #f2f3f5 !important; }
+html[data-aito-glass='admin'] .q-dialog :is(.q-field__label,.q-field__messages) { color: #c3c6cb !important; }
+html[data-aito-glass='admin'] .q-dialog .q-field--outlined .q-field__control:before { border-color: #ffffff42; border-radius: inherit; }
+html[data-aito-glass='admin'] .q-dialog .q-field--outlined.q-field--focused .q-field__control:after { border-color: #98e2cb; border-radius: inherit; }
+html[data-aito-glass='admin'] .q-dialog .q-field--error :is(.q-field__label,.q-field__messages) { color: #ffadba !important; }
+html[data-aito-glass='admin'] .q-dialog .q-card :is(h2,h3,h4) { color: #f4f5f6; }
+html[data-aito-glass='admin'] .q-dialog .q-card :is(p,small) { color: #c4c8cd; }
+html[data-aito-glass='admin'] .q-dialog .q-card .ticket-thread article { background: #333437; color: #e6e8eb; }
+html[data-aito-glass='admin'] .q-dialog .q-card .ticket-thread article.ticket-thread-admin { background: #34433f; }
+html[data-aito-glass='admin'] .q-dialog .q-btn:not(.q-btn--round) { border-radius: 999px; }
+html[data-aito-glass='admin'] .q-dialog :is(.q-btn--flat,.q-btn--outline):is(.text-teal-8,.text-teal-9) { color: #9aead1 !important; }
+html[data-aito-glass='admin'] .q-dialog .mfa-icon { background: #8be5c91d; border: 1px solid #8be5c950; color: #8be5c9; }
+html[data-aito-glass='admin'] .q-dialog .mfa-note { background: #ffffff0d; color: #d8e4df; border: 1px solid #ffffff20; }
+html[data-aito-glass='admin'] .q-menu,html[data-aito-glass='admin'] .q-menu.q-dark,html[data-aito-glass='admin'] .admin-landing-menu { background: linear-gradient(155deg, #3b3b40, #27282c); color: #e8ebed; }
+html[data-aito-glass='admin'] .q-menu { border: 1px solid #ffffff32; border-radius: 19px; padding: 4px; box-shadow: 0 12px 35px #0006, inset 0 1px 0 #ffffff19; }
+html[data-aito-glass='admin'] .q-menu :is(.q-item__label,.q-item__section) { color: inherit; }
+html[data-aito-glass='admin'] .q-menu .q-item { border-radius: 12px; }
+html[data-aito-glass='admin'] .q-menu .q-item--active { color: #b0f4dd; }
+html[data-aito-glass='admin'] .admin-landing-menu .q-item__section--avatar { color: #9bd8c5; }
+html[data-aito-glass='admin'] .q-dialog :is(.q-btn,.q-field__native):focus-visible { outline-color: #9debcf; }
+@media (prefers-reduced-transparency: reduce) {
+  html[data-aito-glass='admin'] .q-dialog .q-card { background: #292a2d; }
+}

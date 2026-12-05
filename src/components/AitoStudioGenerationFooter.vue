@@ -84,4 +84,53 @@ function toggleFields() {
   .video-studio__composer-action :deep(button) { flex-wrap: wrap; font-size: .8rem; }
   .video-studio__composer-fields { max-height: min(40dvh, 320px); }
 }
+/* The footer floats like a glass toolbar when collapsed. The inverted
+   toolbar remains separate from the editor material in both expanded modes. */
+.video-studio__composer {
+  background: var(--aito-glass-surface, var(--aito-ai-surface));
+  border-radius: 23px 23px 0 0;
+  box-shadow: var(--aito-glass-elevation, 0 -5px 24px #0003);
+}
+.video-studio__composer--closed {
+  padding: 0 max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+.video-studio__composer-header {
+  background: var(--aito-glass-footer, var(--aito-ai-surface));
+  border: 1px solid var(--aito-glass-stroke, var(--aito-ai-line));
+  border-radius: 23px 23px 0 0;
+  box-shadow: var(--aito-glass-rim);
+  -webkit-backdrop-filter: blur(17px) saturate(130%);
+  backdrop-filter: blur(17px) saturate(130%);
+}
+.video-studio__composer--closed .video-studio__composer-header {
+  pointer-events: auto;
+  padding-bottom: 0;
+  border-radius: 999px;
+  box-shadow: var(--aito-glass-elevation);
+}
+.video-studio__composer--closed .video-studio__composer-bar { padding-inline: clamp(12px, 2.1vw, 28px); }
+.video-studio__composer--full { border-radius: 0; }
+.video-studio__composer--full .video-studio__composer-header { border-radius: 0; }
+.video-studio__composer-fields { background: var(--aito-ai-surface); }
+.video-studio__composer-icon, .video-studio__composer-size {
+  border-radius: 50%;
+  border: 1px solid var(--aito-glass-stroke, var(--aito-ai-line));
+  background: var(--aito-glass-control, var(--aito-ai-panel));
+  box-shadow: var(--aito-glass-control-shadow);
+}
+.video-studio__composer-action :deep(button) {
+  border-radius: 999px;
+  box-shadow: var(--aito-glass-control-shadow);
+}
+@media (max-width: 600px) {
+  .video-studio__composer--closed { padding-inline: max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-left)); }
+  .video-studio__composer--closed .video-studio__composer-bar { padding-inline: 9px; }
+  .video-studio__composer--closed .video-studio__composer-header { border-radius: 24px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .video-studio__composer-header { background: var(--aito-ai-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 </style>

@@ -88,3 +88,279 @@
 :root[data-aito-ia-theme='dark'] .aito-ai-theme :is(.bg-primary, .bg-teal-3, .bg-teal-4, .bg-teal-7, .bg-teal-8) { color: var(--aito-ai-on-accent) !important; background: var(--aito-ai-accent) !important; }
 :root[data-aito-ia-theme='dark'] .aito-ai-theme ::selection { background: var(--aito-ai-purple); color: var(--aito-ai-bg); }
 :root[data-aito-ia-theme='dark'] .aito-install-button { color: var(--aito-ai-text); background: var(--aito-ai-panel); border-color: var(--aito-ai-line); }
+
+/* AitoIA • Liquid Glass. The shared route marker deliberately limits this
+   appearance to the three workspaces; modal portals retain their own theme.
+   Content uses a quiet, denser material. Only navigation and floating controls
+   sample the content behind them, so scrolling media does not blur repeatedly. */
+:root[data-aito-glass='studio'][data-aito-ia-theme],
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-ai-theme,
+:root[data-aito-glass='studio'][data-aito-ia-theme='light'] .aito-ai-theme-inverse {
+  --aito-ai-font: -apple-system, BlinkMacSystemFont, 'Inter', 'Geist', system-ui, sans-serif;
+  --aito-glass-canvas: radial-gradient(ellipse at 15% 7%, #28312f 0, transparent 44%), radial-gradient(ellipse at 83% 82%, #202925 0, transparent 48%), linear-gradient(135deg, #101212, #191b1c 52%, #101213);
+  --aito-glass-sidebar: radial-gradient(ellipse at 0 102%, #273d34 0, transparent 52%), linear-gradient(160deg, #303638ed, #1b2022f7 65%);
+  --aito-glass-surface: linear-gradient(145deg, #353a3de8, #222729ef 75%);
+  --aito-glass-card: linear-gradient(142deg, #363c3de8, #282c2fef);
+  --aito-glass-lavender: linear-gradient(142deg, #40374ae8, #282c2fef);
+  --aito-glass-control: linear-gradient(150deg, #41474b, #303637 74%);
+  --aito-glass-input: linear-gradient(150deg, #2b3133ed, #1f2526e8);
+  --aito-glass-accent: linear-gradient(160deg, #4ed9b3, #82e8c6 32%, #61d4b0);
+  --aito-glass-selected: linear-gradient(150deg, #285345, #204338 80%);
+  --aito-glass-purple: linear-gradient(150deg, #493a5a, #382d47 85%);
+  --aito-glass-gold: linear-gradient(160deg, #56482d, #392f20 80%);
+  --aito-glass-float: linear-gradient(135deg, #414d4de8, #252d2feb 75%);
+  --aito-glass-footer: linear-gradient(132deg, #204139d9, #252d2fe8 57%, #245144e5);
+  --aito-glass-sheet: linear-gradient(146deg, #343b3ef2, #22282ae8 80%);
+  --aito-glass-stroke: #aab9b338;
+  --aito-glass-rim: inset 0 1px 1px #ffffff24, inset 0 -1px 1px #00000039;
+  --aito-glass-shadow: 0 6px 18px #00000036, var(--aito-glass-rim);
+  --aito-glass-control-shadow: 0 3px 7px #0003, var(--aito-glass-rim);
+  --aito-glass-elevation: 0 12px 35px #0006, inset 0 1px 1px #ffffff3b, inset 0 0 0 1px #ffffff0b;
+  --aito-ai-line: #525b5c;
+  --aito-ai-muted: #c3cbca;
+  --aito-ai-text: #f2f5f4;
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme='light'],
+:root[data-aito-glass='studio'][data-aito-ia-theme='light'] .aito-ai-theme,
+:root[data-aito-glass='studio'][data-aito-ia-theme='dark'] .aito-ai-theme-inverse {
+  --aito-glass-canvas: radial-gradient(ellipse 100% 119% at 109% -57%, #ffffff28 79.5%, #ffffff77 79.7%, transparent 80%), radial-gradient(ellipse at 4% 100%, #77d4bc96, transparent 37%), radial-gradient(ellipse at 94% 0%, #9ae8d5a6, transparent 52%), radial-gradient(ellipse at 86% 102%, #a8e2d5a1, transparent 38%), linear-gradient(145deg, #d4f1e9, #eefaf7 46%, #c5eee4);
+  --aito-glass-sidebar: radial-gradient(ellipse 164% 104% at 118% -7%, #ffffff26 94%, #ffffff81 94.4%, transparent 94.8%), radial-gradient(ellipse 110% 82% at 15% -20%, #ffffffd6 0%, transparent 69%), radial-gradient(ellipse at 10% 98%, #70d8beaa, transparent 52%), linear-gradient(160deg, #e7f7f2e8, #c1eae1d9);
+  --aito-glass-surface: linear-gradient(145deg, #ffffffd9, #effbf8be 72%, #d7f3ece0);
+  --aito-glass-card: linear-gradient(142deg, #ffffffea, #eef9f6d9);
+  --aito-glass-lavender: linear-gradient(145deg, #f7effcf2, #f3f8fcbf 72%, #e0e8f5db);
+  --aito-glass-control: linear-gradient(155deg, #ffffffeb, #eaf7f3d4 72%, #d7eeeadb);
+  --aito-glass-input: linear-gradient(150deg, #f7fcfae8, #e1f0edcf);
+  --aito-glass-accent: linear-gradient(160deg, #e6fcf3, #abf1db 36%, #73dec1);
+  --aito-glass-selected: linear-gradient(150deg, #d9fcf1, #adf0db 78%);
+  --aito-glass-purple: linear-gradient(145deg, #f9f1ff, #dcd5fa 80%);
+  --aito-glass-gold: linear-gradient(152deg, #fff9e8, #f3e8bd 84%);
+  --aito-glass-float: linear-gradient(140deg, #f5fcf9dc, #d3eee7d4);
+  --aito-glass-footer: linear-gradient(142deg, #fefffbee, #cfece4de 85%);
+  --aito-glass-sheet: radial-gradient(ellipse at 3% 98%, #b5f1dce0, transparent 68%), linear-gradient(145deg, #fffffff2, #edf9f5e8 78%);
+  --aito-glass-stroke: #ffffffb8;
+  --aito-glass-rim: inset 0 1px 1px #fff, inset 0 -1px 1px #328a7c21;
+  --aito-glass-shadow: 0 5px 18px #367e6d1a, 0 1px 3px #397d701a, var(--aito-glass-rim);
+  --aito-glass-control-shadow: 0 3px 8px #357c6b24, var(--aito-glass-rim);
+  --aito-glass-elevation: 0 12px 35px #2c857937, inset 0 1px 1px #fff, inset 0 0 0 1px #ffffff9f;
+  --aito-ai-line: #b1d2ca;
+  --aito-ai-text: #102d28;
+  --aito-ai-muted: #425e58;
+}
+
+/* Space and hierarchy. Keep the media viewports and their dimensions intact. */
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio,.video-studio,.marketing) {
+  background: var(--aito-glass-canvas);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__main,.marketing__main) { background: none; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__header,.video-studio__header,.marketing__header) {
+  background: var(--aito-glass-float);
+  border-bottom: 1px solid var(--aito-glass-stroke);
+  box-shadow: var(--aito-glass-rim);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+  backdrop-filter: blur(14px) saturate(125%);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__bar { background: transparent; border: 0; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__sidebar,.video-studio__drawer,.marketing__drawer) {
+  background: var(--aito-glass-sidebar);
+  border: 1px solid var(--aito-glass-stroke);
+  border-radius: 0 24px 24px 0;
+  box-shadow: var(--aito-glass-shadow);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__drawer-content,.marketing__drawer-content) { padding-inline: 14px; gap: 15px; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__main,.marketing__main) { padding-top: clamp(18px,2.1vw,32px); }
+:root[data-aito-glass='studio'][data-aito-ia-theme]:has(.aito-install-button--workspace) :is(.video-studio__main,.marketing__main) { padding-top: clamp(58px, 4.4vw, 70px); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__intro { margin-bottom: 18px; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__intro h1,.marketing__intro h1,.aito-studio__welcome h1) {
+  letter-spacing: -.055em;
+  font-weight: 780;
+}
+
+/* Segmented controls and native-feeling tactile buttons. */
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-mode,.video-studio__tabs,.marketing__tabs,.video-studio__generation-toolbar,.aito-theme-toggle .q-btn-toggle) {
+  border: 1px solid var(--aito-glass-stroke);
+  border-radius: 999px;
+  background: var(--aito-glass-float);
+  box-shadow: var(--aito-glass-shadow);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__tabs,.video-studio__generation-toolbar,.marketing__tabs) {
+  -webkit-backdrop-filter: blur(11px) saturate(125%);
+  backdrop-filter: blur(11px) saturate(125%);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__generation-toolbar { border-radius: 22px; padding: 6px; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-mode :is(a,span),
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__tabs,.marketing__tabs) .q-tab {
+  border-radius: 999px;
+  color: var(--aito-ai-text);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-mode :is(a:hover,.is-current),
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.marketing__tabs,.video-studio__tabs) .q-tab--active,
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-theme-toggle .q-btn[aria-pressed='true'] {
+  background: var(--aito-glass-selected) !important;
+  color: var(--aito-ai-accent) !important;
+  box-shadow: var(--aito-glass-control-shadow);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__tabs--ai,.video-studio__tabs--scenes) .q-tab--active { background: var(--aito-glass-purple) !important; color: var(--aito-ai-purple) !important; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-theme-toggle .q-btn { border-radius: 999px !important; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .storyboard .q-btn-toggle { border: 1px solid var(--aito-glass-stroke); border-radius: 999px; background: var(--aito-glass-control); box-shadow: var(--aito-glass-rim); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .storyboard .q-btn-toggle .q-btn { border-radius: 999px !important; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .storyboard .q-btn-toggle .q-btn[aria-pressed='true'] { color: var(--aito-ai-accent) !important; background: var(--aito-glass-selected) !important; box-shadow: var(--aito-glass-control-shadow); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__balance,.video-studio__balance,.marketing__balance) {
+  border-color: var(--aito-glass-stroke);
+  border-radius: 999px;
+  background: var(--aito-glass-gold);
+  box-shadow: var(--aito-glass-control-shadow);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__new,.aito-studio__ideas button,.video-studio__secondary,.marketing__secondary,.video-upscale__cancel,.aito-projects__controls button,.model-carousel__control,.video-studio__drawer-footer .q-btn,.marketing__drawer-footer .q-btn) {
+  background: var(--aito-glass-control);
+  border: 1px solid var(--aito-glass-stroke);
+  border-radius: 999px;
+  box-shadow: var(--aito-glass-control-shadow);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.project-zip .q-btn,.marketing__drawer-section > .q-btn,.video-studio__drawer-add .q-btn) {
+  border-radius: 999px;
+  border-color: var(--aito-glass-stroke);
+  background: var(--aito-glass-control);
+  box-shadow: var(--aito-glass-control-shadow);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.project-zip .q-btn--outline,.project-zip .project-zip__download--urgent) { background: var(--aito-glass-selected); color: var(--aito-ai-accent); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.project-zip .q-btn--outline,.marketing__drawer-section > .q-btn--outline)::before { border-color: var(--aito-glass-stroke); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__primary,.marketing__primary,.aito-studio__signup,.aito-studio__send,.video-upscale__primary,.aito-remake__cta,.storyboard__primary) {
+  background: var(--aito-glass-accent);
+  border: 1px solid var(--aito-glass-stroke);
+  border-radius: 999px;
+  color: #092d25;
+  box-shadow: var(--aito-glass-control-shadow);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__actions,.video-studio__generation-modes,.video-studio__clip-list) [aria-pressed=true],
+:root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__scenes button[aria-pressed=true],
+:root[data-aito-glass='studio'][data-aito-ia-theme] .marketing__formats label:has(:checked) {
+  background: var(--aito-glass-selected);
+  border-color: var(--aito-ai-accent-strong);
+  color: var(--aito-ai-accent);
+  box-shadow: var(--aito-glass-control-shadow);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__script-btn,.video-studio__generation-modes .video-studio__remake-button[aria-pressed=true]) {
+  background: var(--aito-glass-purple);
+  color: var(--aito-ai-purple);
+  box-shadow: var(--aito-glass-control-shadow);
+  border-radius: 999px;
+}
+
+/* Denser content surfaces offer legible text and preserve imagery. */
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__panel,.video-studio__catalog-models,.marketing__panel,.storyboard__hero,.storyboard__section,.giphy-references,.style-guide,.studio-tools__panel,.sticker-panel,.project-library,.aito-remake__panel,.video-upscale,.aito-references) {
+  background: var(--aito-glass-surface);
+  border-color: var(--aito-glass-stroke);
+  border-radius: 22px;
+  box-shadow: var(--aito-glass-shadow);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__master-overview,.marketing__preview) {
+  background: var(--aito-glass-lavender);
+  border: 1px solid var(--aito-glass-stroke);
+  border-radius: 22px;
+  box-shadow: var(--aito-glass-shadow);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__catalog-models .q-item__label:not(.q-item__label--caption) { font-weight: 710; font-size: .94rem; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.model-carousel__card,.model-gallery__card,.style-guide__original,.style-guide__card,.storyboard__scene-panel,.storyboard__result,.project-library__group,.studio-audio-tool__source,.studio-audio-tool__range,.studio-audio-tool__result,.video-studio__plan-card,.aito-remake__scene,.code-render__engine,.code-render__model,.video-studio__drawer-list,.video-studio__scenes button,.marketing__formats label,.marketing__kit li,.marketing__palette li,.aito-studio__starter-card) {
+  background: var(--aito-glass-card);
+  border-color: var(--aito-glass-stroke);
+  border-radius: 15px;
+  box-shadow: var(--aito-glass-rim), 0 1px 3px #00000014;
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] .model-carousel__card--selected { border-color: var(--aito-ai-accent-strong); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .model-carousel__details { background: var(--aito-ai-panel); border-radius: 11px; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.storyboard__primary,.video-upscale__primary) { color: #092d25 !important; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .storyboard__count { color: var(--aito-ai-accent); background: var(--aito-glass-selected); border: 1px solid var(--aito-glass-stroke); box-shadow: var(--aito-glass-control-shadow); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.storyboard__scene-strip button[aria-pressed=true],.storyboard__formats button[aria-pressed=true],.storyboard__results-list button[aria-pressed=true],.aito-studio__starter-card--selected) { background: var(--aito-glass-selected); border-color: var(--aito-ai-accent-strong); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__screen,.video-studio__code-screen,.marketing__canvas,.marketing__result,.storyboard__preview) { border-radius: 15px; }
+
+/* Input surfaces gently recede, while action capsules remain elevated. */
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-ai-theme,.aito-studio) .q-field--outlined .q-field__control {
+  background: var(--aito-glass-input);
+  border-radius: 15px;
+  box-shadow: inset 0 1px 3px #30463c0f;
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-ai-theme,.aito-studio) .q-field--outlined .q-field__control::before { border-color: var(--aito-ai-line); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio input:not([type=range],.q-field__native),.video-studio textarea,.video-studio select,.marketing__model-controls select,.aito-projects__controls select,.aito-studio__settings > label :is(select,input),.video-studio__dialog :is(input,textarea,select)) {
+  background: var(--aito-glass-input);
+  border-radius: 13px;
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__drop,.marketing__drop,.storyboard__drop,.aito-remake__drop,.video-upscale__upload) { border-radius: 14px; background: var(--aito-glass-input); }
+
+/* Chat floats over the same canvas as the studios. */
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__orb { background: var(--aito-glass-card); border-color: var(--aito-glass-stroke); box-shadow: var(--aito-glass-elevation); border-radius: 27px; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__new { min-height: 44px; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__sidebar-foot :is(a,button) { border-radius: 999px; min-height: 35px; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__chat.is-active,.aito-studio__chat:hover) { background: var(--aito-glass-selected); border-radius: 15px; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__bottom { width: min(920px,100%); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__composer {
+  border: 1px solid var(--aito-glass-stroke);
+  border-radius: 27px;
+  background: var(--aito-glass-float);
+  box-shadow: var(--aito-glass-elevation);
+  -webkit-backdrop-filter: blur(16px) saturate(125%);
+  backdrop-filter: blur(16px) saturate(125%);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__message--user { border-radius: 20px 20px 6px 20px; background: var(--aito-glass-selected); box-shadow: var(--aito-glass-rim); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__scrim { background: #10252170; backdrop-filter: blur(4px); }
+
+/* One translucent layer per modal. Dialog contents and videos stay sharp;
+   the movable scene library is not a dialog and is not blurred. */
+:root[data-aito-glass='studio'][data-aito-ia-theme] .q-dialog__inner > :is(.aito-ai-theme,.aito-studio__dialog,.aito-wallet,.marketing__dialog,.marketing__lightbox,.video-studio__dialog,.video-studio__cut-sources,.storyboard__dialog,.storyboard__lightbox,.project-library__detail,.model-gallery,.sticker-art,.aito-remake__reference-preview,.reel-cutter) {
+  background: var(--aito-glass-sheet);
+  border: 1px solid var(--aito-glass-stroke);
+  border-radius: 28px;
+  box-shadow: var(--aito-glass-elevation);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__dialog h2,.aito-studio__dialog-head h2,.marketing__dialog h2) { font-size: clamp(1.22rem, 1.9vw, 1.54rem); font-weight: 750; line-height: 1.25; letter-spacing: -.035em; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__menu,.q-menu:not(.q-menu--dark)) {
+  background: var(--aito-glass-sheet);
+  border: 1px solid var(--aito-glass-stroke);
+  border-radius: 17px;
+  box-shadow: var(--aito-glass-elevation);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] .project-scenes { border-radius: 24px; background: var(--aito-glass-sheet); box-shadow: var(--aito-glass-elevation); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .project-scenes__launcher { border-radius: 999px; border-color: var(--aito-glass-stroke); background: var(--aito-glass-control); box-shadow: var(--aito-glass-control-shadow); }
+
+@media (min-width: 1100px) {
+  :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__welcome h1 { font-size: clamp(2.8rem,4.1vw,3.65rem); }
+  :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__ideas button { font-size: .88rem; padding: 12px 14px; }
+  :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__ideas { max-width: 850px; }
+  :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__composer { min-height: 130px; padding: 14px; }
+  :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__related a { font-size: .84rem; }
+}
+@media (max-width: 640px) {
+  :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__panel,.video-studio__catalog-models,.marketing__panel,.storyboard__hero,.storyboard__section,.giphy-references,.style-guide,.studio-tools__panel,.sticker-panel,.project-library) { border-radius: 18px; }
+  :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__composer { border-radius: 22px; }
+}
+@media (max-width: 650px) {
+  :root[data-aito-glass='studio'][data-aito-ia-theme] .project-scenes { border-radius: 0; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-aito-glass='studio'][data-aito-ia-theme],
+  :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-ai-theme,.aito-ai-theme-inverse) {
+    --aito-glass-surface: var(--aito-ai-surface);
+    --aito-glass-card: var(--aito-ai-panel);
+    --aito-glass-sidebar: var(--aito-ai-surface);
+    --aito-glass-control: var(--aito-ai-panel);
+    --aito-glass-input: var(--aito-ai-bg);
+    --aito-glass-sheet: var(--aito-ai-surface);
+  }
+  :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__header,.video-studio__header,.marketing__header,.video-studio__tabs,.marketing__tabs,.video-studio__generation-toolbar,.aito-studio__composer) {
+    background: var(--aito-ai-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root[data-aito-glass='studio'][data-aito-ia-theme] .q-dialog__inner > .aito-ai-theme { background: var(--aito-ai-surface); }
+  :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-studio__scrim { backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  :root[data-aito-glass='studio'][data-aito-ia-theme='light'],
+  :root[data-aito-glass='studio'][data-aito-ia-theme='light'] .aito-ai-theme,
+  :root[data-aito-glass='studio'][data-aito-ia-theme='dark'] .aito-ai-theme-inverse { --aito-ai-line: #617b74; --aito-glass-stroke: #617b74; --aito-ai-muted: #26433b; }
+  :root[data-aito-glass='studio'][data-aito-ia-theme='dark'],
+  :root[data-aito-glass='studio'][data-aito-ia-theme='dark'] .aito-ai-theme,
+  :root[data-aito-glass='studio'][data-aito-ia-theme='light'] .aito-ai-theme-inverse { --aito-ai-line: #aab9b3; --aito-glass-stroke: #aab9b3; --aito-ai-muted: #e0e8e4; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__header,.video-studio__header,.marketing__header,.video-studio__tabs,.marketing__tabs,.video-studio__generation-toolbar,.aito-studio__composer,.video-studio__composer-header) { background: var(--aito-ai-surface); }
+}

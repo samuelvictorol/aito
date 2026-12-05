@@ -27,6 +27,7 @@
 <script>
 import { api } from 'boot/axios'
 import LoginMfaDialog from 'components/LoginMfaDialog.vue'
+import 'src/css/admin-overlays.css'
 
 export default {
   name: 'AdminLoginPage',
@@ -87,10 +88,12 @@ export default {
 .login-page {
   position: relative;
   overflow: hidden;
-  min-height: 100vh;
-  background: #000;
-  color: #effffb;
+  min-height: 100dvh;
+  background: #101112;
+  color: #f3f4f6;
   isolation: isolate;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  padding: 24px 0;
 }
 
 .login-page::before {
@@ -98,7 +101,7 @@ export default {
   inset: 0;
   z-index: -2;
   content: '';
-  background: radial-gradient(circle at 50% 42%, rgba(19,188,157,.18), transparent 25rem), linear-gradient(180deg,#000 0%,#020706 100%);
+  background: radial-gradient(ellipse at 23% 12%, #55565d 0%, transparent 53%), radial-gradient(ellipse at 86% 100%, #303237 0%, transparent 55%), #0c0d0e;
 }
 
 .login-page::after {
@@ -106,38 +109,44 @@ export default {
   inset: 0;
   z-index: -1;
   content: '';
-  opacity: .18;
-  background: linear-gradient(rgba(19,188,157,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(19,188,157,.11) 1px, transparent 1px);
-  background-size: 72px 72px;
-  mask-image: radial-gradient(circle at center, #000 0 36%, transparent 70%);
+  opacity: .48;
+  background: linear-gradient(145deg, #ffffff08, transparent 45% 67%, #ffffff13 67% 67.3%, #ffffff04 67.3% 100%);
 }
 
 .login-panel {
-  width: min(420px, calc(100vw - 32px));
-  padding: 28px;
-  background: rgba(4,24,25,.86);
-  border: 1px solid rgba(19,188,157,.34);
-  border-radius: 8px;
-  box-shadow: 0 18px 55px rgba(0,0,0,.35);
+  width: min(450px, calc(100vw - 32px));
+  padding: clamp(20px, 5vw, 34px);
+  background: linear-gradient(155deg, #46474dbd, #222326dd 72%);
+  border: 1px solid #ffffff46;
+  border-radius: 32px;
+  box-shadow: inset 0 1px 0 #ffffff40, inset 0 -1px 0 #0005, 0 24px 70px #0008;
+  -webkit-backdrop-filter: blur(24px) saturate(116%);
+  backdrop-filter: blur(24px) saturate(116%);
 }
 
 .login-brand {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 22px;
+  margin-bottom: 25px;
 }
 
 .login-btn {
-  background: linear-gradient(135deg,#8fffee,#13bc9d);
-  color: #03110f;
-  border-radius: 8px;
-  font-weight: 800;
+  background: linear-gradient(150deg,#d2fff0,#85dfbf 68%,#73c9ac);
+  color: #10251d;
+  border-radius: 999px;
+  min-height: 48px;
+  box-shadow: inset 0 1px 0 #ffffffb8, 0 6px 18px #0004;
+  font-weight: 750;
 }
 
-.login-panel :deep(.q-field__control) { color: #effffb; background: rgba(7,40,40,.74); }
-.login-panel :deep(.q-field__native), .login-panel :deep(.q-field__label) { color: rgba(239,255,251,.8); }
-.login-home-btn { color: #8fffee; }
-.login-brand .text-caption { color: rgba(229,255,250,.58) !important; }
-.login-brand .text-h6 { color: #effffb; }
+.login-panel :deep(.q-field__control) { background: #ffffff0c; color: #f0f2f4; border-radius: 16px; min-height: 48px; box-shadow: inset 0 1px 0 #ffffff0f; }
+.login-panel :deep(.q-field__control:before) { border-color: #ffffff32; border-radius: inherit; }
+.login-panel :deep(.q-field--focused .q-field__control:after) { border-color: #8be5c9; border-radius: inherit; }
+.login-panel :deep(.q-field__native) { color: #f0f2f4; }
+.login-panel :deep(.q-field__label), .login-panel :deep(.q-field__marginal) { color: #c6c9cf; }
+.login-home-btn { color: #c9ebdd; min-height: 42px; border-radius: 999px; background: #ffffff08; border: 1px solid #ffffff20; }
+.login-brand .text-caption { color: #c5c8ce !important; }
+.login-brand .text-h6 { color: #f5f6f7; letter-spacing: -.025em; }
+@media (prefers-reduced-transparency: reduce) { .login-panel { background: #2a2b2e; backdrop-filter: none; -webkit-backdrop-filter: none; } }
 </style>

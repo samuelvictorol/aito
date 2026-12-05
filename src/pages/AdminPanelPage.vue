@@ -1,10 +1,10 @@
 <template>
-  <q-layout view="hHh Lpr fFf" class="admin-app"><CosmicScene backdrop/>
+  <q-layout view="hHh Lpr fFf" class="admin-app">
     <q-header class="business-header">
       <q-toolbar>
         <q-btn flat round dense icon="mdi-menu" aria-label="Abrir menu" @click="drawerOpen = !drawerOpen" />
         <q-toolbar-title>{{ sectionTitle }}</q-toolbar-title>
-        <q-btn flat no-caps icon="mdi-forum-outline" label="Comunicação" to="/admin/comunicacao" class="header-communication" />
+        <q-btn flat no-caps icon="mdi-forum-outline" label="Comunicação" aria-label="Comunicação" to="/admin/comunicacao" class="header-communication" />
         <q-btn-dropdown flat no-caps icon="mdi-web" label="Site" class="header-landings" aria-label="Abrir páginas do site">
           <q-list class="admin-landing-menu">
             <q-item v-close-popup clickable @click="openDetail('landing-videos')">
@@ -122,7 +122,6 @@ import AuthenticationIntegrationCard from 'components/AuthenticationIntegrationC
 import AdminPasswordChangeCard from 'components/AdminPasswordChangeCard.vue'
 import LicenseTokenList from 'components/LicenseTokenList.vue'
 import LicenseTermDialog from 'components/LicenseTermDialog.vue'
-import CosmicScene from 'components/CosmicScene.vue'
 import FinanceDashboard from 'components/FinanceDashboard.vue'
 import BusinessDashboard from 'components/BusinessDashboard.vue'
 import LicensePaidAmount from 'components/LicensePaidAmount.vue'
@@ -170,7 +169,7 @@ const initialTab = value => ['access-security', 'aito-tokens', 'projects', 'inst
 
 export default {
   name: 'AdminPanelPage',
-  components: { AdminGiphy, AdminInstaDownloader, AdminLandingVideos, AdminAitoTokensPanel, AdminEmailTemplates, DesktopExpirations,AdminPushBell, CosmicScene, BusinessDashboard, LicensePaidAmount, LicenseTermDialog, AuthenticationIntegrationCard, AdminPasswordChangeCard, LicenseTokenList, FinanceDashboard, AdminCostManager, SupportTicketsPanel, ContractManager, CredentialManager, ProjectManager, InvoiceManager, CourseManager, CoursePurchaseManager, CertificateManager, CourseCommentManager, AffiliateManager, CouponManager, AffiliatePurchaseManager, AdminNotificationManager, BotBuilderLicensesManager, SiteAssistantHistoryManager, GeneratedCredentialsDialog },
+  components: { AdminGiphy, AdminInstaDownloader, AdminLandingVideos, AdminAitoTokensPanel, AdminEmailTemplates, DesktopExpirations,AdminPushBell, BusinessDashboard, LicensePaidAmount, LicenseTermDialog, AuthenticationIntegrationCard, AdminPasswordChangeCard, LicenseTokenList, FinanceDashboard, AdminCostManager, SupportTicketsPanel, ContractManager, CredentialManager, ProjectManager, InvoiceManager, CourseManager, CoursePurchaseManager, CertificateManager, CourseCommentManager, AffiliateManager, CouponManager, AffiliatePurchaseManager, AdminNotificationManager, BotBuilderLicensesManager, SiteAssistantHistoryManager, GeneratedCredentialsDialog },
   watch: {
     '$route.query.tab' (tab) { this.openDetail(initialTab(tab)) },
   },
@@ -366,3 +365,4 @@ export default {
 
 
 <style scoped src="../css/admin-cosmic.css"></style>
+<style scoped src="../css/admin-glass.css"></style>
