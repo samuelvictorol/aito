@@ -127,9 +127,12 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
   }
   const format = videoFormats.find(item => item.label === manifest.aspectRatio)
   if (!format || !Array.isArray(manifest.scenes) || !manifest.scenes.length) throw invalid()
-  const clips = (await Promise.all(rows(manifest.clips, 200).map(async (item, index) => ({
-    originalId: item.id, id: uuid(), number: index + 1, kind: text(item.kind, 40), title: text(item.title, 80), expiresAt, file: await file(item.media, videoTypes),
-  })))).filter(item => item.file)
+  const clips = (await Promise.all(rows(manifest.clips, 200).map(async (item, index) => {
+    const attribution = giphyAttribution(item.attribution)
+    return { originalId: item.id, id: uuid(), number: index + 1, kind: text(item.kind, 40), title: text(item.title, 80), expiresAt,
+      attribution, duration: Number.isFinite(item.duration) && item.duration > 0 ? item.duration : undefined,
+      file: attribution?.id ? undefined : await file(item.media, videoTypes) }
+  }))).filter(item => item.file || item.attribution?.id)
   const clipIds = new Map(clips.map(item => [item.originalId, item.id]))
   const scriptRows = rows(manifest.plan?.scenes, maxStudioScenes)
   const scriptIds = new Map(scriptRows.filter(item => typeof item?.id === 'string').map(item => [item.id, uuid()]))
@@ -156,7 +159,8 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     const assets = (await Promise.all(names.map((name, index) => file(name, allowed, false, types[index])))).filter(Boolean)
     const normalized = voiceComponent && manifest.version < 6 ? await Promise.all(assets.map(normalizeVoiceReference)) : assets
     return normalizeComponent({ id: componentIds.get(item.id) || uuid(), type, title: text(item.title, 80), prompt: text(item.prompt, 20000),
-      files: normalized, voiceId: componentIds.get(item.voiceId), sourceClipId: clipIds.get(item.sourceClipId), kind: text(item.kind, 40) })
+      files: normalized, voiceId: componentIds.get(item.voiceId), sourceClipId: clipIds.get(item.sourceClipId), kind: text(item.kind, 40),
+      attribution: giphyAttribution(item.attribution) })
   }))
   const sceneScripts = scriptRows.map(item => cleanSceneScript({ ...item, id: scriptIds.get(item.id),
     componentIds: rows(item.componentIds, 12).map(id => componentIds.get(id)).filter(Boolean) }))

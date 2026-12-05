@@ -309,6 +309,7 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
   </div>
   </q-expansion-item>
   </div>
+  <slot name="before-giphy" />
   <div ref="gallerySection" class="sticker-giphy-section">
   <q-expansion-item v-model="galleryOpen" :dark="dark" class="sticker-panel sticker-panel--giphy">
     <template #header>

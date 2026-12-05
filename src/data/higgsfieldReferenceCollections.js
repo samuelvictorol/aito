@@ -56,6 +56,7 @@ export const aitoTrendingVideos = Object.freeze([
   Object.freeze({ id: 'trending-new-31', title: 'Inspiração 31', url: 'https://cdn.higgsfield.ai/user_3K8KdQTt4BcV3koLc3WxxW0YodE/hf_20261122_103947_a9eddb62-255c-4fad-b009-764e20c3fcce_min.mp4' }),
   Object.freeze({ id: 'trending-new-32', title: 'Inspiração 32', url: 'https://cdn.higgsfield.ai/user_3LiKTKk9jQTajRJmfLfPvdRnRLG/hf_20261112_041539_88d91552-91bd-43a6-ae88-c8a2a1d98c5e_min.mp4' }),
   Object.freeze({ id: 'trending-new-33', title: 'Inspiração 33', url: 'https://cdn.higgsfield.ai/user_3MU0UMxYMZSA2UOTbjGzmoZpDAj/hf_20261123_181258_16d7549b-793a-4a9b-a952-5ec5bd6a59e6_min.mp4' }),
+  Object.freeze({ id: 'trending-new-34', title: 'Inspiração 34', url: 'https://cdn.higgsfield.ai/user_3MoHc7G24Vu6GTFTdOxLCzONPod/hf_20261130_035007_f1050f46-89d9-470c-ad49-ea2c1b55c16c_min.mp4' }),
 ])
 
 export function aitoTrendingVideo(id) {

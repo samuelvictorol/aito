@@ -20,6 +20,7 @@ import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
 import AitoGiphyReferences from 'components/AitoGiphyReferences.vue'
 import AitoTrendingVideos from 'components/AitoTrendingVideos.vue'
 import { downloadTrendingVideo } from 'src/services/aitoTrendingVideos'
+import { aitoTrendingVideo } from 'src/data/higgsfieldReferenceCollections'
 import AitoStudioGenerationFooter from 'components/AitoStudioGenerationFooter.vue'
 import AitoVideoUpscale from 'components/AitoVideoUpscale.vue'
 import AitoVoiceClone from 'components/AitoVoiceClone.vue'
@@ -31,7 +32,7 @@ import { aitoTokenCost, aitoTokens, usd, useAitoIA } from 'src/composables/useAi
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
 import { studioGenerationMode, studioVideoModels, upcomingVideoModels, videoAspectPreview, videoCatalog, videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
-import { giphyAttribution, linkedGiphyScene } from 'src/services/aitoiaGiphyAttribution'
+import { giphyAttribution, linkedGiphyScene, storedComponentMedia, snapshotLinkedComponent } from 'src/services/aitoiaGiphyAttribution'
 import { readAnswer } from 'src/services/aitoiaChat'
 import { fileFromImage } from 'src/services/aitoiaArtifacts'
 import { animateMotionArtwork, fitMotionImage, maxMotionArtwork, motionArtworkFile, motionArtworkTypes, prepareMotionReference, readMotionBackground } from 'src/services/aitoiaMotionArtwork'
@@ -754,7 +755,8 @@ async function addStickerScene(input) {
   }
   const owner = accountId.value, project = activeId.value
   await run('media', async signal => {
-    await insertClip(file, signal, attribution ? { kind: 'giphy', attribution } : undefined)
+    if (attribution) await storeImportedScene(file, signal, { kind: 'giphy', attribution, title: attribution.title })
+    else await insertClip(file, signal)
     if (signal.aborted || !mounted || accountId.value !== owner || activeId.value !== project) return
     await saveProject()
     if (storageError.value) throw Error(storageError.value)
@@ -775,7 +777,7 @@ async function addTrendingScene(id) {
       try {
         const file = await downloadTrendingVideo(id, AbortSignal.any([signal, AbortSignal.timeout(90000)]))
         if (!current(signal)) return
-        await insertClip(file, signal)
+        await storeImportedScene(file, signal, { kind: 'trending', title: aitoTrendingVideo(id)?.title || file.name })
         if (!current(signal)) return
         await saveProject()
         if (storageError.value) throw Error(storageError.value)
@@ -787,6 +789,18 @@ async function addTrendingScene(id) {
     })
     if (tab.value === 'scenes' && accountId.value === owner && activeId.value === project) chooseEditorTab('scenes')
   } finally { importingTrendingId.value = '' }
+}
+// A single import creates one reusable clip and one scene component, even if
+// the master splits the original into several timeline segments.
+async function storeImportedScene(file, signal, details) {
+  if (clipLibrary.value.length >= 200 || projectComponents.value.length >= 200) throw Error('Remova uma cena ou um componente para importar outro vídeo.')
+  const owner = accountId.value, project = activeId.value
+  const asset = { ...details, id: crypto.randomUUID(), file, expiresAt: activeProject.value?.expiresAt }
+  const inserted = await insertClip(file, signal, asset)
+  if (!inserted || signal.aborted || !mounted || owner !== accountId.value || project !== activeId.value) return
+  const clip = storeClip({ ...asset, duration: inserted.duration })
+  addClipComponent(clip)
+  notice.value = 'Vídeo salvo no Vídeo Master, em Cenas do projeto e em Componentes › Cenas.'
 }
 async function useStickerReference(file) {
   if (!mayEdit.value || !activeId.value || !signedIn.value) return
@@ -918,7 +932,11 @@ function editComponent(item) {
   componentError.value = ''
   componentForm.value = item ? { ...item, files: [...filesForComponent(item)] } : { id: crypto.randomUUID(), type: componentType.value, title: '', prompt: '', files: [], file: null }
 }
-function updateComponentForm(values) { componentForm.value = { ...componentForm.value, ...values } }
+function updateComponentForm(values) {
+  const form = componentForm.value
+  const removedLinkedFile = linkedGiphyScene(form) && form.linkedGiphyLoaded && Array.isArray(values.files) && !values.files.includes(filesForComponent(form)[0])
+  componentForm.value = { ...form, ...values, ...(removedLinkedFile && { attribution: null, linkedGiphyLoaded: false, sourceClipId: undefined }) }
+}
 function saveComponent() {
   const item = normalizeComponent(componentForm.value)
   if (!item.title.trim() || ([voiceComponentType, soundComponentType].includes(item.type) && !item.file)) return
@@ -1708,13 +1726,19 @@ async function makeVoicePreview() {
     voicePreview.value = { url: URL.createObjectURL(data) }
   })
 }
-function generatedFile(clip, signal) {
+async function generatedFile(clip, signal) {
   const access = wallet.access()
+  if (linkedGiphyScene(clip)) {
+    if (clip.file) return clip.file
+    const { resolveGiphyScene } = await import('src/services/aitoGiphyMedia')
+    const attribution = giphyAttribution(clip.attribution)
+    return resolveGiphyScene(attribution.id, { type: attribution.type, post: access.post, signal })
+  }
   return readGeneratedClipForJob(clip, signal, access.get, access.post)
 }
 
 function localClip(clip) {
-  return { ...clip, expiresAt: clipExpiry(clip), url: clip.file ? URL.createObjectURL(clip.file) : safeVideoUrl(clip.remoteUrl) }
+  return { ...clip, expiresAt: clipExpiry(clip), url: clip.file ? URL.createObjectURL(clip.file) : linkedGiphyScene(clip) ? '' : safeVideoUrl(clip.remoteUrl) }
 }
 
 function disposeClip(clip) { if (clip.file) URL.revokeObjectURL(clip.url) }
@@ -1903,17 +1927,23 @@ async function saveRemakeResult(asset) {
   await saveProject()
   if (storageError.value) throw new Error('A cena está disponível. Baixe uma cópia enquanto o projeto não pode ser salvo.')
 }
-async function saveClipComponent(asset, direction = '') {
-  if (!asset?.file || !activeId.value || projectLoading.value) return
+function addClipComponent(asset, direction = '') {
+  if (!asset?.file && !linkedGiphyScene(asset)) return false
   if (projectComponents.value.some(item => item.sourceClipId === asset.id)) {
     notice.value = 'O clipe já está em Componentes › Cenas.'
-    return
+    return false
   }
+  if (projectComponents.value.length >= 200) return false
   const title = asset.title || `Clipe ${asset.number || projectComponents.value.length + 1}`
   projectComponents.value = [...projectComponents.value, { id: crypto.randomUUID(), sourceClipId: asset.id,
-    type: 'Cenas', title, prompt: direction, file: asset.file, kind: asset.kind }]
+    type: 'Cenas', title: title.slice(0, 80), prompt: direction, file: asset.file, kind: asset.kind,
+    ...(linkedGiphyScene(asset) && { attribution: giphyAttribution(asset.attribution), linkedGiphyLoaded: Boolean(asset.file) }) }]
+  return true
+}
+async function saveClipComponent(asset, direction = '') {
+  if (!asset?.file || !activeId.value || projectLoading.value || !addClipComponent(asset, direction)) return
   await saveProject()
-  if (!storageError.value) notice.value = `${title} salvo em Componentes › Cenas.`
+  if (!storageError.value) notice.value = `${asset.title || 'Clipe'} salvo em Componentes › Cenas.`
 }
 
 function appendRemakes(assets) {
@@ -2107,12 +2137,14 @@ function recoverProjectClip(clip) {
   const access = wallet.access()
   run('media', async signal => {
     if (clip.expiresAt <= Date.now()) throw new Error('Este clipe atingiu o prazo de retenção.')
-    const file = await readGeneratedClipForJob(clip, signal, access.get, access.post, { repair: true })
+    const file = linkedGiphyScene(clip) ? await generatedFile({ ...clip, file: undefined }, signal) : await readGeneratedClipForJob(clip, signal, access.get, access.post, { repair: true })
     signal.throwIfAborted()
     if (!access.current() || projectId !== activeId.value || !clipLibrary.value.includes(clip)) return
     const repaired = localClip({ ...clip, file })
     disposeClip(clip)
     clipLibrary.value = clipLibrary.value.map(item => item.id === clip.id ? repaired : item)
+    if (linkedGiphyScene(repaired)) projectComponents.value = projectComponents.value.map(item => item.sourceClipId === repaired.id && linkedGiphyScene(item)
+      ? normalizeComponent({ ...item, files: [file, ...storedComponentMedia(item)], file, linkedGiphyLoaded: true }) : item)
     selectGenerated(repaired)
     await saveProject()
     notice.value = 'Vídeo recuperado e preparado para reprodução e download.'
@@ -2263,7 +2295,8 @@ async function saveClipInProject() {
     if (!activeId.value || activeId.value === previous || (destination !== 'new' && activeId.value !== destination)) {
       throw new Error('Não foi possível abrir o projeto escolhido.')
     }
-    storeClip({ id: clip.id, file, expiresAt: clip.expiresAt, kind: clip.kind })
+    const saved = storeClip({ id: clip.id, file, expiresAt: clip.expiresAt, kind: clip.kind, title: clip.title, attribution: clip.attribution })
+    if (['giphy', 'trending'].includes(saved.kind)) addClipComponent(saved)
     changeGenerationMode('text')
     await saveProject()
     if (owner !== accountId.value || storageError.value) return
@@ -2622,7 +2655,7 @@ function addGenerated() {
     await setSceneMedia(file, signal)
     signal.throwIfAborted()
     const duration = selectedScene.value?.media?.element.duration
-    editScene({ duration: Math.min(15, duration), cut: true, clipId: clip.id, expiresAt: clip.expiresAt })
+    editScene({ duration: Math.min(15, duration), cut: true, clipId: clip.id, expiresAt: clip.expiresAt, kind: clip.kind, attribution: giphyAttribution(clip.attribution) })
     if (duration > 15) notice.value = 'A cena usa os primeiros 15 segundos. O clipe completo continua disponível para download.'
     tab.value = 'scenes'
   })
@@ -2660,6 +2693,7 @@ async function insertClip(file, signal, clip) {
   inventoryOpen.value = false
   selectScene(appended[0].id)
   notice.value = appended.length > 1 ? `Clipe dividido em ${appended.length} cenas no vídeo master.` : 'Mídia adicionada ao vídeo master.'
+  return { duration: media.isVideo ? media.element.duration : 5 }
 }
 async function archiveProject() {
   await run('archive', async signal => {
@@ -2683,9 +2717,12 @@ async function archiveProject() {
         ...scene, media: linkedGiphyScene(scene) || unavailableScene(scene) ? undefined : add(media?.file, `cena-${index + 1}`),
       })),
       narration: { text: narrationText.value, media: add(narration.value?.file, 'locucao') },
-      components: projectComponents.value.map(({ file, files, ...item }, index) => ({ ...item,
-        media: filesForComponent({ file, files }).map((file, position) => add(file, `componente-${index + 1}-${position + 1}`)),
-        mediaTypes: filesForComponent({ file, files }).map(file => file.type) })),
+      components: projectComponents.value.map((component, index) => {
+        const { file: _file, files: _files, ...item } = snapshotLinkedComponent(component)
+        const files = storedComponentMedia(component)
+        return { ...item, media: files.map((file, position) => add(file, `componente-${index + 1}-${position + 1}`)),
+          mediaTypes: files.map(file => file.type) }
+      }),
       componentTypes: componentTypes.value,
       remake: remake && { ...remake, discardedJobs: undefined,
         scenes: remake.scenes.map(({ file, result, pending: _pending, clientSceneId: _clientSceneId, ...item }) => ({ ...item,
@@ -2700,8 +2737,8 @@ async function archiveProject() {
         transition: transitionClips.value.map((clip, index) => add(clip?.file, `transicao-${index + 1}`)),
         transitionTypes: transitionClips.value.map(clip => clip?.file?.type || null), videoType: reference.value?.file?.type || null,
         keyframes: sourceFrames.value.map((frame, index) => add(frame.file, `quadro-${index + 1}`)) },
-      clips: clipLibrary.value.map(({ id, number, file, title, kind, expiresAt }) => ({ id, number, title, kind, expiresAt,
-        media: expiresAt > Date.now() ? add(file, `clipe-${number}`) : undefined })) }
+      clips: clipLibrary.value.map(({ id, number, file, title, kind, expiresAt, attribution, duration }) => ({ id, number, title, kind, expiresAt, attribution, duration,
+        media: expiresAt > Date.now() && !linkedGiphyScene({ attribution }) ? add(file, `clipe-${number}`) : undefined })) }
     if (recording.value) files.push({ name: recording.value.filename, blob: recording.value.blob })
     if (subtitles.value) files.push({ name: 'aitoia-legendas.srt', blob: new Blob([subtitles.value], { type: 'text/plain' }) })
     const manifest = new Blob([JSON.stringify(metadata, null, 2)], { type: 'application/json;charset=utf-8' })
@@ -2784,10 +2821,43 @@ function snapshotProject() {
     codeBackground: codeBackgroundFile.value,
     transitionClips: transitionClips.value.map(clip => clip?.file || null), sourceFrames: sourceFrames.value.map(frame => frame.file),
     insertionAfter: insertionAfter.value,
-    componentTypes: componentTypes.value, components: projectComponents.value, remake: remakeDraft.value,
+    componentTypes: componentTypes.value, components: projectComponents.value.map(snapshotLinkedComponent), remake: remakeDraft.value,
     promptComponentIds: promptComponentIds.value, masterComponentIds: masterComponentIds.value,
-    clips: clipLibrary.value.map(({ url, ...clip }) => ({ ...clip, ...(clip.expiresAt <= Date.now() && { file: undefined, remoteUrl: undefined, expired: true }) })),
+    clips: clipLibrary.value.map(({ url, ...clip }) => ({ ...clip, ...(linkedGiphyScene(clip) && { file: undefined, remoteUrl: undefined }), ...(clip.expiresAt <= Date.now() && { file: undefined, remoteUrl: undefined, expired: true }) })),
     selectedClipId: generated.value?.id, trackedJobs: trackedJobs.value, removedGeneratedIds: removedGeneratedIds.value }
+}
+
+// Migrate earlier imports that only existed on the master timeline. A scene
+// already carrying a clipId is never re-created (including deleted entries).
+function restorePreviouslyImportedScenes(expiresAt) {
+  const keyFor = item => {
+    const source = giphyAttribution(item.attribution)
+    if (source?.id) return `giphy:${source.id}`
+    const file = item.media?.file || item.file
+    return /^trending-aito-(?:reference-|trending-new-)\d+\.mp4$/i.test(file?.name || '') ? `trending:${file.name}:${file.size}` : ''
+  }
+  const existing = new Map(clipLibrary.value.map(clip => [keyFor(clip), clip]).filter(([key]) => key))
+  let changed = false
+  const next = scenes.value.map(scene => {
+    const key = keyFor(scene)
+    if (!key || scene.clipId || (scene.expiresAt && scene.expiresAt <= Date.now())) return scene
+    let clip = existing.get(key)
+    if (!clip) {
+      if (clipLibrary.value.length >= 200 || projectComponents.value.length >= 200) return scene
+      const attribution = giphyAttribution(scene.attribution)
+      const file = scene.media?.file
+      const trendingId = file?.name?.replace(/^trending-aito-|\.mp4$/gi, '')
+      clip = storeClip({ id: crypto.randomUUID(), file, kind: attribution?.id ? 'giphy' : 'trending', attribution,
+        title: attribution?.title || aitoTrendingVideo(trendingId)?.title || file?.name || 'Cena importada',
+        expiresAt: scene.expiresAt || expiresAt, duration: scene.media?.element?.duration })
+      existing.set(key, clip)
+    }
+    if (!projectComponents.value.some(item => item.sourceClipId === clip.id)) addClipComponent(clip)
+    changed = true
+    return { ...scene, clipId: clip.id, kind: clip.kind, expiresAt: clip.expiresAt }
+  })
+  if (changed) replaceScenes(next, { remember: false })
+  return changed
 }
 
 async function restoreProject(project, signal) {
@@ -2798,6 +2868,7 @@ async function restoreProject(project, signal) {
   if (!Array.isArray(project?.scenes)) return
   const localMedia = new Map()
   const giphyMedia = new Map()
+  const giphyFiles = new Map()
   let opened = false
   try {
     for (const { file, expiresAt, attribution } of project.scenes) {
@@ -2807,9 +2878,10 @@ async function restoreProject(project, signal) {
     }
     // GIPHY scenes retain an item ID, not a cached media asset. Re-resolve the
     // selected item through the public API on project open, respecting removals.
-    const giphySources = new Map(project.scenes.flatMap(scene => {
+    const timelineGiphyIds = new Set(project.scenes.map(scene => giphyAttribution(scene.attribution)?.id).filter(Boolean))
+    const giphySources = new Map([...project.scenes, ...(project.clips || []), ...(project.components || [])].flatMap(scene => {
       const source = giphyAttribution(scene.attribution)
-      return source?.id ? [[source.id, source]] : []
+      return source?.id && !scene.expired ? [[source.id, source]] : []
     }))
     if (giphySources.size && signedIn.value) {
       const { resolveGiphyScene } = await import('src/services/aitoGiphyMedia')
@@ -2833,6 +2905,8 @@ async function restoreProject(project, signal) {
       let bytes = [...localMedia.values()].reduce((sum, media) => sum + (media?.file?.size || 0), 0)
       for (const [id, file] of files) {
         if (!file) continue
+        giphyFiles.set(id, file)
+        if (!timelineGiphyIds.has(id)) continue
         try { const media = await openStudioMedia(file, bytes, signal); giphyMedia.set(id, media); bytes += file.size }
         catch { signal.throwIfAborted() }
       }
@@ -2843,7 +2917,7 @@ async function restoreProject(project, signal) {
     replaceScenes(project.scenes.map(({ file, ...scene }) => {
       const attribution = giphyAttribution(scene.attribution)
       const media = attribution?.id ? giphyMedia.get(attribution.id) || null : localMedia.get(file) || null
-      return freshScene({ ...scene, attribution, media, missingMedia: attribution?.id ? !media : scene.missingMedia || Boolean(file && !media) })
+      return freshScene({ ...scene, attribution, media, ...(attribution?.id && { expiresAt: project.expiresAt }), missingMedia: attribution?.id ? !media : scene.missingMedia || Boolean(file && !media) })
     }), { remember: false })
     selectScene(scenes.value.some(scene => scene.id === project.sceneId) ? project.sceneId : scenes.value[0]?.id || '')
     narrationText.value = project.narrationText || ''
@@ -2872,7 +2946,13 @@ async function restoreProject(project, signal) {
     if (project.componentTypes?.length) {
       componentTypes.value = [...new Set([...builtInComponentTypes, ...project.componentTypes.map(canonicalComponentType)])].slice(0, 22)
     }
-    projectComponents.value = (project.components || []).map(item => normalizeComponent({ ...item, type: canonicalComponentType(item.type) }))
+    projectComponents.value = (project.components || []).map(item => {
+      const attribution = giphyAttribution(item.attribution)
+      const linked = attribution?.id && giphyFiles.get(attribution.id)
+      const files = linked ? [linked, ...filesForComponent(item)] : filesForComponent(item)
+      return normalizeComponent({ ...item, type: canonicalComponentType(item.type), files, file: files[0] || null,
+        ...(attribution?.id && { attribution, linkedGiphyLoaded: Boolean(linked) }) })
+    })
     promptComponentIds.value = project.promptComponentIds || []
     masterComponentIds.value = project.masterComponentIds || []
     codeBackgroundFile.value = project.codeBackground || null
@@ -2881,15 +2961,17 @@ async function restoreProject(project, signal) {
     referenceAnalysis.value = project.referenceAnalysis || ''
     clipLibrary.value = (project.clips || []).flatMap(clip => {
       try {
-        const expiresAt = clip.expiresAt || project.expiresAt
+        const expiresAt = linkedGiphyScene(clip) && !clip.expired ? project.expiresAt : clip.expiresAt || project.expiresAt
         return [clip.expired || expiresAt <= Date.now()
           ? { id: clip.id, number: clip.number, kind: clip.kind, title: clip.title, expiresAt, expired: true }
-          : localClip({ ...clip, expiresAt })]
+          : localClip({ ...clip, expiresAt, ...(linkedGiphyScene(clip) && { file: giphyFiles.get(giphyAttribution(clip.attribution).id) }) })]
       } catch { return [] }
     })
+    const migrated = restorePreviouslyImportedScenes(project.expiresAt)
     selectGenerated(clipLibrary.value.find(item => item.id === project.selectedClipId) || clipLibrary.value[0] || null)
     const previousJobs = Array.isArray(project.trackedJobs) ? project.trackedJobs : [project.activeJob]
     trackedJobs.value = previousJobs.filter(job => (job?.id || job?.requestId) && !wasRemovedGeneration(job))
+    return migrated
   } finally {
     if (!opened) { localMedia.forEach(closeStudioMedia); giphyMedia.forEach(closeStudioMedia) }
   }
@@ -3064,9 +3146,6 @@ onBeforeUnmount(() => {
           </q-tabs>
         </nav>
 
-        <AitoTrendingVideos v-if="tab === 'ferramentas'" :key="'tools-trending:' + accountId + ':' + activeId"
-          :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
-          :importing-id="importingTrendingId" @login="showAuth('login')" @recreate="addTrendingScene" />
         <AitoStudioTools v-if="toolsVisited" v-show="tab === 'ferramentas'" :key="accountId + ':' + activeId"
           studio="video" :active="tab === 'ferramentas'" :dark="isDark" :section="toolsSection"
           :access="wallet.access" :signed-in="signedIn" :admin-mode="adminMode" :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId"
@@ -3074,6 +3153,11 @@ onBeforeUnmount(() => {
           :audio-disabled="Boolean(busy) || projectLoading" :scene-disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId" @login="showAuth('login')" @wallet="showWallet"
           @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event"
           @edit-reel="openReelCutter" @scene="addStickerScene" @reference="useStickerReference">
+          <template #before-giphy>
+            <AitoTrendingVideos v-if="tab === 'ferramentas'" :key="'tools-trending:' + accountId + ':' + activeId"
+              :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
+              :importing-id="importingTrendingId" @login="showAuth('login')" @recreate="addTrendingScene" />
+          </template>
           <template #project>
             <AitoStudioComponentsPanel :groups="toolComponentGroups" :title="projectTitle" :dark="isDark"
               :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy)" @login="showAuth('login')"
@@ -3156,8 +3240,7 @@ onBeforeUnmount(() => {
                 ? 'Nenhum modelo deste modo aceita as referências anexadas.' : 'Nenhum modelo disponível para este modo.') }}</p>
           </q-expansion-item>
           <div v-if="cartoonMode" class="video-studio__cartoon-info">
-            <div><strong>Criar animações e cartoons</strong><p>Selecione um modelo disponível e descreva personagens, estilo, cenário e movimento. Use imagens de referência para manter a identidade dos personagens.</p></div>
-            <article v-for="model in upcomingVideoModels" :key="model.id"><img :src="model.cover" alt="Ilustração de referência" loading="lazy" /><div><strong>{{ model.name }}</strong><small>{{ model.maker }} · Em breve</small><p>{{ model.description }}</p><small>Aguardando API e cotação oficial de AitoTokens.</small></div></article>
+            <article v-for="model in upcomingVideoModels" :key="model.id"><img :src="model.cover" alt="Ilustração de referência" loading="lazy" /><div><strong>{{ model.name }}</strong><small>Em breve</small><p>{{ model.description }}</p></div></article>
           </div>
           <button class="video-studio__icon video-studio__catalog-refresh" type="button" title="Atualizar catálogo de vídeos" aria-label="Atualizar catálogo de vídeos" :disabled="optionsLoading || !mayEdit" @click="loadOptions">
             <q-spinner v-if="optionsLoading" size="19px" /><q-icon v-else name="mdi-refresh" size="21px" />

@@ -145,7 +145,7 @@ onBeforeUnmount(() => {
         @click="emit('recreate')"
       >
         <q-spinner v-if="importing" size="18px" />
-        <q-icon v-else name="mdi-clapperboard-play-outline" size="18px" aria-hidden="true" />
+        <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="15" height="14" rx="2"/><path d="M3 9h15M8 5l3 4m2-4 3 4m5 3v6m-3-3h6"/></svg>
         {{ importing ? 'Importando…' : 'Recriar' }}
       </button>
     </div>
@@ -246,6 +246,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   pointer-events: auto;
 }
+.trending-card__recreate svg { display: block; flex: 0 0 18px; color: inherit; }
 .trending-card__recreate:enabled:hover { background: #bfffe9; }
 .trending-card__recreate:disabled { opacity: .72; cursor: default; }
 .trending-card :is(button):focus-visible { outline: 2px solid #81fbd9; outline-offset: -3px; }

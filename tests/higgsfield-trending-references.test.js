@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { aitoTrendingVideos, aitoTrendingVideo } from '../src/data/higgsfieldReferenceCollections.js'
 import { downloadTrendingVideo } from '../src/services/aitoTrendingVideos.js'
 
-test('Trending Aito contains 53 compatible curated video references, without a live ranking', () => {
+test('Trending Aito contains 54 compatible curated video references, without a live ranking', () => {
   const expectedIds = [
     'reference-01', 'reference-02', 'reference-03', 'reference-04', 'reference-05',
     'reference-07', 'reference-08', 'reference-09', 'reference-10', 'reference-11',
@@ -16,9 +16,9 @@ test('Trending Aito contains 53 compatible curated video references, without a l
     'd2ol7oe51mr4n9.cloudfront.net', 'd8j0ntlcm91z4.cloudfront.net',
   ])
   assert.deepEqual(aitoTrendingVideos.slice(0, 21).map(video => video.id), expectedIds)
-  assert.equal(aitoTrendingVideos.length, 53)
-  assert.equal(new Set(aitoTrendingVideos.map(video => video.url)).size, 53)
-  assert.equal(new Set(aitoTrendingVideos.map(video => video.id)).size, 53)
+  assert.equal(aitoTrendingVideos.length, 54)
+  assert.equal(new Set(aitoTrendingVideos.map(video => video.url)).size, 54)
+  assert.equal(new Set(aitoTrendingVideos.map(video => video.id)).size, 54)
 
   for (const video of aitoTrendingVideos) {
     assert.deepEqual(Object.keys(video).sort(), video.id === 'reference-15' ? ['coverTime', 'id', 'title', 'url'] : ['id', 'title', 'url'])

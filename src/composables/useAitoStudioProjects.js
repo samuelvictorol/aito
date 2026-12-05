@@ -91,10 +91,11 @@ export function useAitoStudioProjects({
     loading.value = true
     expiredActive = false
     activeId.value = project?.id || ''
+    let migrated = false
     try {
       const resolved = project?.cloudOnly ? await cloud.expand(project, controller.signal) : project
       controller.signal.throwIfAborted()
-      if (reset) await restore(resolved, controller.signal)
+      if (reset) migrated = (await restore(resolved, controller.signal)) === true
       if (project?.cloudOnly && resolved) {
         remember(resolved)
         await store?.save(resolved).catch(cause => {
@@ -108,7 +109,10 @@ export function useAitoStudioProjects({
         storageError.value = cause.message || 'Não foi possível abrir este projeto.'
       }
     } finally {
-      if (operation === controller) { loading.value = false; operation = null }
+      if (operation === controller) {
+        loading.value = false; operation = null
+        if (migrated && !controller.signal.aborted && !storageError.value) { dirty = true; void flush() }
+      }
     }
   }
 

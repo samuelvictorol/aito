@@ -278,6 +278,8 @@ onBeforeUnmount(() => {
           <div v-if="isOpen(clip)" class="project-scenes__content">
             <video v-if="playable(clip) && !failedPlayback(clip)" :src="clip.url" :poster="poster(clip)" controls playsinline preload="metadata" referrerpolicy="no-referrer" :aria-label="`Prévia de ${clipName(clip)}`" @error="playbackFailed(clip)" />
             <p v-else class="project-scenes__unavailable">{{ expired(clip) ? 'Esta cena expirou. Gere uma nova cena para continuar.' : failedPlayback(clip) ? 'Este dispositivo não conseguiu abrir a prévia. Recupere uma cópia compatível do vídeo.' : 'O vídeo ainda não está disponível para reprodução.' }}</p>
+            <small v-if="clip.attribution?.provider === 'GIPHY'">GIPHY · {{ clip.attribution.creator }}</small>
+            <small v-else-if="clip.kind === 'trending'">Trending Aito</small>
             <slot name="details" :clip="clip" />
             <div class="project-scenes__actions">
               <button v-if="!expired(clip) && (!playable(clip) || failedPlayback(clip))" type="button" :disabled="disabled" @click="action('recover', clip)"><q-icon name="mdi-refresh" size="18px" />Recuperar vídeo</button>

@@ -16,3 +16,17 @@ export function giphyAttribution(source, title) {
 }
 
 export const linkedGiphyScene = scene => Boolean(giphyAttribution(scene?.attribution)?.id)
+
+// A linked component may have extra user-owned attachments; only its first,
+// transient GIPHY file is excluded from project storage and ZIP exports.
+export function storedComponentMedia(component) {
+  const files = Array.isArray(component?.files) && component.files.length ? component.files : component?.file ? [component.file] : []
+  return linkedGiphyScene(component) && component.linkedGiphyLoaded ? files.slice(1) : files
+}
+
+export function snapshotLinkedComponent(component) {
+  const { linkedGiphyLoaded: _loaded, ...stored } = component
+  if (!linkedGiphyScene(component)) return stored
+  const files = storedComponentMedia(component)
+  return { ...stored, files, file: files[0] || null, attribution: giphyAttribution(component.attribution) }
+}

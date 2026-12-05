@@ -45,6 +45,25 @@ test('linked GIPHY scenes restore selected IDs without embedding a copied asset'
   assert.equal(project.scenes[0].file, undefined)
 })
 
+test('linked GIPHY clips and components survive a ZIP restore and retain the master clip relationship', async () => {
+  const attribution = { provider: 'GIPHY', creator: 'Autor QA', title: 'GIF QA', href: 'https://giphy.com/gifs/example', id: 'example123', type: 'gif' }
+  const path = 'midias/extra.png'
+  const project = await readStudioProject(await zip({ format: 'aitoia-video', version: 7, aspectRatio: '9:16',
+    scenes: [{ clipId: 'linked-clip', attribution }],
+    clips: [{ id: 'linked-clip', title: 'GIF QA', kind: 'giphy', attribution, duration: 4, media: path }],
+    components: [{ type: 'Cenas', title: 'GIF QA', sourceClipId: 'linked-clip', attribution, media: [path], mediaTypes: ['image/png'] }],
+  }, [{ name: path, blob: png }]), 'video')
+  assert.equal(project.clips.length, 1)
+  assert.equal(project.clips[0].file, undefined)
+  assert.equal(project.clips[0].duration, 4)
+  assert.deepEqual(project.clips[0].attribution, attribution)
+  assert.equal(project.scenes[0].clipId, project.clips[0].id)
+  assert.equal(project.components[0].sourceClipId, project.clips[0].id)
+  assert.deepEqual(project.components[0].attribution, attribution)
+  assert.equal(project.components[0].files.length, 1)
+  assert.equal(project.components[0].file.type, 'image/png')
+})
+
 test('video restores all three legacy manifest versions and resets retention for recovered media', async () => {
   for (const version of [1, 2, 3]) {
     const file = 'midias/cena-1-referência.png'

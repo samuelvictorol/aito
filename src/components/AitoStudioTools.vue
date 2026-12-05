@@ -79,7 +79,9 @@ function audioBusyChanged(value) {
         :account-id="accountId" :wallet-id="walletId" :access="access" :admin-mode="adminMode" :dark="dark"
         :section="section" :active="active" :scene-disabled="sceneDisabled || audioWorking"
         @login="emit('login')" @wallet="emit('wallet')" @charged="emit('balance')" @busy="creatingChanged"
-        @scene="emit('scene', $event)" @reference="emit('reference', $event)" />
+        @scene="emit('scene', $event)" @reference="emit('reference', $event)">
+        <template #before-giphy><slot name="before-giphy" /></template>
+      </AitoStickerWorkshop>
     </div>
   </section>
 </template>
