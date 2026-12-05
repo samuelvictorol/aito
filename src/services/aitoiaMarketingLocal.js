@@ -99,7 +99,7 @@ export async function loadMarketingReferenceUrl(value, maxBytes, signal) {
   return prepareMarketingReference(new Blob(chunks, { type }), maxBytes)
 }
 
-export async function exportMarketingImage(image, { width, height }) {
+export async function exportMarketingImage(image, { width, height }, { fit = 'cover' } = {}) {
   const blob = image instanceof Blob
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(blob ? image.type : image?.mimeType) || (!blob && typeof image.data !== 'string')) {
     throw new Error('A geração não retornou uma imagem válida.')
@@ -110,10 +110,14 @@ export async function exportMarketingImage(image, { width, height }) {
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
-    const scale = Math.max(width / bitmap.width, height / bitmap.height)
+    // Storyboard panels must remain fully visible even when the provider
+    // supports a different aspect ratio from the selected export format.
+    const scale = fit === 'contain' ? Math.min(width / bitmap.width, height / bitmap.height) : Math.max(width / bitmap.width, height / bitmap.height)
     const scaledWidth = bitmap.width * scale
     const scaledHeight = bitmap.height * scale
-    canvas.getContext('2d').drawImage(bitmap, (width - scaledWidth) / 2, (height - scaledHeight) / 2, scaledWidth, scaledHeight)
+    const context = canvas.getContext('2d')
+    if (fit === 'contain') { context.fillStyle = '#ffffff'; context.fillRect(0, 0, width, height) }
+    context.drawImage(bitmap, (width - scaledWidth) / 2, (height - scaledHeight) / 2, scaledWidth, scaledHeight)
     return await encode(canvas, 'image/png')
   } finally { bitmap.close() }
 }

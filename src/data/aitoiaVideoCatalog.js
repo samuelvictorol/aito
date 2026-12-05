@@ -30,8 +30,58 @@ export const videoCatalog = [
   { id: 'grok-imagine-2.0', maker: 'xAI', name: 'Grok Imagine 2.0', summary: 'Cria e edita imagens com atenção aos detalhes.', poster: '100% 100%', type: 'image', limitation: 'Geração de imagem' },
 ]
 
+export const videoModelTagOptions = [
+  { id: 'test', label: 'Bom para testar', color: 'teal-7' },
+  { id: 'value', label: 'Custo-benefício', color: 'green-8' },
+  { id: 'quality', label: 'Qualidade máxima', color: 'deep-purple-7' },
+  { id: 'delivery', label: 'Foco em entrega', color: 'blue-8' },
+  { id: 'cinema', label: 'Cinematográfico', color: 'indigo-7' },
+  { id: 'creative', label: 'Criativo', color: 'pink-7' },
+  { id: 'motion', label: 'Movimento e ação', color: 'orange-9' },
+  { id: 'reference', label: 'Referências e edição', color: 'cyan-9' },
+  { id: 'sound', label: 'Áudio e diálogo', color: 'purple-7' },
+]
+
+// Guidance reflects the families and input contracts in the official Higgsfield
+// API catalog. The live catalog remains authoritative for pricing and options.
+const modelGuidance = {
+  'seedance-2.5': ['Direção narrativa para cenas com várias ações e personagens. Use referências de imagem, vídeo ou áudio para orientar a continuidade, expressões e movimentos. Indicado para a tomada final de anúncios e sequências com direção de câmera.', 'quality cinema delivery reference'],
+  'seedance-2.0': ['Boa opção para movimento humano realista e composição de cenas a partir de texto ou imagens. Útil para contar histórias curtas e animar quadros de storyboard, com som quando a modalidade permite.', 'cinema delivery motion reference'],
+  'genjutsu-light': ['Transferência de movimento econômica: preserve a ação de um trecho de vídeo e aplique-a a outra referência visual. Use para testar uma substituição de personagem ou cenário antes de escolher a versão completa.', 'test value motion reference'],
+  genjutsu: ['Especialista em transformar material existente, substituindo personagens, objetos e cenários ou transferindo uma atuação. Ideal quando a composição temporal já está boa e precisa de uma nova identidade visual.', 'quality creative motion reference'],
+  'kling-4.0': ['Direção cinematográfica com sequências detalhadas, ações complexas, referências visuais e movimento de câmera. Use para cenas aprovadas que precisam de acabamento e continuidade de composição.', 'quality cinema delivery reference'],
+  'kling-4.0-flash': ['Versão rápida para ensaiar enquadramento, movimento e interpretação do prompt. Valide a ideia em uma resolução econômica antes de investir na tomada final.', 'test value motion'],
+  'minimax-h3': ['Movimento expressivo e detalhamento de personagens. Indicado para ações físicas, gestos e planos nos quais a continuidade do corpo e a nitidez são importantes.', 'delivery motion cinema'],
+  'minimax-h3-highspeed': ['Gera variantes de movimento rapidamente, especialmente para testar ações e duração. Use os quadros inicial e final nas opções compatíveis para planejar transições.', 'test value motion reference'],
+  'minimax-h3-lite': ['Modelo econômico para pré-visualizar conceitos, animar o storyboard e testar timing ou composição em resoluções menores. Pode ser o primeiro passo de uma produção.', 'test value creative'],
+  'magi-2': ['Geração de sequências com movimento, texto e possíveis referências multimídia em alta definição. Avalie a modalidade de áudio, duração e disponibilidade antes de planejar uma entrega.', 'cinema creative sound'],
+  'wan-3.0-prime': ['Útil para protótipos de movimento e clipes com diferentes estilos, equilibrando tempo de geração e resultado. Experimente durações curtas e use quadros de referência para orientar continuidade.', 'test value motion'],
+  'wan-3.0': ['Indicado para cenas com continuidade, ação de personagens e composições variadas. Explore referências e controle de quadros quando disponíveis; áudio nativo conforme o modo.', 'delivery cinema reference sound'],
+  'wan-2.7': ['Ótimo para orientar a identidade visual entre tomadas e controlar os quadros de início e fim em modalidades compatíveis. Indicado para transições, continuidade e animação de storyboard.', 'value reference cinema'],
+  'wan-2.6': ['Clipes narrativos com possibilidade de múltiplos planos, referências e som integrado. Use para sequências curtas com cortes planejados e elementos recorrentes.', 'cinema value sound'],
+  'cinema-studio-4.0': ['Direção cinematográfica orientada a enquadramento, câmera, iluminação e composição. Use quando a linguagem visual da tomada é o centro da produção.', 'quality cinema delivery creative'],
+  'ltx-2.5-fast': ['Ideal para experimentar movimento de câmera e cenas com som integrado em um ciclo de revisão rápido. Teste a composição antes de refinar a geração.', 'test value cinema sound'],
+  'ltx-2.5-pro': ['Dirija a cena com movimentos de câmera precisos e áudio nativo. Indicado para planos de entrega com acabamento visual, desde que a configuração escolhida suporte os controles desejados.', 'quality cinema sound delivery'],
+  'grok-imagine-video-1.5': ['Anima quadros e prompts com ação e som sincronizado conforme o modo. Uma escolha criativa para personagens, planos curtos, expressões e experimentação visual.', 'creative motion sound'],
+  'happy-horse-1.1': ['Geração de tomadas a partir de referências de imagem ou texto. Boa alternativa para clipes de personagens e movimento com composição visual definida.', 'creative motion delivery'],
+  'happy-horse-1.0': ['Planeje uma ação simples e anime uma imagem de referência ou uma descrição. Útil para avaliar movimentos e explorar diferentes interpretações de um quadro.', 'creative motion'],
+  'pixverse-6': ['Opção para testar ideias com baixo custo de entrada, especialmente animação dos quadros inicial e final e cenas curtas. Pode incluir áudio nativo conforme opção.', 'test value reference sound'],
+  'kling-3.0': ['Cenas cinematográficas com múltiplos planos, expressões e movimento coerente. Use para narrativas, publicidade e continuidade, variando resolução conforme o orçamento.', 'value cinema delivery sound'],
+  'kling-o3': ['Criação e edição de vídeo com referências visuais ou vídeo-base. Recomendado para refinar elementos de tomadas existentes e orientar cenas com vários planos.', 'quality reference cinema sound'],
+  'kling-2.6': ['Útil para cenas faladas, efeitos sonoros e ambiente quando o modo oferece áudio. Experimente em rascunhos com ação simples e personagens bem definidos.', 'value sound cinema'],
+  'kling-o1-omni': ['Especialista em edição e geração orientada por mídia, incluindo quadros inicial e final. Use para transições e ajustes em um plano que já possui referências úteis.', 'reference creative cinema'],
+  'minimax-hailuo-2.3': ['Bom para movimento físico, expressões corporais e animações rápidas. Indicado para testar ações dinâmicas, tecidos e movimento de objetos antes de finalizar.', 'test value motion'],
+  'kling-2.5': ['Útil para protótipos de cenas orientadas por texto, movimentos diretos e composições simples. Teste o prompt e refine os detalhes quando necessário.', 'test value cinema'],
+  'grok-imagine-2.0': ['Geração e edição de imagens, indicada para quadros iniciais, referências de personagens e exploração visual de storyboards.', 'creative reference'],
+}
+
+export function videoModelTags(model) {
+  const family = model?.familyId || model?.id
+  const ids = modelGuidance[family]?.[1].split(' ') || []
+  return videoModelTagOptions.filter(tag => ids.includes(tag.id))
+}
+
 export function videoModelSpecialty(model) {
-  if (model?.specialty) return model.specialty
   if (model?.id === 'genjutsu' && model.mode === 'genjutsu') return 'Transfere os movimentos do vídeo para os personagens ou objetos de referência.'
   if (model?.id === 'genjutsu-light-object-swap') return 'Troca personagens ou objetos enquanto preserva movimentos do vídeo original.'
   if (model?.mode === 'transition') return model.maxImageReferences > 2
@@ -41,7 +91,7 @@ export function videoModelSpecialty(model) {
     ? 'Continua o movimento a partir do último quadro e aceita quadros intermediários.'
     : 'Continua a ação a partir do último quadro em alta definição.'
   const family = model?.familyId || model?.id
-  return videoCatalog.find(item => item.id === family)?.summary || ''
+  return modelGuidance[family]?.[0] || model?.specialty || videoCatalog.find(item => item.id === family)?.summary || ''
 }
 
 const previewFamilies = new Set(videoCatalog.filter(item => item.type !== 'image').map(item => item.familyId || item.id))

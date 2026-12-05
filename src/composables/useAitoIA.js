@@ -194,6 +194,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     session.value = null
     resetSession()
     draft.value = ''
+    studioGuideDraft.value = false
     sessionLoading.value = false
     error.value = 'Sua sessão terminou. Entre novamente para acessar o chat.'
     if (mounted) void refreshModels()
@@ -263,6 +264,18 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     if (!supportsWebSearch.value) webSearch.value = false
   })
 
+  // Keep the model and billing tier chosen for a conversation when reopening it.
+  // The catalog may arrive before or after the local history.
+  watch([activeId, models], () => {
+    const selection = active.value?.modelSelection
+    if (!selection) return
+    const available = models.value.find(item => item.id === selection.model)
+    if (!available) return
+    model.value = available.id
+    if (available.efforts?.includes(selection.effort)) effort.value = selection.effort
+    if (available.speeds?.includes(selection.speed)) speed.value = selection.speed
+  })
+
   async function syncSession({ keepDraft = false } = {}) {
     const nextAdmin = allowAdmin && localStorage.getItem(adminSession.tokenKey)
     const type = nextAdmin ? adminSession : clientSession
@@ -270,7 +283,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     if ((!next && !session.value) || (next === session.value?.token && type.kind === session.value.kind)) return
     session.value = next ? { ...type, token: next } : null
     resetSession()
-    if (!keepDraft) draft.value = ''
+    if (!keepDraft) { draft.value = ''; studioGuideDraft.value = false }
     error.value = ''
     if (!next) { sessionLoading.value = false; await refreshModels(); return }
     const epoch = sessionEpoch
@@ -310,11 +323,13 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     })
   }
 
+  const studioGuideDraft = ref(false)
   function selectChat(chatId) {
     freshReelId.value = ''
     activeId.value = chatId
     imageQuote.value = null
     draft.value = ''
+    studioGuideDraft.value = false
     attachments.value = []
     contextShortened.value = false
     error.value = ''
@@ -390,7 +405,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     const at = Date.now()
     const text = draft.value.trim()
     const files = attachments.value
-    const chat = active.value || { id: crypto.randomUUID(), title: shortTitle(text, files), createdAt: at, expiresAt: at + LOCAL_LIFETIME, messages: [] }
+    const chat = active.value || { id: crypto.randomUUID(), title: shortTitle(text, files), createdAt: at, expiresAt: at + LOCAL_LIFETIME, messages: [], ...(studioGuideDraft.value && { studioGuide: true }) }
     const message = { id: crypto.randomUUID(), role: 'user', text, attachments: files, createdAt: at }
     const messages = [...chat.messages, message]
     const controller = new AbortController()
@@ -407,9 +422,10 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     contextShortened.value = false
     activeId.value = chat.id
     draft.value = ''
+    studioGuideDraft.value = false
     attachments.value = []
     try {
-      const next = { ...chat, updatedAt: at, messages }
+      const next = { ...chat, updatedAt: at, messages, modelSelection: { model: sentModel, effort: effort.value, speed: speed.value } }
       if (active.value) await saveChat(next)
       else {
         try { await store?.save(next) }
@@ -443,7 +459,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
       } })
       if (controller.signal.aborted || sessionEpoch !== epoch || !owner.current()) return
       contextShortened.value = shortened
-      const body = { input, ...parameters, artifacts: true }
+      const body = { input, ...parameters, artifacts: true, ...(chat.studioGuide && { studioGuide: true }) }
       if (new Blob([JSON.stringify(body)]).size > 8 * 1024 * 1024) throw new Error('A conversa ultrapassou o limite de envio. Inicie uma nova conversa com menos anexos.')
       const { data } = await owner.post('/aitoia/responses', body, { headers: { 'X-Aito-Request-Id': id }, signal: controller.signal })
       if (sessionEpoch !== epoch || !owner.current()) return
@@ -498,6 +514,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
           }
           else activeId.value = ''
           draft.value = text
+          studioGuideDraft.value = !active.value && Boolean(chat.studioGuide)
           attachments.value = files
         }
       }
@@ -677,7 +694,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
 
   return { accountId, signedIn, adminMode, access, generationApi, sessionLoading, status, walletId, models, model, currentModel, effort, efforts,
     speed, speeds, webSearch, supportsWebSearch, modelLoading, settingsError, walletError, error, contextShortened,
-    draft, attachments, chats, activeId, active, chatLimitReached, chatLimitMessage, request, pending, history, historyLoading, historyTotal,
+    draft, studioGuideDraft, attachments, chats, activeId, active, chatLimitReached, chatLimitMessage, request, pending, history, historyLoading, historyTotal,
     historyOffset, historyLimit, walletLoading, checkoutBusy, paymentBusy, paymentNotice, chatList, storageError,
     loadingConversation, hasInput, imageQuote, quoteImage: processImage, confirmImage, syncSession, refreshStatus, refreshModels, selectChat, renameChat, removeChat,
     freshReelId, updateReel, exportChats, addFiles, send, stop, selectWallet, loadHistory, checkout, checkPayment }

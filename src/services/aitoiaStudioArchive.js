@@ -5,6 +5,7 @@ import { cleanSceneScript, normalizeVoiceReference, voiceComponentType } from '.
 import { maxRemakeSceneSeconds, remakeSplitDurations } from './aitoiaVideoRemakeSplit.js'
 import { readSubtitleRegion } from './aitoiaSubtitleRemoval.js'
 import { normalizeComponent, filesForComponent, MAX_COMPONENT_FILES } from './aitoiaComponentReferences.js'
+import { importStoryboard } from './aitoiaStoryboard.js'
 
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
 const artworkTypes = [...imageTypes, 'image/gif']
@@ -69,7 +70,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     manifest = JSON.parse(await json.text())
   } catch { throw invalid() }
   signal?.throwIfAborted()
-  if (manifest?.format !== `aitoia-${studio}` || !(studio === 'video' ? [1, 2, 3, 4, 5, 6] : [1, 2]).includes(manifest.version)) throw invalid()
+  if (manifest?.format !== `aitoia-${studio}` || !(studio === 'video' ? [1, 2, 3, 4, 5, 6, 7] : [1, 2]).includes(manifest.version)) throw invalid()
   async function file(name, allowed, optionalRoot = false, hint = '') {
     if (name === undefined || name === null) return undefined
     if (typeof name !== 'string' || (!optionalRoot && !/^midias\/[^/]+$/.test(name))) throw invalid()
@@ -130,7 +131,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
       cut: Boolean(scene.cut), kind: text(scene.kind, 40), clipId: clipIds.get(scene.clipId), scriptId: scriptIds.get(scene.scriptId),
       missingMedia: !asset && Boolean(scene.missingMedia || scene.expiresAt) }
   }))
-  const componentTypes = rows(manifest.componentTypes, 20).map(type => text(type, 32)).filter(Boolean)
+  const componentTypes = rows(manifest.componentTypes, manifest.version >= 7 ? 21 : 20).map(type => text(type, 32)).filter(Boolean)
   const componentRows = rows(manifest.components, 200)
   const componentIds = new Map(componentRows.filter(item => typeof item?.id === 'string').map(item => [item.id, uuid()]))
   const mappedComponents = values => rows(values, 200).map(id => componentIds.get(id)).filter(Boolean)
@@ -176,9 +177,10 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
           transcript: text(item.transcript, 2000), referenceIds: item.referenceIds === null ? null : references(item.referenceIds), result }
       })) }
   }
+  const storyboard = manifest.version >= 7 ? await importStoryboard(manifest.storyboard, name => file(name, imageTypes), componentIds) : null
   return { title, formatId: format.id, projectColor: text(manifest.projectColor, 7), scenes, sceneId: scenes[0].id,
     clips: clips.map(({ originalId: _id, ...clip }) => clip), selectedClipId: clips[0]?.id, components, componentTypes, remake,
-    masterScript: text(manifest.plan?.master, 20000), sceneScripts,
+    masterScript: text(manifest.plan?.master, 20000), sceneScripts, storyboard,
     promptComponentIds: mappedComponents(manifest.promptComponentIds), masterComponentIds: mappedComponents(manifest.masterComponentIds),
     prompt: text(manifest.configuration?.prompt, 20000), scriptPrompt: text(manifest.configuration?.scriptPrompt, 20000),
     generationMode: text(manifest.configuration?.mode, 30), videoModel: text(manifest.configuration?.model, 80),

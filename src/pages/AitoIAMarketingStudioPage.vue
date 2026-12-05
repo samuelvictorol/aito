@@ -23,11 +23,13 @@ import { accessMarketingKit, exportMarketingImage, loadMarketingReferenceUrl, ma
 import { exportMarketingProject, readStudioProject } from 'src/services/aitoiaStudioArchive'
 import { filesForComponent, normalizeComponent, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
 import { visualComponentFile } from 'src/services/aitoiaComponentMedia'
+import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
 import 'src/css/aitoia-theme.css'
 
 const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'))
 const AitoIAWallet = defineAsyncComponent(() => import('components/AitoIAWallet.vue'))
 const AitoStudioTools = defineAsyncComponent(() => import('components/AitoStudioTools.vue'))
+const AitoStudioComponentsPanel = defineAsyncComponent(() => import('components/AitoStudioComponentsPanel.vue'))
 const AitoGiphyReferences = defineAsyncComponent(() => import('components/AitoGiphyReferences.vue'))
 const AitoImageCropper = defineAsyncComponent(() => import('components/AitoImageCropper.vue'))
 const route = useRoute()
@@ -128,6 +130,14 @@ const maxReferenceBytes = computed(() => catalog.value?.maxReferenceBytes || 786
 const maxComponents = computed(() => catalog.value?.maxComponents || 6)
 const maxPaletteColors = computed(() => catalog.value?.maxPaletteColors || 10)
 const availableKit = computed(() => [...kit.value, ...projectKit.value])
+const toolComponentGroups = computed(() => [{
+  name: 'Componentes de marca', singular: 'componente', icon: 'mdi-palette-swatch-outline',
+  canCreate: kit.value.length < maxComponents.value && !kitLoading.value,
+  items: availableKit.value.map(item => ({
+    id: item.id, title: item.label, description: item.text,
+    previews: (item.previews || []).map(asset => ({ url: asset.url, type: asset.blob?.type, label: asset.blob?.name })),
+  })),
+}])
 const activeKit = computed(() => availableKit.value.filter(item => selectedKit.value.includes(item.id)))
 const componentReferences = computed(() => activeKit.value.flatMap(item => filesForComponent(item)))
 const referenceCount = computed(() => references.value.length + componentReferences.value.length)
@@ -483,11 +493,35 @@ async function addComponent() {
   finally { kitBusy.value = false }
 }
 
-async function removeComponent(item) {
-  if (projectKit.value.includes(item)) projectKit.value = projectKit.value.filter(entry => entry.id !== item.id)
-  else if (!await saveKit(kit.value.filter(entry => entry.id !== item.id))) return
-  selectedKit.value = selectedKit.value.filter(id => id !== item.id)
-  disposeAsset(item)
+function removeComponent(item) {
+  const owner = accountId.value, project = projectId.value
+  confirmStudioRemoval('Remover componente?', `“${item.label}” sairá da biblioteca de componentes.`, async () => {
+    if (owner !== accountId.value || project !== projectId.value || locked.value || kitBusy.value) return
+    if (projectKit.value.includes(item)) projectKit.value = projectKit.value.filter(entry => entry.id !== item.id)
+    else if (!await saveKit(kit.value.filter(entry => entry.id !== item.id))) return
+    if (owner !== accountId.value || project !== projectId.value) return
+    selectedKit.value = selectedKit.value.filter(id => id !== item.id)
+    disposeAsset(item)
+  })
+}
+function toolEditComponent(id) {
+  const item = availableKit.value.find(row => row.id === id)
+  if (item) openComponent(item)
+}
+function toolRemoveComponent(id) {
+  const item = availableKit.value.find(row => row.id === id)
+  if (item) removeComponent(item)
+}
+function toolUseComponent(id) {
+  const item = availableKit.value.find(row => row.id === id)
+  if (!item) return
+  if (!selectedKit.value.includes(id)) toggleKit(item)
+  if (selectedKit.value.includes(id)) chooseTab('imagens')
+}
+async function toolAddReference(file) {
+  const count = references.value.length
+  await addReferences([file], file.name || 'GIF')
+  if (references.value.length > count) chooseTab('imagens')
 }
 
 async function quoteGeneration() {
@@ -736,8 +770,13 @@ onBeforeUnmount(() => {
 
         <AitoStudioTools v-if="toolsVisited" v-show="toolsActive" :key="accountId + ':' + projectId" studio="marketing"
           :active="toolsActive" :dark="isDark" :section="route.query.ferramenta" :access="wallet.access" :signed-in="signedIn"
-          :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId" :sources="toolSources"
-          @login="showAuth('login')" @wallet="showWallet" @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event">
+          :admin-mode="adminMode" :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId" :sources="toolSources"
+          @login="showAuth('login')" @wallet="showWallet" @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event" @reference="toolAddReference">
+          <template #project>
+            <AitoStudioComponentsPanel :groups="toolComponentGroups" :title="projectTitle" :dark="isDark" :signed-in="signedIn"
+              :disabled="locked || kitBusy || kitLoading || projectLoading || (signedIn && !accountId)"
+              @login="showAuth('login')" @create="openComponent()" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="toolUseComponent" />
+          </template>
           <template #crop><AitoImageCropper :sources="toolSources" :signed-in="signedIn" :disabled="locked || projectLoading"
             @login="showAuth('login')" @crop="addCroppedImage" /></template>
         </AitoStudioTools>
@@ -809,10 +848,10 @@ onBeforeUnmount(() => {
             </section>
           </section>
         </div>
+        <AitoMarketingStyles v-show="!toolsActive" v-model="prompt" :disabled="locked || projectLoading" @applied="imagePromptInput?.focus()" />
         <AitoGiphyReferences v-if="!toolsActive" :key="'giphy-refs:' + accountId + ':' + projectId" :access="wallet.access" :signed-in="signedIn"
           :disabled="locked || projectLoading || !!giphyLimitMessage" :disabled-reason="giphyLimitMessage"
           @login="showAuth()" @source="item => addReferences([item.file], item.title)" />
-        <AitoMarketingStyles v-show="!toolsActive" v-model="prompt" :disabled="locked || projectLoading" @applied="imagePromptInput?.focus()" />
       </q-page>
     </q-page-container>
 

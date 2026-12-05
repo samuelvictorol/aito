@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import AitoVideoModelPreview from './AitoVideoModelPreview.vue'
+import { videoModelTagOptions } from 'src/data/aitoiaVideoCatalog'
 
 const opened = defineModel({ type: Boolean, default: false })
 const props = defineProps({ cards: { type: Array, required: true }, loading: Boolean, disabled: Boolean, error: String })
@@ -8,6 +9,10 @@ const emit = defineEmits(['choose', 'retry'])
 const search = ref('')
 const maxPrice = ref('')
 const priceOrder = ref('asc')
+const selectedTags = ref([])
+function toggleTag(id) {
+  selectedTags.value = selectedTags.value.includes(id) ? selectedTags.value.filter(tag => tag !== id) : [...selectedTags.value, id]
+}
 const results = ref(null)
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const byName = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' })
@@ -15,6 +20,7 @@ const visibleCards = computed(() => {
   const query = normalize(search.value.trim())
   const matches = props.cards.filter(card => {
     if (maxPrice.value !== '' && (!Number.isFinite(card.minimum) || card.minimum > maxPrice.value)) return false
+    if (selectedTags.value.length && !selectedTags.value.every(id => card.tags?.some(tag => tag.id === id))) return false
     return !query || normalize([card.label, card.maker, card.summary, ...card.modes.map(mode => mode.label)].join(' ')).includes(query)
   })
   return matches.sort((a, b) => {
@@ -31,12 +37,13 @@ function modePrice(mode) {
   const unit = priceUnits[mode.unit || 'second']
   return Number.isFinite(mode.estimatedAitoTokens) && unit ? `≈ ${tokens.format(mode.estimatedAitoTokens)} ${unit}` : 'Preço sob consulta'
 }
-watch([search, maxPrice, priceOrder], () => results.value?.scrollTo({ top: 0 }))
+watch([search, maxPrice, priceOrder, selectedTags], () => results.value?.scrollTo({ top: 0 }))
 watch(opened, value => {
   if (value) return
   search.value = ''
   maxPrice.value = ''
   priceOrder.value = 'asc'
+  selectedTags.value = []
 })
 </script>
 
@@ -63,6 +70,9 @@ watch(opened, value => {
           </select>
         </label>
       </div>
+      <div class="model-gallery__tags" role="group" aria-label="Filtrar por especialidade">
+        <q-chip v-for="tag in videoModelTagOptions" :key="tag.id" clickable :selected="selectedTags.includes(tag.id)" :color="selectedTags.includes(tag.id) ? tag.color : undefined" :text-color="selectedTags.includes(tag.id) ? 'white' : undefined" :outline="!selectedTags.includes(tag.id)" :aria-pressed="selectedTags.includes(tag.id)" @click="toggleTag(tag.id)">{{ tag.label }}</q-chip>
+      </div>
       <div ref="results" class="model-gallery__scroll">
         <p v-if="loading && !cards.length" role="status">Carregando modelos…</p>
         <div v-else-if="error && !cards.length" role="status">{{ error }} <q-btn flat no-caps label="Tentar novamente" @click="emit('retry')" /></div>
@@ -72,6 +82,7 @@ watch(opened, value => {
             <AitoVideoModelPreview :files="card.preview" :type="card.type" :fallback-position="card.poster" />
             <div class="model-gallery__info">
               <small>{{ card.maker }}</small><h3>{{ card.label }}</h3><p>{{ card.summary }}</p>
+              <div v-if="card.tags?.length" class="model-gallery__card-tags"><q-badge v-for="tag in card.tags" :key="tag.id" :color="tag.color" :label="tag.label" /></div>
               <strong v-if="Number.isFinite(card.minimum)">A partir de ≈ {{ tokens.format(card.minimum) }} AitoTokens/s</strong>
               <strong v-else>Preço por segundo sob consulta</strong>
               <details v-if="card.modes.length">
@@ -102,6 +113,9 @@ watch(opened, value => {
 .model-gallery__header { display: flex; align-items: flex-start; justify-content: space-between; }
 .model-gallery h2, .model-gallery h3, .model-gallery p { margin: 0; line-height: 1.3; }
 .model-gallery h2 { font-size: clamp(1.35rem, 3vw, 2.15rem); }
+.model-gallery__tags, .model-gallery__card-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.model-gallery__tags .q-chip { margin: 0; font-size: .75rem; }
+.model-gallery__card-tags .q-badge { white-space: normal; font-size: .7rem; }
 .model-gallery__header span, .model-gallery__info small, .model-gallery__info > span, .model-gallery dd { color: var(--aito-ai-muted); font-size: .8rem; }
 .model-gallery__filters { display: grid; grid-template-columns: minmax(12rem, 1fr) auto minmax(9rem, auto); align-items: end; gap: .7rem; }
 .model-gallery__search, .model-gallery__price-filter input, .model-gallery__price-filter select { box-sizing: border-box; min-width: 0; height: 44px; padding: 8px 12px; border: 1px solid var(--aito-ai-line); border-radius: 10px; background: var(--aito-ai-panel); color: var(--aito-ai-text); font: inherit; }

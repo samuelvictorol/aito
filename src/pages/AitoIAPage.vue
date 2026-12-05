@@ -31,7 +31,7 @@ const { isDark } = useAitoIATheme()
 const state = useAitoIA({ allowAdmin: true, preferredModel: 'gpt-6.2-astra' })
 const { videoInMaintenance } = useAitoAvailability()
 const { signedIn, adminMode, sessionLoading, accountId, status, model, models, currentModel, effort, efforts, speed, speeds, webSearch, supportsWebSearch,
-  modelLoading, settingsError, walletError, error, contextShortened, draft, attachments, chats,
+  modelLoading, settingsError, walletError, error, contextShortened, draft, studioGuideDraft, attachments, chats,
   activeId, active, chatLimitReached, chatLimitMessage, request, chatList, storageError, loadingConversation, hasInput, walletLoading, imageQuote } = state
 const composer = ref(null)
 const fileInput = ref(null)
@@ -39,6 +39,25 @@ const authOpen = ref(false)
 const authMode = ref('register')
 const walletOpen = ref(false)
 const settingsOpen = ref(false)
+const newChatAction = ref('')
+const newChatModel = ref('')
+const newChatConfirmed = ref(false)
+const starterModels = computed(() => [...models.value].sort((a, b) =>
+  (a.standard?.output ?? Infinity) - (b.standard?.output ?? Infinity)))
+function modelUse(item) {
+  const name = String(item.id).toLowerCase()
+  if (/codex/.test(name)) return { label: 'Programação', text: 'Revisão, arquitetura e tarefas de código com vários passos.', tone: 'purple' }
+  if (/astra|\bpro\b/.test(name)) return { label: 'Análise avançada', text: 'Projetos complexos, raciocínio cuidadoso e decisões difíceis. Reserve para entregas exigentes.', tone: 'purple' }
+  if (/luna|nano|mini/.test(name)) return { label: 'Economia', text: 'Perguntas rápidas, resumos, ideias iniciais e rascunhos de baixo custo.', tone: 'green' }
+  if (/terra/.test(name)) return { label: 'Equilíbrio', text: 'Planejamento, criação estruturada e análise cotidiana com bom controle de consumo.', tone: 'teal' }
+  if (/instant|chat-latest/.test(name)) return { label: 'Conversa rápida', text: 'Perguntas, escrita e respostas diretas com pouca espera.', tone: 'teal' }
+  if (/sol/.test(name)) return { label: 'Uso versátil', text: 'Boa escolha para trabalho diário, código, pesquisa e planejamento de roteiros.', tone: 'teal' }
+  return { label: 'Uso geral', text: 'Escrita, interpretação de arquivos e tarefas de raciocínio compatíveis com este modelo.', tone: 'teal' }
+}
+function starterPrice(item, field) {
+  const rate = item.standard?.[field]
+  return Number.isFinite(rate) ? tokenCost(rate * 100) : ''
+}
 const modelQuery = ref('')
 const modelOptions = computed(() => {
   const terms = modelQuery.value.trim().toLowerCase().split(/\s+/)
@@ -65,6 +84,7 @@ useAitoWorkGuard(busy, () => $q.notify({ type: 'warning', message: 'Aguarde a op
 const effortLabels = { none: 'Direta', minimal: 'Mínima', low: 'Baixa', medium: 'Equilibrada', high: 'Alta', xhigh: 'Muito alta', max: 'Ultra' }
 const effortIndex = computed({ get: () => Math.max(0, efforts.value.indexOf(effort.value)), set: value => { effort.value = efforts.value[Number(value)] || effort.value } })
 const promptIdeas = [
+  { icon: 'mdi-movie-open-edit-outline', title: 'Criar roteiro AitoIA', text: 'Quero planejar um roteiro para o Estúdio de Vídeo AitoIA. Ajude-me a definir as cenas, storyboard, referências, câmera, modelos e orçamento em AitoTokens.', studioGuide: true },
   { icon: 'mdi-code-braces', title: 'Revisar código', text: 'Revise este código e sugira melhorias de legibilidade, desempenho e testes. Explique suas decisões.' },
   { icon: 'mdi-file-document-outline', title: 'Analisar um documento', text: 'Analise o documento que vou anexar. Resuma os pontos principais e liste as decisões ou ações que merecem atenção.' },
   { icon: 'mdi-file-video-outline', title: 'Analisar um vídeo', text: 'Analise o vídeo que vou anexar. Resuma as principais cenas com seus horários e relacione as falas ao que acontece na tela.' },
@@ -72,14 +92,31 @@ const promptIdeas = [
   { icon: 'mdi-image-plus-outline', title: 'Criar uma imagem', text: 'Gere uma imagem quadrada de ' },
   { icon: 'mdi-file-pdf-box', title: 'Criar um PDF', text: 'Crie um PDF para baixar sobre ' },
 ]
+watch(activeId, (next, previous) => { if (!next && previous) newChatConfirmed.value = false }, { flush: 'sync' })
+watch(accountId, () => { newChatConfirmed.value = false; newChatAction.value = '' })
+watch(models, items => { if (newChatAction.value && !items.some(item => item.id === newChatModel.value)) newChatModel.value = model.value || starterModels.value[0]?.id || '' })
 
 function showAuth(mode = 'register') {
   authMode.value = mode
   authOpen.value = true
 }
 function focusComposer() { nextTick(() => composer.value?.focus()) }
-function chooseChat(id) { videoSwitch?.abort(); stopped.value = false; state.selectChat(id); sidebarOpen.value = false; focusComposer() }
-function newChat() { if (!signedIn.value) showAuth(); else if (!chatLimitReached.value) chooseChat('') }
+function chooseChat(id) { videoSwitch?.abort(); stopped.value = false; newChatConfirmed.value = false; state.selectChat(id); sidebarOpen.value = false; focusComposer() }
+function openNewChat(action) {
+  newChatModel.value = model.value || starterModels.value[0]?.id || ''
+  newChatAction.value = action
+  if (!models.value.length) state.refreshModels()
+}
+function newChat() { if (!signedIn.value) showAuth(); else if (!chatLimitReached.value) openNewChat('new') }
+async function confirmNewChat() {
+  if (!models.value.some(item => item.id === newChatModel.value)) return
+  const action = newChatAction.value
+  newChatAction.value = ''
+  model.value = newChatModel.value
+  if (action === 'new') chooseChat('')
+  newChatConfirmed.value = true
+  if (action === 'send') { await nextTick(); requestSend() }
+}
 function showWallet() {
   if (!signedIn.value) { showAuth(); return }
   walletOpen.value = true
@@ -99,6 +136,7 @@ function requestSend() {
   if (busy.value || switchingVideo.value) return
   if (isVideoRequest.value) { void switchToVideo(); return }
   if (!active.value && chatLimitReached.value) { error.value = chatLimitMessage; return }
+  if (!active.value && !newChatConfirmed.value) { openNewChat('send'); return }
   if (status.value?.balanceUsdCents <= 0) { showWallet(); return }
   if (!status.value || !status.value.configured) return
   stopped.value = false
@@ -174,7 +212,7 @@ function enterDrop(event) { if (hasDraggedFiles(event)) { event.preventDefault()
 function leaveDrop() { dragDepth.value = Math.max(0, dragDepth.value - 1) }
 function overDrop(event) { if (hasDraggedFiles(event)) event.preventDefault() }
 function drop(event) { dragDepth.value = 0; if (event.dataTransfer?.files.length) { event.preventDefault(); addFiles(Array.from(event.dataTransfer.files)) } }
-function selectIdea(idea) { draft.value = idea.text; focusComposer() }
+function selectIdea(idea) { studioGuideDraft.value = Boolean(idea.studioGuide); draft.value = idea.text; focusComposer() }
 function askRename(chat) { renamed.value = chat.title; dialog.value = { type: 'rename', chat } }
 function completeDialog() {
   if (dialog.value?.type === 'rename') state.renameChat(dialog.value.chat, renamed.value)
@@ -297,6 +335,10 @@ onBeforeUnmount(() => videoSwitch?.abort())
         <div v-if="signedIn && status?.configured === false && !videoOpen" class="aito-studio__notice" role="status"><q-icon name="mdi-information-outline" size="17px" /><span>O chat aguarda a configuração da OpenAI.</span><button type="button" @click="state.refreshStatus(); state.refreshModels(true)">Atualizar</button></div>
         <AitoIAChatVideo v-if="videoOpen" :state="state" :initial-prompt="draft" :initial-video="videoFile" :initial-images="videoImages" :initial-catalog="videoCatalog" @busy="videoBusy = $event" @close="videoOpen = false; videoFile = null; videoCatalog = null; focusComposer()" @login="showAuth('login')" @wallet="showWallet" />
         <form v-else class="aito-studio__composer" @submit.prevent="requestSend">
+          <div v-if="active?.studioGuide || studioGuideDraft" class="aito-studio__guide-mode">
+            <q-icon name="mdi-movie-open-edit-outline" size="17px" /> Roteiro AitoIA
+            <q-btn v-if="!active" flat round dense size="xs" icon="mdi-close" aria-label="Retirar modo roteiro" @click="studioGuideDraft = false" />
+          </div>
           <div v-if="attachments.length" class="aito-studio__attachments"><AitoIAAttachment v-for="file in attachments" :key="file.id" :attachment="file" removable @remove="attachments = attachments.filter(item => item.id !== file.id)" /></div>
           <div v-if="attachedVideo && !isVideoRequest" class="aito-studio__privacy">Análise de até cinco quadros com horários e transcrição das falas, quando disponível. A transcrição também usa AitoTokens.</div>
           <textarea ref="composer" v-model="draft" rows="2" :maxlength="MAX_PROMPT_LENGTH" :readonly="switchingVideo" aria-label="Mensagem" placeholder="Escreva uma mensagem ou solte um arquivo…" @keydown="onKey" @paste="pasteFiles" />
@@ -315,6 +357,25 @@ onBeforeUnmount(() => videoSwitch?.abort())
 
     <AuthDialog v-if="authOpen" v-model="authOpen" :initial-mode="authMode" return-path="/aitoia" :show-project-login="false" @authenticated="state.syncSession({ keepDraft: true })" />
     <AitoIAWallet v-if="walletOpen" v-model="walletOpen" :state="state" />
+
+    <q-dialog :model-value="Boolean(newChatAction)" @update:model-value="value => { if (!value) newChatAction = '' }">
+      <q-card :dark="isDark" class="aito-ai-theme aito-studio__dialog aito-studio__new-chat">
+        <div class="aito-studio__dialog-head"><q-icon name="mdi-message-text-outline" size="24px" /><h2>Escolha o modelo da nova conversa</h2><q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Cancelar" /></div>
+        <p>Para tarefas simples, comece com um modelo econômico. Modelos avançados e maior potência consomem mais AitoTokens e são indicados para análises mais exigentes.</p>
+        <div v-if="modelLoading && !starterModels.length" class="q-pa-md text-center"><q-spinner size="24px" /> Carregando modelos</div>
+        <div v-else-if="!starterModels.length" class="q-pa-md">Modelos indisponíveis no momento. <q-btn no-caps flat label="Atualizar" @click="state.refreshModels(true)" /></div>
+        <div v-else class="aito-studio__starter-list" role="radiogroup" aria-label="Modelo de conversa">
+          <label v-for="item in starterModels" :key="item.id" class="aito-studio__starter-card" :class="{ 'aito-studio__starter-card--selected': newChatModel === item.id }">
+            <input type="radio" name="starter-model" v-model="newChatModel" :value="item.id" />
+            <span><strong>{{ item.label }}</strong> <q-badge :color="modelUse(item).tone" :label="modelUse(item).label" />
+              <small>{{ modelUse(item).text }}</small>
+              <small v-if="starterPrice(item, 'input')">Entrada {{ starterPrice(item, 'input') }} · Saída {{ starterPrice(item, 'output') }} / 1 milhão de tokens</small>
+            </span>
+          </label>
+        </div>
+        <q-card-actions align="right"><q-btn v-close-popup flat no-caps label="Cancelar" /><q-btn unelevated color="teal-8" no-caps :label="newChatAction === 'send' ? 'Confirmar e enviar' : 'Iniciar conversa'" :disable="!newChatModel || !starterModels.some(item => item.id === newChatModel)" @click="confirmNewChat" /></q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <q-dialog :model-value="Boolean(imageQuote)" @update:model-value="value => { if (!value) imageQuote = null }">
       <q-card v-if="imageQuote" :dark="isDark" class="aito-ai-theme aito-studio__dialog">
@@ -449,6 +510,15 @@ onBeforeUnmount(() => videoSwitch?.abort())
 .aito-studio__notice--error { border-color: var(--aito-ai-error-line); color: var(--aito-ai-error); background: var(--aito-ai-error-soft); }
 .aito-studio__drop { z-index: 4; position: absolute; inset: 70px 12px 10px; display: grid; align-content: center; justify-items: center; gap: 12px; border: 2px dashed var(--aito-ai-accent); border-radius: 19px; color: var(--aito-ai-accent); background: var(--aito-ai-overlay); font-weight: 700; pointer-events: none; }
 .aito-studio__dialog { width: min(460px, calc(100vw - 2rem)); padding: 1rem; border: 1px solid var(--aito-ai-line); border-radius: 15px; color: var(--aito-ai-text); background: var(--aito-ai-surface); }
+.aito-studio__new-chat { width: min(660px, 94vw); max-width: 94vw; display: flex; flex-direction: column; max-height: 86dvh; }
+.aito-studio__new-chat > p { color: var(--aito-ai-muted); margin: .65rem 0; }
+.aito-studio__starter-list { display: grid; gap: 8px; overflow-y: auto; min-height: 0; padding: 4px; }
+.aito-studio__starter-card { display: flex; gap: 12px; align-items: flex-start; padding: 10px; border: 1px solid var(--aito-ai-line); border-radius: 10px; background: var(--aito-ai-panel); cursor: pointer; }
+.aito-studio__starter-card--selected { border-color: var(--aito-ai-accent-strong); background: var(--aito-ai-accent-soft); }
+.aito-studio__starter-card input { margin-top: 4px; accent-color: var(--aito-ai-accent-strong); }
+.aito-studio__starter-card small { display: block; margin-top: 5px; font-size: .75rem; color: var(--aito-ai-muted); }
+.aito-studio__starter-card .q-badge { margin-left: .3rem; }
+.aito-studio__guide-mode { display: flex; width: fit-content; align-items: center; gap: 6px; padding: 3px 7px; color: var(--aito-ai-purple); background: var(--aito-ai-purple-soft); border-radius: 8px; margin-bottom: 4px; font-size: .78rem; }
 .aito-studio__menu { border: 1px solid var(--aito-ai-line); color: var(--aito-ai-text); background: var(--aito-ai-surface); }
 .aito-studio__delete { color: var(--aito-ai-error); }
 .aito-studio__dialog-head { display: flex; align-items: center; gap: .45rem; }

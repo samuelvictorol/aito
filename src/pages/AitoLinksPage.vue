@@ -13,12 +13,67 @@ const help = ref('')
 const viewer = ref(null)
 const imageNumber = ref(1)
 const hive = ref(null)
+const accountButton = ref(null)
+const accountPosition = ref(null)
+const accountDragging = ref(false)
+const stars = Array.from({ length: 84 }, (_, index) => ({
+  left: ((index * 37.19 + Math.sin(index * 19) * 23) % 100 + 100) % 100 + '%',
+  top: ((index * 61.73 + Math.cos(index * 11) * 29) % 100 + 100) % 100 + '%',
+  '--star-size': (index % 9 === 0 ? 3 : index % 3 === 0 ? 2 : 1) + 'px',
+  '--star-opacity': (.15 + (index % 7) * .085).toFixed(2),
+  '--star-delay': -(index % 17) * .6 + 's',
+}))
 const visibleCards = new Set()
 let observer
 let pinned = ''
 let tick = 0
 let timer
 let motion
+let accountStart
+let suppressAccountClick = false
+
+function clampAccount(x, y) {
+  const element = accountButton.value?.$el || accountButton.value
+  if (!element) return
+  const margin = 10
+  accountPosition.value = {
+    left: Math.max(margin, Math.min(x, window.innerWidth - element.offsetWidth - margin)) + 'px',
+    top: Math.max(margin, Math.min(y, window.innerHeight - element.offsetHeight - margin)) + 'px',
+  }
+}
+function startAccountDrag(event) {
+  if (!event.isPrimary || event.button !== 0) return
+  const rect = event.currentTarget.getBoundingClientRect()
+  accountStart = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top }
+  suppressAccountClick = false
+}
+function moveAccount(event) {
+  if (accountStart?.id !== event.pointerId) return
+  const dx = event.clientX - accountStart.x, dy = event.clientY - accountStart.y
+  if (!accountDragging.value && Math.hypot(dx, dy) < 7) return
+  if (!accountDragging.value) {
+    accountDragging.value = true
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  event.preventDefault()
+  clampAccount(accountStart.left + dx, accountStart.top + dy)
+}
+function stopAccountDrag(event) {
+  if (accountStart?.id !== event.pointerId) return
+  suppressAccountClick = accountDragging.value
+  accountDragging.value = false
+  accountStart = undefined
+}
+function skipAccountDrag(event) {
+  if (suppressAccountClick && event.detail !== 0) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    suppressAccountClick = false
+  }
+}
+function resizeAccount() {
+  if (accountPosition.value) clampAccount(parseFloat(accountPosition.value.left), parseFloat(accountPosition.value.top))
+}
 
 function updateMotion() {
   paused.value = motion.matches
@@ -41,6 +96,7 @@ onMounted(() => {
   motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   updateMotion()
   motion.addEventListener('change', updateMotion)
+  window.addEventListener('resize', resizeAccount)
   if ('IntersectionObserver' in window) {
     observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
@@ -67,6 +123,7 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   window.clearInterval(timer)
   motion?.removeEventListener('change', updateMotion)
+  window.removeEventListener('resize', resizeAccount)
 })
 
 function closeHelp() {
@@ -91,27 +148,18 @@ function leaveCard(event, id) {
 
 <template>
   <main class="links-page" @keydown.esc="closeHelp" @pointerdown="!$event.target.closest('.link-cell__help') && closeHelp()">
-    <header class="links-bar">
-      <h1 class="links-identity">
-        <router-link class="links-brand" to="/sobre" aria-label="Conheça a AitoSoftwares">
-          <img src="/aito-logo-restored.png" width="39" height="39" alt="">
-          <span>Aito<strong>Softwares</strong></span>
-        </router-link>
-      </h1>
-      <div class="links-actions">
-        <button class="links-motion" type="button" :aria-label="paused ? 'Reproduzir prévias' : 'Pausar prévias'"
-          @click="paused = !paused">
-          <q-icon :name="paused ? 'mdi-play' : 'mdi-pause'" aria-hidden="true" />
-          <span>{{ paused ? 'Reproduzir prévias' : 'Pausar prévias' }}</span>
-        </button>
-        <router-link class="links-register" :to="accountPath || { name: 'aito-ia-video-studio', query: { auth: 'register' } }">
-          {{ accountPath ? 'Minha conta' : 'Criar conta' }} <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
-        </router-link>
-      </div>
-    </header>
+    <h1 class="links-heading">AitoSoftwares</h1>
+    <div class="links-stars" aria-hidden="true"><i v-for="(star, index) in stars" :key="index" :style="star" /></div>
+    <router-link ref="accountButton" class="links-register links-account-float" :class="{ 'links-account-float--dragging': accountDragging }"
+      :style="accountPosition" :to="accountPath || { name: 'aito-ia-video-studio', query: { auth: 'register' } }"
+      draggable="false" @dragstart.prevent
+      @pointerdown="startAccountDrag" @pointermove="moveAccount" @pointerup="stopAccountDrag" @pointercancel="stopAccountDrag"
+      @click.capture="skipAccountDrag">
+      <q-icon name="mdi-drag" aria-hidden="true" /> {{ accountPath ? 'Minha conta' : 'Cadastrar' }} <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
+    </router-link>
 
       <nav ref="hive" class="links-hive" aria-label="Links da AitoSoftwares">
-        <article v-for="card in aitoLinks" :key="card.id" class="link-cell" :data-card="card.id" :data-tone="card.tone"
+        <article v-for="(card, index) in aitoLinks" :key="card.id" class="link-cell" :data-card="card.id" :data-tone="card.tone" :style="{ '--cell-delay': index * 90 + 'ms' }"
           :class="{ 'link-cell--help': help === card.id }"
           @pointerenter="hoveredCard = $event.pointerType === 'mouse' ? card.id : ''"
           @pointerleave="hoveredCard = ''" @focusin="focusedCard = card.id" @focusout="leaveCard($event, card.id)">
@@ -167,33 +215,34 @@ function leaveCard(event, id) {
 
 <style scoped>
 .links-page {
-  --ink: #10382e;
-  --line: #b6dace;
+  --ink: #ecfff9;
+  --line: #23403b;
   min-height: 100dvh;
   padding: 0 clamp(15px, 4.8vw, 84px) max(20px, env(safe-area-inset-bottom));
   color: var(--ink);
-  background: radial-gradient(ellipse at 97% 18%, #d5f4e6 0%, transparent 45%),
-    radial-gradient(ellipse at 2% 85%, #c6ecdf 0%, transparent 52%), linear-gradient(140deg, #fbfdf9, #edf8f0 58%, #effbf4);
+  background: radial-gradient(ellipse at 48% 26%, #082122 0%, #080e10 48%, #030506 83%);
   font-family: 'Montserrat', system-ui, sans-serif;
-  color-scheme: light;
+  color-scheme: dark;
+  position: relative;
+  isolation: isolate;
 }
-.links-bar, .links-hive, .links-footer { width: 100%; max-width: 1420px; margin-inline: auto; }
-.links-bar { display: flex; align-items: center; justify-content: space-between; min-height: 78px; border-bottom: 1px solid var(--line); }
-.links-identity { margin: 0; font: inherit; line-height: 1; }
-.links-actions { display: flex; align-items: center; gap: clamp(6px, 1.2vw, 16px); }
-.links-brand, .links-register, .links-footer a { display: inline-flex; align-items: center; text-decoration: none; color: var(--ink); }
-.links-brand { gap: 9px; font-size: 21px; font-weight: 800; letter-spacing: -.075em; }
-.links-brand strong { color: #16775d; font-weight: 700; }
-.links-brand img, .links-footer img { object-fit: contain; }
+.links-stars { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.links-stars i { position: absolute; width: var(--star-size); height: var(--star-size); border-radius: 50%; background: #e5fff8; opacity: var(--star-opacity); box-shadow: 0 0 6px #9cf9de90; animation: star-twinkle 5s var(--star-delay) ease-in-out infinite alternate; }
+@keyframes star-twinkle { 50% { opacity: .12; } 100% { opacity: var(--star-opacity); } }
+.links-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.links-hive, .links-footer { width: 100%; max-width: 1420px; margin-inline: auto; }
+.links-register, .links-footer a { display: inline-flex; align-items: center; text-decoration: none; color: var(--ink); }
+.links-footer img { object-fit: contain; }
 .links-register { gap: 8px; min-height: 38px; border: 1px solid #91c6af; border-radius: 30px; padding-inline: 17px; font-size: 13px; font-weight: 700; background: #ffffff75; }
 .links-register:hover { background: #fff; }
-.links-motion { display: inline-flex; flex-shrink: 0; align-items: center; gap: 7px; padding: 7px 10px; background: #ffffff85; border: 1px solid var(--line); border-radius: 24px; color: #245a48; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
-.links-motion i { font-size: 18px; }
-.links-register:focus-visible, .links-motion:focus-visible, .links-brand:focus-visible, .links-footer a:focus-visible { outline: 3px solid #0c735d; outline-offset: 3px; }
+.links-account-float { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 5; width: max-content; max-width: calc(100vw - 20px); height: 46px; padding-inline: 15px; color: #bffff0; background: #123930f5; border: 1px solid #55cbb399; box-shadow: 0 10px 32px #0009; touch-action: none; cursor: grab; user-select: none; }
+.links-account-float:hover, .links-account-float--dragging { background: #1d5548; }
+.links-account-float--dragging { cursor: grabbing; }
+.links-register:focus-visible, .links-footer a:focus-visible { outline: 3px solid #0c735d; outline-offset: 3px; }
 .links-hive {
   display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 0 clamp(5px, .7vw, 12px);
-  padding-block: clamp(14px, 2vw, 24px) clamp(20px, 3vw, 42px);
+  padding-block: clamp(28px, 5vw, 64px) clamp(72px, 7vw, 96px);
 }
 .link-cell {
   --glint: #fff; --media-glow: #ffffffb0; --action-ink: #fff;
@@ -201,7 +250,9 @@ function leaveCard(event, id) {
   grid-column: span 2; min-width: 0; aspect-ratio: 1.05;
   position: relative; isolation: isolate;
   filter: drop-shadow(0 3px 3px #2355410d);
+  animation: hex-arrive .64s var(--cell-delay) cubic-bezier(.18,.72,.23,1) both;
 }
+@keyframes hex-arrive { from { opacity: 0; transform: translateY(28px) scale(.82); } to { opacity: 1; transform: none; } }
 .link-cell:nth-child(5) { grid-column: 2 / span 2; }
 .link-cell:nth-child(n+5) { margin-top: -13%; }
 .link-cell[data-tone="forest"] {
@@ -266,25 +317,22 @@ function leaveCard(event, id) {
 }
 @media (max-width: 640px) {
   .links-page { padding-inline: clamp(10px, 3.5vw, 21px); }
-  .links-bar { min-height: 64px; }
   .links-register { padding-inline: 10px; }
-  .links-motion { width: 38px; height: 38px; justify-content: center; }
-  .links-motion span { display: none; }
   .links-hive { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 5px; }
   .link-cell:nth-child(n+3) { margin-top: -13%; }
   .link-cell:nth-child(3n) { grid-column: 2 / span 2; }
   .link-cell:nth-child(3n+1) { grid-column: 1 / span 2; }
   .link-cell:nth-child(5) { grid-column: span 2; }
+  .link-cell:nth-child(7) { grid-column: 2 / span 2; }
   .link-cell__category { font-size: clamp(10px, 2.6vw, 13px); }
   .link-cell__caption h2 { font-size: clamp(15px, 3.9vw, 23px); }
   .link-cell__help p { min-width: 0; width: min(43vw, 210px); padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .link-cell__media img, .link-cell__arrow { transition: none; }
+  .link-cell, .links-stars i { animation: none; }
 }
 @media (max-width: 360px) {
-  .links-brand { gap: 5px; font-size: 18px; }
-  .links-brand img { width: 31px; height: 31px; }
   .links-register { gap: 4px; padding-inline: 8px; }
 }
 @media (pointer: coarse) {

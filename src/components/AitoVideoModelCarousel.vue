@@ -15,8 +15,10 @@ const dragging = ref(false)
 const visible = ref(false)
 const hoveredPreview = ref('')
 const focusedPreview = ref('')
+const pinnedPreview = ref('')
 const blocks = computed(() => looping.value ? [-1, 0, 1] : [0])
 const preview = computed(() => !props.active || reducedMotion.value || dragging.value ? '' : hoveredPreview.value || focusedPreview.value)
+const detailsKey = computed(() => dragging.value ? '' : hoveredPreview.value || focusedPreview.value || pinnedPreview.value)
 const cardIds = computed(() => props.cards.map(card => card.key || card.id).join('|'))
 let middle
 let motion
@@ -37,6 +39,12 @@ function setMiddle(element) {
   if (middle) resizeObserver?.observe(middle)
 }
 function previewKey(block, id) { return `${block}:${id}` }
+function chooseCard(block, item) {
+  if (props.disabled) return
+  const key = previewKey(block, item.id)
+  pinnedPreview.value = pinnedPreview.value === key ? '' : key
+  emit('select', item.id)
+}
 
 function syncLayout(centerSelection = false) {
   const element = viewport.value
@@ -69,7 +77,7 @@ function normalize() {
 function schedule() {
   clearTimeout(advanceTimer)
   if (!mounted || !props.active || !looping.value || !visible.value || document.hidden ||
-      reducedMotion.value || paused.value || hovering.value || focused.value || dragging.value || touching) return
+      reducedMotion.value || paused.value || hovering.value || focused.value || dragging.value || touching || pinnedPreview.value) return
   advanceTimer = setTimeout(() => move(1), 4400)
 }
 
@@ -138,11 +146,11 @@ function skipDragClick(event) {
 }
 
 function trackFocus(event) {
-  focused.value = event.target.matches('.model-carousel__card-action:focus-visible')
+  focused.value = Boolean(event.target.closest('.model-carousel__card') && event.target.matches(':focus-visible'))
 }
 
 function releaseFocus(event) {
-  if (!event.relatedTarget?.matches?.('.model-carousel__card-action:focus-visible')) focused.value = false
+  if (!event.relatedTarget?.closest?.('.model-carousel__card')) focused.value = false
 }
 
 function setFocusPreview(event, block, item) {
@@ -157,11 +165,12 @@ function syncMotion() {
 watch([cardIds, () => props.active], async () => {
   hoveredPreview.value = ''
   focusedPreview.value = ''
+  pinnedPreview.value = ''
   await nextTick()
   syncLayout(true)
   schedule()
 })
-watch([paused, hovering, focused, visible, dragging], schedule)
+watch([paused, hovering, focused, visible, dragging, pinnedPreview], schedule)
 onMounted(() => {
   mounted = true
   motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -208,31 +217,36 @@ onBeforeUnmount(() => {
           <article v-for="item in cards" :key="item.key || item.id" class="model-carousel__card"
             :class="{ 'model-carousel__card--selected': selectedId === item.id }"
             @pointerenter="$event.pointerType !== 'touch' && !dragging && (hoveredPreview = previewKey(block, item.id))"
-            @pointerleave="hoveredPreview = ''">
+            @pointerleave="hoveredPreview = ''" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (focusedPreview = '')" @click="chooseCard(block, item)">
             <AitoVideoModelPreview :files="item.preview" :fallback-position="item.poster" :type="item.type"
               :animate="preview === previewKey(block, item.id)" />
             <div class="model-carousel__content">
-              <div><span class="model-carousel__maker">{{ item.maker }}</span><h3>{{ item.name }}</h3></div>
-              <p>{{ item.summary }}</p>
+              <h3>{{ item.name }}</h3>
               <div class="model-carousel__meta">
                 <span v-if="item.perSecond" class="model-carousel__rate" title="Custo de referência do estúdio">A partir de {{ item.perSecond }}/s</span>
                 <span v-else class="model-carousel__rate">Preço sob consulta</span>
                 <span>{{ item.requirement }}</span>
               </div>
             </div>
+            <div v-if="detailsKey === previewKey(block, item.id)" class="model-carousel__details">
+              <small class="model-carousel__maker">{{ item.maker }}</small><h3>{{ item.name }}</h3>
+              <p>{{ item.summary }}</p>
+              <div class="model-carousel__badges"><q-badge v-for="tag in item.tags || []" :key="tag.id" :label="tag.label" :color="tag.color" /></div>
+              <label v-if="item.variants?.length > 1" class="model-carousel__variants" @pointerdown.stop @click.stop @keydown.left.stop @keydown.right.stop>
+                Modalidade
+                <select :aria-label="'Modalidade de ' + item.name" :value="item.id" :tabindex="block === 0 ? undefined : -1"
+                  :disabled="disabled" @change="emit('select', $event.target.value)">
+                  <option v-for="variant in item.variants" :key="variant.id" :value="variant.id">{{ variant.label }}</option>
+                </select>
+              </label>
+              <span class="model-carousel__rate">{{ item.perSecond ? 'A partir de ' + item.perSecond + '/s' : 'Preço sob consulta' }}</span>
+              <small>{{ item.requirement }}</small>
+            </div>
             <button type="button" class="model-carousel__card-action" :disabled="disabled" :tabindex="block === 0 ? undefined : -1"
               :aria-label="`Selecionar ${item.name}`" :aria-pressed="selectedId === item.id"
-              @focus="setFocusPreview($event, block, item)" @blur="focusedPreview = ''" @click="emit('select', item.id)">
-              <q-tooltip :delay="350">{{ item.summary }}</q-tooltip>
+              @focus="setFocusPreview($event, block, item)" @click.stop="chooseCard(block, item)">
               <q-icon :name="selectedId === item.id ? 'mdi-check-circle' : 'mdi-arrow-top-right'" size="18px" aria-hidden="true" />
             </button>
-            <label v-if="item.variants?.length > 1" class="model-carousel__variants" @pointerdown.stop @keydown.left.stop @keydown.right.stop>
-              Modalidade
-              <select :aria-label="'Modalidade de ' + item.name" :value="item.id" :tabindex="block === 0 ? undefined : -1"
-                :disabled="disabled" @change="emit('select', $event.target.value)">
-                <option v-for="variant in item.variants" :key="variant.id" :value="variant.id">{{ variant.label }}</option>
-              </select>
-            </label>
           </article>
         </div>
       </div>
@@ -257,15 +271,20 @@ onBeforeUnmount(() => {
 .model-carousel__track, .model-carousel__group { display: flex; width: max-content; gap: 8px; }
 .model-carousel__card { position: relative; display: flex; flex: 0 0 auto; flex-direction: column; width: clamp(min(200px, 100cqw), 29cqw, 270px); padding: 5px; border: 1px solid var(--aito-ai-line); border-radius: 12px; background: var(--aito-ai-surface); }
 .model-carousel__card--selected, .model-carousel__card:has(.model-carousel__card-action:not(:disabled):is(:hover, :focus-visible)) { border-color: var(--aito-ai-accent-strong); background: var(--aito-ai-panel); }
-.model-carousel__content { display: grid; flex: 1; grid-template-rows: auto 1fr auto; gap: 5px; padding: 7px 6px 5px; }
+.model-carousel__content { display: grid; flex: 1; grid-template-rows: auto auto; gap: 6px; padding: 7px 6px 5px; }
 .model-carousel__maker { color: var(--aito-ai-muted); font-size: .74rem; }
 .model-carousel__content h3 { margin: 2px 0 0; font-size: .97rem; line-height: 1.2; font-weight: 710; overflow-wrap: anywhere; }
 .model-carousel__content p { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--aito-ai-muted); font-size: .79rem; line-height: 1.35; }
+.model-carousel__details { position: absolute; inset: 5px; z-index: 2; display: flex; flex-direction: column; gap: 5px; padding: 8px 30px 8px 8px; overflow: auto; border-radius: 8px; color: var(--aito-ai-text); background: var(--aito-ai-panel); box-shadow: inset 0 0 0 1px var(--aito-ai-line); }
+.model-carousel__details h3 { margin: 0; font-size: .94rem; line-height: 1.2; }
+.model-carousel__details p { margin: 0; font-size: .76rem; line-height: 1.4; color: var(--aito-ai-muted); }
+.model-carousel__badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.model-carousel__badges .q-badge { white-space: normal; font-size: .65rem; }
 .model-carousel__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; color: var(--aito-ai-accent); font-size: .72rem; }
 .model-carousel__rate { padding: 2px 5px; border-radius: 4px; color: var(--aito-ai-gold); background: var(--aito-ai-gold-soft); font-weight: 650; }
 .model-carousel__variants { position: relative; display: grid; gap: 3px; margin: 0 6px 7px; font-size: .72rem; color: var(--aito-ai-muted); }
 .model-carousel__variants select { min-width: 0; width: 100%; min-height: 32px; padding: 2px 5px; border: 1px solid var(--aito-ai-line); border-radius: 5px; background: var(--aito-ai-surface); color: var(--aito-ai-text); font: inherit; }
-.model-carousel__card-action { position: absolute; inset: 0; display: flex; justify-content: flex-end; align-items: flex-start; padding: 10px; border: 0; border-radius: inherit; color: var(--aito-ai-text); background: transparent; cursor: pointer; }
+.model-carousel__card-action { position: absolute; top: 5px; right: 5px; z-index: 3; display: flex; justify-content: flex-end; align-items: flex-start; padding: 5px; border: 0; border-radius: inherit; color: var(--aito-ai-text); background: transparent; cursor: pointer; }
 .model-carousel__card-action:focus-visible { outline: 2px solid var(--aito-ai-purple); outline-offset: -2px; }
 .model-carousel__card-action :deep(.q-icon) { width: 27px; height: 27px; border-radius: 7px; background: var(--aito-ai-overlay); }
 html[data-aito-ia-theme='light'] .model-carousel__card-action :deep(.q-icon) { background: var(--aito-ai-panel); }

@@ -6,6 +6,7 @@ import AitoStickerWorkshop from './AitoStickerWorkshop.vue'
 const props = defineProps({
   studio: { type: String, required: true },
   signedIn: Boolean,
+  adminMode: Boolean,
   accountId: String,
   walletId: String,
   access: { type: Function, required: true },
@@ -40,6 +41,7 @@ function creatingChanged(value) {
 
 <template>
   <section class="studio-tools" aria-label="Ferramentas do estúdio">
+    <slot name="project" />
     <div class="studio-tools__panels" :inert="creating">
       <q-expansion-item v-model="reelsOpen" class="studio-tools__panel" :dark="dark" icon="mdi-instagram" label="Baixar Reels">
         <AitoReelDownloader v-if="reelsOpen && active" :signed-in="signedIn" :account-id="accountId" :wallet-id="walletId" :access="access"
@@ -53,7 +55,7 @@ function creatingChanged(value) {
     </div>
     <div ref="workshop" class="studio-tools__workshop">
       <AitoStickerWorkshop :studio="studio" :sources="sources" :initial="reelSource" :signed-in="signedIn"
-        :account-id="accountId" :wallet-id="walletId" :access="access"
+        :account-id="accountId" :wallet-id="walletId" :access="access" :admin-mode="adminMode" :dark="dark"
         @login="emit('login')" @wallet="emit('wallet')" @charged="emit('balance')" @busy="creatingChanged"
         @scene="emit('scene', $event)" @reference="emit('reference', $event)" />
     </div>
