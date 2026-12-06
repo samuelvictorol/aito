@@ -3,6 +3,7 @@ import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { youtubeEmbedUrl, landingVideoSource } from '../src/services/landingVideoSources.js'
 import { landingVideoPages } from '../src/data/landingVideoSlots.js'
+import { helpIndex, helpTopics } from '../src/data/aitoHelp.js'
 
 const id = 'uOTy7V6n_WU'
 const fallback = '/videos/presentation.mp4'
@@ -38,11 +39,26 @@ test('the AitoCodex presentation accepts only its published local file or a YouT
 test('each labeled landing slot is wired to a unique public monitor', async () => {
   const files = ['pages/AitoLanding3DPage.vue', 'pages/WhatsAppBotBuilderProductPage.vue', 'components/DesktopSolutionFeatures.vue',
     'pages/AitoTokensPage.vue', 'pages/AitoLearnLaunchPage.vue', 'pages/AitoCodexLandingPage.vue', 'pages/AitoAffiliateLandingPage.vue',
-    'components/AitoCodexInstallVideo.vue']
+    'components/AitoCodexInstallVideo.vue', 'data/aitoHelp.js']
   const sources = (await Promise.all(files.map(file => readFile(new URL('../src/' + file, import.meta.url), 'utf8')))).join('\n')
   const ids = landingVideoPages.flatMap(page => page.slots.map(slot => slot.id))
   assert.equal(ids.length, new Set(ids).size)
   for (const id of ids) assert.equal(sources.split(id).length - 1, 1, id)
+})
+
+test('each help guide and index has an independent admin video slot above its heading', async () => {
+  const help = await readFile(new URL('../src/pages/AitoHelpPage.vue', import.meta.url), 'utf8')
+  const configured = landingVideoPages.filter(page => page.path.startsWith('/ajuda')).map(page => page.slots[0])
+  assert.deepEqual(configured.map(slot => slot.id), [helpIndex.videoSlot, ...helpTopics.map(topic => topic.videoSlot)])
+  assert.ok(configured.every(slot => slot.anchor === 'tutorial'))
+  assert.match(help, /id="tutorial"[\s\S]*?<LandingVideoMonitor[\s\S]*?:video-slot="topic\?\.videoSlot \|\| helpIndex.videoSlot"[\s\S]*?<h1>/)
+  for (const topic of helpTopics) {
+    const screenshot = await readFile(new URL('../public' + topic.screenshot, import.meta.url))
+    assert.equal(screenshot.readUInt32BE(16), topic.screenshotWidth)
+    assert.equal(screenshot.readUInt32BE(20), topic.screenshotHeight)
+    assert.equal(landingVideoSource({ [topic.videoSlot]: watch }, topic.videoSlot, ''), watch)
+    assert.equal(landingVideoSource({ [topic.videoSlot]: null }, topic.videoSlot, ''), '')
+  }
 })
 
 test('both Codex dialogs reuse the same configurable installation monitor', async () => {

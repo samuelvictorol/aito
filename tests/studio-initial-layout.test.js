@@ -24,19 +24,33 @@ test('explicit selection of a new tool closes its fixed composer', async () => {
   assert.match(video, /function selectEditorTab\(value\)\s*\{\s*const previousTool = activeTool.value/)
   assert.match(video, /function selectStudioTool\(id\)\s*\{\s*const previousTool = activeTool.value/)
   assert.match(video, /@update:model-value="selectEditorTab"/)
-  assert.match(video, /@click="selectStudioTool\(item.id\)/)
+  assert.match(video, /<AitoStudioToolRail[^>]*@select="selectStudioTool"/)
 })
 
-test('navigation stays sticky above reference galleries on mobile and toolbar uses footer material', async () => {
+test('navigation stays sticky above reference galleries at every viewport and toolbar uses footer material', async () => {
   const video = await read('AitoIAVideoStudioPage')
   const theme = await readFile(new URL('../src/css/aitoia-theme.css', import.meta.url), 'utf8')
-  assert.match(video, /'video-studio__grid--references': composerVisible/)
-  assert.match(video, /\.video-studio__grid--references > :is\(\.video-studio__tabs, \.video-studio__generation-toolbar\) \{ position: static; \}/)
-  assert.match(video, /@media \(max-width: 900px\)[\s\S]*?\.video-studio__grid--references > :is\(\.video-studio__tabs, \.video-studio__generation-toolbar\) \{ position: sticky; \}/)
+  assert.match(video, /'video-studio__grid--references': referenceGalleriesVisible/)
+  assert.doesNotMatch(video, /\.video-studio__grid--references[^\n]*position: static/)
+  assert.match(video, /\.video-studio__tabs\s*\{[^}]*position: sticky;[^}]*z-index: 32/)
+  assert.match(video, /\.video-studio__generation-toolbar\s*\{[^}]*position: sticky;[^}]*z-index: 31/)
   assert.match(video, /class="video-studio__generation-toolbar aito-ai-theme-inverse"/)
   assert.match(theme, /\.video-studio__generation-toolbar\s*\{[^}]*--aito-glass-float: var\(--aito-glass-footer, var\(--aito-ai-surface\)\)/)
   assert.match(video, /<label>Descrição<textarea :value="componentForm.prompt"/)
   assert.doesNotMatch(video, /Descrição ou prompt/)
+})
+
+test('fullscreen composer and remake share the tool rail; the half-open composer does not duplicate it', async () => {
+  const video = await read('AitoIAVideoStudioPage')
+  const footer = await readFile(new URL('../src/components/AitoStudioGenerationFooter.vue', import.meta.url), 'utf8')
+  const remake = await readFile(new URL('../src/components/AitoStudioVideoRemake.vue', import.meta.url), 'utf8')
+  const rail = await readFile(new URL('../src/components/AitoStudioToolRail.vue', import.meta.url), 'utf8')
+  assert.match(footer, /v-if="fullscreen && \$slots.navigation"[\s\S]*?<slot name="navigation"/)
+  assert.match(remake, /<template #navigation><slot name="navigation"/)
+  assert.equal((video.match(/@select="selectFullscreenStudioTool"/g) || []).length, 2)
+  assert.match(video, /async function selectFullscreenStudioTool\(id\)[\s\S]*?await nextTick\(\)[\s\S]*?composerOpen.value = true\s+composerFullscreen.value = true/)
+  assert.match(rail, /v-grab-scroll/)
+  assert.match(rail, /element.scrollBy\(\{ left: distance/)
 })
 
 test('video master and both remake panels start expanded and expose accessible manual collapse controls', async () => {

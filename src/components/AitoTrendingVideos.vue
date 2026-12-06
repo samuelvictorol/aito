@@ -6,7 +6,7 @@ import AitoTrendingVideoCard from './AitoTrendingVideoCard.vue'
 import AitoDeviceMediaDownload from './AitoDeviceMediaDownload.vue'
 import { downloadTrendingVideo } from 'src/services/aitoTrendingVideos'
 
-const props = defineProps({ signedIn: Boolean, disabled: Boolean, importingId: String })
+const props = defineProps({ signedIn: Boolean, disabled: Boolean, importingId: String, remake: Boolean })
 const emit = defineEmits(['recreate', 'login'])
 const expanded = ref(true)
 const showAll = ref(false)
@@ -148,7 +148,7 @@ function downloadVideo(item) {
       </q-card>
     </q-dialog>
     <q-dialog :model-value="Boolean(confirmItem)" @update:model-value="value => { if (!value) confirmItem = null }">
-      <q-card class="aito-trending__confirm aito-ai-theme"><q-card-section><div class="text-h6">Recriar vídeo?</div><p>Adicionar {{ confirmItem?.title }} como mídia ao projeto atual?</p></q-card-section><q-card-actions align="right"><q-btn flat no-caps label="Cancelar" @click="confirmItem = null" /><q-btn color="teal-7" no-caps label="Confirmar" :disable="signedIn && (disabled || Boolean(importingId))" @click="confirmRecreate" /></q-card-actions></q-card>
+      <q-card class="aito-trending__confirm aito-ai-theme"><q-card-section><div class="text-h6">Recriar vídeo?</div><p v-if="remake">Salvar {{ confirmItem?.title }} nas cenas do projeto e selecionar como vídeo-base para refazer? Você poderá confirmar a divisão antes de gerar.</p><p v-else>Adicionar {{ confirmItem?.title }} como mídia ao projeto atual?</p></q-card-section><q-card-actions align="right"><q-btn flat no-caps label="Cancelar" @click="confirmItem = null" /><q-btn color="teal-7" no-caps label="Confirmar" :disable="signedIn && (disabled || Boolean(importingId))" @click="confirmRecreate" /></q-card-actions></q-card>
     </q-dialog>
     <AitoDeviceMediaDownload ref="deviceDownload" />
   </details>

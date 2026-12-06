@@ -134,7 +134,7 @@ function revealSection(element) {
   if (!element?.isConnected || !element.getClientRects().length || document.visibilityState === 'hidden') return
   element.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
-defineExpose({ addProjectReference })
+defineExpose({ addProjectReference, chooseFile, sourceLocked })
 
 function pendingScene(scene) {
   if (!scene.job?.id && !scene.submittedAt) return null
@@ -676,6 +676,7 @@ onBeforeUnmount(() => {
   <section class="aito-remake" aria-label="Refazer vídeos">
     <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" title="Refazer vídeos" icon="mdi-movie-roll" model-note
       :subtitle="action?.kind === 'split' ? 'Dividindo o vídeo…' : selectedFile?.name" @interact="emit('interact')">
+      <template #navigation><slot name="navigation" /></template>
       <template #action>
         <button v-if="!projectScope && !blocked" class="aito-remake__cta" type="button" @click="emit('login')">
           <q-icon name="mdi-login" size="18px" /> Entrar

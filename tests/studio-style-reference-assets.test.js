@@ -29,3 +29,25 @@ test('Trending Aito is above the styles and both references can save a scene in 
   assert.match(page, /media: linkedGiphyScene\(scene\) \|\| unavailableScene\(scene\) \? undefined/)
   assert.match(page, /resolveGiphyScene\(id, \{ type: source.type, post, loadApiKey/)
 })
+
+test('style references start as a draggable carousel and can display the entire gallery', async () => {
+  const source = await readFile(new URL('../src/components/AitoMarketingStyles.vue', import.meta.url), 'utf8')
+  assert.match(source, /const showAll = ref\(false\)/)
+  assert.match(source, /v-grab-scroll class="style-guide__grid"/)
+  assert.match(source, /showAll \? 'Ver carrossel' : 'Ver todos'/)
+  assert.match(source, /\.style-guide__grid--all\s*\{[^}]*grid-auto-flow:row/)
+  assert.match(source, /@click="copyStyle\(style\)"/)
+})
+
+test('remake mode shows Trending and GIPHY and can select a source without running a paid generation', async () => {
+  const page = await readFile(new URL('../src/pages/AitoIAVideoStudioPage.vue', import.meta.url), 'utf8')
+  const remake = await readFile(new URL('../src/components/AitoStudioVideoRemake.vue', import.meta.url), 'utf8')
+  const giphy = await readFile(new URL('../src/components/AitoGiphyGallery.vue', import.meta.url), 'utf8')
+  assert.match(page, /const referenceGalleriesVisible = computed\(\(\) => tab.value === 'ai' && \(composerVisible.value \|\| remakeMode.value\)\)/)
+  assert.match(page, /:remake="remakeMode"[\s\S]*?addTrendingScene\(id, remakeMode\)/)
+  assert.match(page, /:preserve-animation="remakeMode"/)
+  assert.match(page, /remakeEditor.value\?\.chooseFile\(remakeFile\)/)
+  assert.match(page, /remakeEditor.value\?\.chooseFile\(file\)/)
+  assert.match(remake, /defineExpose\(\{ addProjectReference, chooseFile, sourceLocked \}\)/)
+  assert.match(giphy, /if \(scene \|\| props.preserveAnimation\)[\s\S]*?prepareGiphyScene\(file/)
+})

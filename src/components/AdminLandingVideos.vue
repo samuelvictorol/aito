@@ -122,7 +122,7 @@ onBeforeUnmount(() => controller.abort())
 <template>
   <section class="site-videos" aria-labelledby="site-videos-title">
     <header class="site-videos__header">
-      <div><h2 id="site-videos-title">Vídeos das landing pages</h2><p>Escolha o vídeo de cada monitor. A demonstração do AitoCodex aceita um link do YouTube ou uma gravação sua.</p></div>
+      <div><h2 id="site-videos-title">Vídeos do site e dos guias de ajuda</h2><p>Escolha o vídeo de cada monitor, incluindo os tutoriais de Chat, Vídeo e Marketing. A demonstração do AitoCodex aceita um link do YouTube ou uma gravação sua.</p></div>
       <q-btn flat round icon="mdi-refresh" aria-label="Recarregar vídeos" :loading="loading" :disable="saving || publishing" @click="reload" />
     </header>
     <q-banner v-if="error" rounded class="site-videos__error" role="alert">{{ error }}</q-banner>

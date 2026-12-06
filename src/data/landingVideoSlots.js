@@ -33,4 +33,16 @@ export const landingVideoPages = [
   { title: 'AitoLearn', path: '/aitolearn', slots: [
     { id: 'aitolearn-preview', section: 'Aula demonstrativa · A plataforma', anchor: 'metodo' },
   ] },
+  { title: 'Ajuda da Aito IA', path: '/ajuda', slots: [
+    { id: 'help-overview', section: 'Apresentação dos guias', anchor: 'tutorial' },
+  ] },
+  { title: 'Ajuda · Chat Aito IA', path: '/ajuda/chat', slots: [
+    { id: 'help-chat', section: 'Tutorial do Chat Aito IA', anchor: 'tutorial' },
+  ] },
+  { title: 'Ajuda · Estúdio de Vídeo', path: '/ajuda/video', slots: [
+    { id: 'help-video', section: 'Como criar e refazer vídeos com IA', anchor: 'tutorial' },
+  ] },
+  { title: 'Ajuda · Estúdio de Marketing', path: '/ajuda/marketing', slots: [
+    { id: 'help-marketing', section: 'Como criar posts, stories e capas de Reels com IA', anchor: 'tutorial' },
+  ] },
 ]

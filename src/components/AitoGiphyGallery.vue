@@ -15,6 +15,7 @@ const props = defineProps({
   active: { type: Boolean, default: true },
   saveScenes: Boolean,
   sceneDisabled: Boolean,
+  preserveAnimation: Boolean,
 })
 const emit = defineEmits(['login', 'open', 'source', 'scene'])
 const query = ref('')
@@ -161,7 +162,7 @@ async function pick(item = chosen.value, destination = 'source', fromCard = fals
     // Saving a scene is independent from the current AI reference slots. Prefer the
     // original MP4 so the animation and, for Clips, its sound survive import.
     let file = await downloadGiphyMedia(item, { imageOnly: !scene && props.referenceFormat === 'image', clipOnly: selectedSource?.type === 'clip', signal: controller.signal })
-    if (scene) {
+    if (scene || props.preserveAnimation) {
       if (controller.signal.aborted || !access.current() || blocked()) return
       file = await prepareGiphyScene(file, { post: access.post, signal: controller.signal })
     } else if (props.referenceFormat === 'video' && file.type === 'image/gif') {

@@ -8,6 +8,7 @@ defineProps({
   disabled: Boolean,
   disabledReason: String,
   sceneDisabled: Boolean,
+  preserveAnimation: Boolean,
   format: { type: String, default: 'image', validator: value => ['image', 'video'].includes(value) },
 })
 const emit = defineEmits(['login', 'source', 'open', 'scene'])
@@ -23,7 +24,7 @@ const galleryActive = ref(true)
       <button class="giphy-references__explore" type="button" @click.stop.prevent="emit('open')">Ver Tudo <q-icon name="mdi-arrow-top-right" size="16px" aria-hidden="true" /></button>
       <q-icon class="giphy-references__chevron" name="mdi-chevron-down" size="22px" aria-hidden="true" />
     </summary>
-    <AitoGiphyGallery :access="access" :signed-in="signedIn" :reference-format="format"
+    <AitoGiphyGallery :access="access" :signed-in="signedIn" :reference-format="format" :preserve-animation="preserveAnimation"
       :disabled="disabled" :disabled-reason="disabledReason" :active="galleryActive" save-scenes :scene-disabled="sceneDisabled"
       @login="emit('login')" @source="emit('source', $event)" @scene="emit('scene', $event)" />
   </details>

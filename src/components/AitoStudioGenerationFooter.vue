@@ -39,6 +39,9 @@ function toggleFields() {
           </div>
         </div>
       </div>
+      <div v-if="fullscreen && $slots.navigation" class="video-studio__composer-navigation aito-ai-theme-inverse">
+        <slot name="navigation" />
+      </div>
       <div v-show="open" :id="fieldsId" class="video-studio__composer-fields">
         <slot />
         <p v-if="modelNote" class="video-studio__composer-note"><q-icon name="mdi-information-outline" size="18px" /> Formato, resolução, duração e referências disponíveis variam conforme o modelo e a modalidade selecionados.</p>
@@ -66,6 +69,7 @@ function toggleFields() {
 .video-studio__composer--full { --composer-content-width: 1024px; top: var(--video-header-height, 64px); visibility: visible; }
 .video-studio__composer--full .video-studio__composer-inner { display: flex; flex-direction: column; height: 100%; }
 .video-studio__composer--full .video-studio__composer-bar { flex: none; padding-block: clamp(10px, 2vh, 22px); }
+.video-studio__composer-navigation { flex: none; width: min(var(--composer-content-width), calc(100% - 20px)); min-width: 0; margin: 8px auto 0; padding: 5px; border: 1px solid var(--aito-glass-stroke, var(--aito-ai-line)); border-radius: 999px; overflow: hidden; background: var(--aito-glass-footer, var(--aito-ai-surface)); box-shadow: var(--aito-glass-control-shadow); }
 .video-studio__composer--full .video-studio__composer-fields { flex: 1; align-content: start; min-height: 0; max-height: none; padding-block: 18px 30px; gap: 16px; }
 .video-studio__composer--full .video-studio__composer-toggle strong { font-size: clamp(1.1rem, 3vw, 1.8rem); }
 .video-studio__composer-action :deep(button) { min-height: 44px; max-width: 100%; line-height: 1.25; }

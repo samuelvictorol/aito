@@ -13,7 +13,7 @@
   <AitoGuestRecharge v-if="!affiliateWorkspace" :enabled="Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
   <AdminProviderAlert v-if="route.meta.requiresAuth === 'admin'" />
   <AitoSupportShortcut v-if="showSupportShortcut" :signed-in="customerSession" />
-  <div v-if="canPromoteInstall && !inlineInstall" ref="floatingInstall" class="aito-install-button" :class="{ 'aito-install-button--workspace': route.name?.startsWith('aito-ia') }" :style="installPosition ? { left: `${installPosition.x}px`, top: `${installPosition.y}px`, right: 'auto' } : undefined">
+  <div v-if="canPromoteInstall && !inlineInstall" ref="floatingInstall" class="aito-install-button" :class="{ 'aito-install-button--workspace': route.name?.startsWith('aito-ia'), 'aito-install-button--video': route.name === 'aito-ia-video-studio' }" :style="installPosition ? { left: `${installPosition.x}px`, top: `${installPosition.y}px`, right: 'auto' } : undefined">
     <button type="button" class="aito-install-grip" aria-label="Mover botão Instalar Aito IA" @pointerdown="startInstallDrag" @pointermove="moveInstallDrag" @pointerup="endInstallDrag" @pointercancel="endInstallDrag" @lostpointercapture="endInstallDrag" @keydown="moveInstallWithKeyboard"><q-icon name="mdi-drag-vertical" size="18px" /></button>
     <button type="button" class="aito-install-action" @click="installOpen = true"><q-icon name="mdi-download-box-outline" size="18px" /> Instalar Aito IA</button><button type="button" class="aito-install-close" aria-label="Ocultar botão Instalar Aito IA" @click="installDismissed = true"><q-icon name="mdi-close" size="16px" /></button>
   </div>
@@ -162,6 +162,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .aito-install-button { position: fixed; top: calc(72px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 40; display: flex; align-items: stretch; border: 1px solid #5ead9e; border-radius: .55rem; background: #0c2a28; color: #c0fcf0; cursor: pointer; font: inherit; font-size: .75rem; }
+.aito-install-button--video { z-index: 30; } /* Keep both sticky studio toolbars clickable while scrolling. */
 .aito-install-grip { display:flex; align-items:center; justify-content:center; padding:0 3px; border:0; border-right:1px solid currentColor; background:transparent; color:inherit; touch-action:none; cursor:grab; }
 .aito-install-grip:active { cursor:grabbing; }
 .aito-install-action, .aito-install-close { display: flex; align-items: center; gap: .4rem; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }

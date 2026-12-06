@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { helpFaq, helpIndex, helpModelFamilies, helpTopics } from 'src/data/aitoHelp'
 import { videoCatalog, videoModelPreview } from 'src/data/aitoiaVideoCatalog'
+import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
 
 const $q = useQuasar()
 const props = defineProps({ guideId: { type: String, default: '' } })
@@ -41,6 +42,13 @@ async function copyExample() {
     <header class="aito-help__nav"><router-link to="/ajuda" class="aito-help__brand"><img src="/aito-logo-restored.png" alt="" width="33" height="33" /><strong>Aito IA <span>/ Ajuda</span></strong></router-link><router-link :to="topic?.route || '/'" class="aito-help__back"><q-icon :name="topic?.icon || 'mdi-message-text-outline'" /> Abrir {{ topic?.label || 'Chat Aito IA' }}<q-icon name="mdi-arrow-top-right" /></router-link></header>
     <main class="aito-help__content">
       <section class="aito-help__hero">
+        <div id="tutorial" class="aito-help__tutorial">
+          <LandingVideoMonitor :key="topic?.videoSlot || helpIndex.videoSlot" :video="null" :video-slot="topic?.videoSlot || helpIndex.videoSlot"
+            :title="topic ? `Tutorial: ${topic.label}` : 'Apresentação dos guias da Aito IA'" eyebrow="AITO IA · TUTORIAL"
+            :headline="topic?.label || 'Conheça a Aito IA'" description="Aprenda a usar os recursos da Aito IA.">
+            <template v-if="topic" #cover><img class="aito-help__tutorial-cover" :src="topic.screenshot" :alt="topic.alt" :width="topic.screenshotWidth" :height="topic.screenshotHeight" /></template>
+          </LandingVideoMonitor>
+        </div>
         <h1>{{ topic?.heading || helpIndex.heading }}</h1>
         <p>{{ topic?.intro || helpIndex.description }}</p>
         <nav v-if="topic" class="aito-help__topics" aria-label="Guias por ferramenta">
@@ -48,7 +56,7 @@ async function copyExample() {
         </nav>
         <nav v-else class="aito-help__index" aria-label="Escolha um guia">
           <router-link v-for="item in helpTopics" :key="item.id" :to="'/ajuda/' + item.id">
-            <img :src="item.screenshot" alt="" width="480" height="270" />
+            <img :src="item.screenshot" alt="" :width="item.screenshotWidth" :height="item.screenshotHeight" />
             <span><small>{{ item.label }}</small><strong>{{ item.heading }}</strong></span>
           </router-link>
         </nav>
@@ -59,7 +67,7 @@ async function copyExample() {
         <div class="aito-help__tour">
           <div class="aito-help__screen">
             <div class="aito-help__browser-bar"><i /><i /><i /><span>aitosoftwares.com{{ topic.route === '/' ? '' : topic.route }}</span><button type="button" @click="imageOpen = true" aria-label="Ampliar print da tela"><q-icon name="mdi-arrow-expand-all" /></button></div>
-            <button type="button" class="aito-help__screenshot" @click="imageOpen = true" aria-label="Abrir print da tela em tamanho maior"><img :src="topic.screenshot" :alt="topic.alt" width="1280" height="900" loading="lazy" /><span class="aito-help__spotlight" :class="`aito-help__spotlight--${topic.steps[step].area}`">{{ step + 1 }}</span></button>
+            <button type="button" class="aito-help__screenshot" @click="imageOpen = true" aria-label="Abrir print da tela em tamanho maior"><img :src="topic.screenshot" :alt="topic.alt" :width="topic.screenshotWidth" :height="topic.screenshotHeight" loading="lazy" /><span class="aito-help__spotlight" :class="`aito-help__spotlight--${topic.steps[step].area}`">{{ step + 1 }}</span></button>
             <small>Print da interface. Os exemplos são ilustrativos; os modelos e controles podem evoluir.</small>
           </div>
           <div class="aito-help__tour-steps"><button v-for="(item, index) in topic.steps" :key="item.title" type="button" :aria-pressed="step === index" @click="step = index"><span>{{ String(index + 1).padStart(2, '0') }}</span><div><strong>{{ item.title }}</strong><p>{{ item.text }}</p></div><q-icon v-if="step === index" name="mdi-arrow-left" /></button><router-link :to="topic.route">Experimentar na ferramenta <q-icon name="mdi-arrow-right" /></router-link></div>
@@ -79,7 +87,7 @@ async function copyExample() {
           <p v-if="!models.length" class="aito-help__empty">Nenhum modelo corresponde à busca.</p>
         </template>
         <template v-else-if="active === 'chat'"><div class="aito-help__family-grid"><article v-for="family in helpModelFamilies" :key="family.name"><q-icon name="mdi-creation-outline" /><h3>{{ family.name }}</h3><strong>{{ family.task }}</strong><p>{{ family.tip }}</p></article></div><p class="aito-help__model-note">A família é uma orientação inicial, não um limite de uso. Confira o nome completo, os recursos e o esforço disponíveis no seletor do Chat.</p></template>
-        <article v-else class="aito-help__marketing-model"><q-icon name="mdi-image-edit-outline" /><div><h3>Geração e edição de imagens OpenAI</h3><p>Use para anúncios, peças de redes sociais, imagens com referências e variações visuais. No marketing, comece pelo formato e pela identidade da marca; para animação e clipes, abra o Estúdio de Vídeo.</p><p>Revise textos, detalhes do produto e elementos de marca na prévia antes de publicar.</p></div></article>
+        <article v-else class="aito-help__marketing-model"><q-icon name="mdi-image-edit-outline" /><div><h3>Modelos de geração e edição de imagens</h3><p>Selecione um modelo disponível no Estúdio de Marketing para anúncios, peças de redes sociais, imagens com referências e variações visuais. Comece pelo formato e pela identidade da marca; para animação e clipes, abra o Estúdio de Vídeo.</p><p>Revise textos, detalhes do produto e elementos de marca na prévia antes de publicar.</p></div></article>
       </section>
 
       <section v-if="topic" class="aito-help__example" aria-labelledby="help-example"><div><span class="aito-help__eyebrow">04 / Saia da página em branco</span><h2 id="help-example">Monte seu primeiro pedido</h2><p>Personalize o exemplo e copie para {{ topic.label }}. Esta prévia não faz uma geração.</p><label>Quero<select v-model="exampleGoal"><option>Apresentar um produto</option><option>Divulgar um serviço</option><option>Explicar uma ideia</option><option>Convidar para um lançamento</option></select></label><label>Sobre<input v-model="exampleProduct" maxlength="140" placeholder="Nome ou descrição do produto" /></label></div><div class="aito-help__example-output"><p>{{ example }}</p><button type="button" @click="copyExample"><q-icon name="mdi-content-copy" /> Copiar exemplo</button></div></section>
@@ -101,6 +109,10 @@ async function copyExample() {
 .aito-help__back { padding: 9px 12px; border: 1px solid #bed8cc; border-radius: 9px; font-size: .78rem; font-weight: 700; }
 .aito-help__content { max-width: 1240px; padding: 0 24px; margin: auto; }
 .aito-help__hero { padding: 69px 0 54px; text-align: center; }
+.aito-help__tutorial { width:min(780px,100%); margin:0 auto 36px; scroll-margin-top:20px; }
+.aito-help__tutorial :deep(.video-monitor) { filter:drop-shadow(0 16px 24px #143b3029); }
+.aito-help__tutorial :deep(.video-monitor__screen) { aspect-ratio:16/9; }
+.aito-help__tutorial-cover { display:block; width:100%; height:100%; object-fit:contain; background:#e0f5ef; }
 .aito-help__eyebrow { display: inline-flex; align-items: center; gap: 7px; color: #157760; font-size: .67rem; font-weight: 750; text-transform: uppercase; letter-spacing: .13em; }
 .aito-help__hero h1 { margin: 22px 0 18px; font-size: clamp(2.15rem, 5.3vw, 4.35rem); letter-spacing: -.055em; line-height: 1.09; font-weight: 780; }
 .aito-help__hero h1 { max-width: 21ch; margin-inline: auto; }
