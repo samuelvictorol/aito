@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { onMounted, onBeforeUnmount, ref, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMeta } from 'quasar'
 import { api } from 'boot/axios'
@@ -12,6 +12,11 @@ useMeta({ title: 'Recarga do projeto · AitoTokens', meta: {
 } })
 const number = new Intl.NumberFormat('pt-BR')
 const offers = ref(null)
+const projectLogo = computed(() => {
+  if (offers.value?.logoId) return api.getUri({ url: '/files/' + encodeURIComponent(offers.value.logoId) })
+  const name = String(offers.value?.title || '').normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toLowerCase()
+  return name === 'eletronogueira' ? '/eletronogueira.png' : '/aitotokens.svg'
+})
 const selected = ref(null)
 const order = ref(null)
 const loading = ref(false)
@@ -73,9 +78,10 @@ async function buy() {
     if (session !== current) return
     const url = safeReceiptUrl(result.url)
     if (!url || !result.orderNsu) throw Error('checkout')
-    order.value = { orderNsu: result.orderNsu, url, status: 'pending' }
+    order.value = { orderNsu: result.orderNsu, status: 'pending' }
     checkError.value = ''
     try { if (current.storageKey) sessionStorage.setItem(current.storageKey, result.orderNsu) } catch { /* Optional. */ }
+    window.location.assign(url)
   } catch (cause) {
     if (session === current) error.value = cause.response?.data?.message || 'Não foi possível gerar o pagamento.'
   } finally { if (session === current) buying.value = false }
@@ -124,7 +130,7 @@ onBeforeUnmount(() => {
     <header><img src="/aito-logo-restored.png" width="34" height="34" alt="" /> AitoSoftwares</header>
     <section aria-labelledby="recharge-title">
       <div class="project-recharge__heading">
-        <img src="/aitotokens.svg" width="52" height="52" alt="" />
+        <img :src="projectLogo" class="project-mark" width="88" height="88" :alt="offers?.title || ''" />
         <div><h1 id="recharge-title">Recarregar AitoTokens</h1><p v-if="offers">{{ offers.title }}</p></div>
       </div>
       <p v-if="loading" role="status"><q-spinner /> Consultando carteira…</p>
@@ -146,7 +152,6 @@ onBeforeUnmount(() => {
           <template v-if="order.status === 'pending'">
             <strong>Aguardando pagamento</strong>
             <p>Os créditos entram na carteira de {{ offers.title }} após a confirmação da InfinitePay.</p>
-            <a v-if="order.url" :href="order.url" target="_blank" rel="noopener noreferrer">Pagar na InfinitePay <q-icon name="mdi-open-in-new" /></a>
             <q-btn flat no-caps icon="mdi-refresh" label="Verificar pagamento" :loading="checking" @click="checkOrder" />
           </template>
           <strong v-else-if="order.credited">Recarga confirmada · {{ number.format(order.approximateTokens) }} AitoTokens creditados</strong>
@@ -174,9 +179,9 @@ onBeforeUnmount(() => {
 .project-recharge input { accent-color: #07816a; }
 .project-recharge label strong { display: block; font-size: 1.25rem; line-height: 1.2; }
 .project-recharge label b { grid-column: 2; color: #125b4c; }
-.project-recharge__pay { color: #082f25; background: linear-gradient(135deg,#c3f3e3,#7ad9bc); }
+.project-mark { width: clamp(64px, 12vw, 96px); height: clamp(64px, 12vw, 96px); object-fit: contain; border-radius: 18%; }
+.project-recharge__pay { width: 100%; min-height: 54px; font-size: 1.1rem; font-weight: 700; color: #082f25; background: linear-gradient(135deg,#c3f3e3,#7ad9bc); }
 .project-recharge__status, .project-recharge__notice { margin: 1rem 0; padding: 1rem; border-radius: .75rem; background: #e1f6ef; }
-.project-recharge__status a { color: #184f43; font-weight: 700; display: inline-block; padding: .65rem 0; margin-right: 1rem; }
 .project-recharge label b { display: grid; font-size: 1.25rem; }
 .project-recharge label b small { font-size: .73rem; font-weight: 550; }
 </style>
