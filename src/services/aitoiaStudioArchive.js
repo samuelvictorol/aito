@@ -1,11 +1,13 @@
 import { readAitoProjectZip, zipAitoIAFiles } from './aitoiaArchive.js'
 import { marketingFormats } from './aitoiaMarketingLocal.js'
+import { marketingComponentType } from './aitoiaMarketingComponents.js'
 import { maxStudioScenes, videoFormats } from './aitoiaVideo.js'
 import { cleanSceneScript, normalizeVoiceReference, voiceComponentType } from './aitoiaVideoPlan.js'
 import { maxRemakeSceneSeconds, remakeSplitDurations } from './aitoiaVideoRemakeSplit.js'
 import { readSubtitleRegion } from './aitoiaSubtitleRemoval.js'
 import { normalizeComponent, filesForComponent, MAX_COMPONENT_FILES } from './aitoiaComponentReferences.js'
 import { importStoryboard } from './aitoiaStoryboard.js'
+import { normalizeFactoryDraft } from './aitoContentFactory.js'
 import { maxStudioAudioBytes, soundComponentType } from './aitoiaStudioAudio.js'
 import { giphyAttribution } from './aitoiaGiphyAttribution.js'
 
@@ -108,7 +110,8 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
       const names = manifest.version >= 2 && Array.isArray(item.media) ? rows(item.media, MAX_COMPONENT_FILES) : item.media == null ? [] : [item.media]
       const assets = (await Promise.all(names.map(name => file(name, manifest.version >= 2 ? artworkTypes : imageTypes)))).filter(Boolean)
       const normalized = normalizeComponent({ title: text(item.label, 60), files: assets })
-      return { id: uuid(), ...(item.type === 'Referências' ? { type: 'Referências' } : {}), label: text(item.label, 60), text: text(item.text, 2000), files: normalized.files,
+      const type = marketingComponentType(item.type)
+      return { id: uuid(), ...(type !== 'Marca' && type !== soundComponentType ? { type } : {}), label: text(item.label, 60), text: text(item.text, 2000), files: normalized.files,
         blob: normalized.file || undefined, selected: item.selected === true }
     }))
     const sounds = manifest.version >= 3 ? await Promise.all(rows(manifest.sounds, 200).map(async item => {
@@ -215,6 +218,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
   return { title, formatId: format.id, projectColor: text(manifest.projectColor, 7), scenes, sceneId: scenes[0].id, masterAudioTracks,
     clips: clips.map(({ originalId: _id, ...clip }) => clip), selectedClipId: clips[0]?.id, components, componentTypes, remake,
     masterScript: text(manifest.plan?.master, 20000), sceneScripts, storyboard,
+    factory: normalizeFactoryDraft(manifest.configuration?.factory),
     promptComponentIds: mappedComponents(manifest.promptComponentIds), masterComponentIds: mappedComponents(manifest.masterComponentIds),
     prompt: text(manifest.configuration?.prompt, 20000), scriptPrompt: text(manifest.configuration?.scriptPrompt, 20000),
     generationMode: text(manifest.configuration?.mode, 30), videoModel: text(manifest.configuration?.model, 80),
@@ -244,7 +248,8 @@ export function exportMarketingProject(project, components = []) {
     images: exportMedia(project.images || [], 'imagem'), selectedImage: project.images?.findIndex(item => item.id === project.imageId),
     components: components.filter(component => component.type !== soundComponentType).map((component, index) => {
       const files = normalizeComponent({ title: component.label, files: filesForComponent({ files: component.files, file: component.blob }) }).files
-      return { label: component.label, text: component.text, ...(component.type === 'Referências' ? { type: 'Referências' } : {}), media: files.map((blob, fileIndex) => add(blob, `midias/componente-${index + 1}-${fileIndex + 1}`)),
+      const type = marketingComponentType(component.type)
+      return { label: component.label, text: component.text, ...(type !== 'Marca' && { type }), media: files.map((blob, fileIndex) => add(blob, `midias/componente-${index + 1}-${fileIndex + 1}`)),
         mediaTypes: files.map(file => file.type), selected: project.selectedKit?.includes(component.id) || false }
     }),
     ...(sounds.length ? { sounds: sounds.map((component, index) => {

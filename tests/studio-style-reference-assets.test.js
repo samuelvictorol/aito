@@ -43,7 +43,7 @@ test('remake mode shows Trending and GIPHY and can select a source without runni
   const page = await readFile(new URL('../src/pages/AitoIAVideoStudioPage.vue', import.meta.url), 'utf8')
   const remake = await readFile(new URL('../src/components/AitoStudioVideoRemake.vue', import.meta.url), 'utf8')
   const giphy = await readFile(new URL('../src/components/AitoGiphyGallery.vue', import.meta.url), 'utf8')
-  assert.match(page, /const referenceGalleriesVisible = computed\(\(\) => tab.value === 'ai' && \(composerVisible.value \|\| remakeMode.value\)\)/)
+  assert.match(page, /const referenceGalleriesVisible = exploreVisible/)
   assert.match(page, /:remake="remakeMode"[\s\S]*?addTrendingScene\(id, remakeMode\)/)
   assert.match(page, /:preserve-animation="remakeMode"/)
   assert.match(page, /remakeEditor.value\?\.chooseFile\(remakeFile\)/)

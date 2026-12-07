@@ -26,6 +26,8 @@ import { filesForComponent, normalizeComponent, MAX_COMPONENT_FILES } from 'src/
 import { soundComponentType } from 'src/services/aitoiaStudioAudio'
 import { visualComponentFile } from 'src/services/aitoiaComponentMedia'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
+import { marketingImageModelOptions } from 'src/services/aitoiaMarketingModels'
+import { marketingComponentGroups, marketingComponentType, isMarketingProjectComponent } from 'src/services/aitoiaMarketingComponents'
 import 'src/css/aitoia-theme.css'
 
 const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'))
@@ -76,6 +78,8 @@ const kitLoading = ref(false)
 const componentDialog = ref(false)
 const componentLabel = ref('')
 const componentText = ref('')
+const componentType = ref('Marca')
+const componentDefinition = computed(() => marketingComponentGroups.find(group => group.name === componentType.value))
 const componentFiles = shallowRef([])
 const componentEditingId = ref('')
 const componentUrl = ref('')
@@ -114,6 +118,10 @@ const formats = computed(() => {
 })
 const format = computed(() => formats.value.find(item => item.id === formatId.value) || formats.value[0])
 const imageModels = computed(() => catalog.value?.imageModels || [])
+const imageModelOptions = computed(() => marketingImageModelOptions(catalog.value, formatId.value))
+const chosenModelOption = computed(() => imageModelOptions.value.find(model => model.id === imageModelId.value))
+const displayPrice = model => Number.isFinite(model?.estimatedAitoTokensPerImage)
+  ? `≈ ${aitoTokens(model.estimatedAitoTokensPerImage)} AitoTokens/imagem` : 'Preço na cotação'
 const selectedModel = computed(() => imageModels.value.find(model => model.id === imageModelId.value))
 const modelAvailable = computed(() => catalog.value?.available && (imageModelId.value === openaiModel
   ? catalog.value.openaiAvailable !== false : Boolean(selectedModel.value)))
@@ -134,22 +142,25 @@ const maxComponents = computed(() => catalog.value?.maxComponents || 6)
 const maxPaletteColors = computed(() => catalog.value?.maxPaletteColors || 10)
 const projectSounds = computed(() => projectKit.value.filter(item => item.type === soundComponentType))
 const sortedKit = items => items.slice().sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { sensitivity: 'base' }))
-const brandKit = computed(() => sortedKit([...kit.value, ...projectKit.value.filter(item => item.type !== soundComponentType && item.type !== libraryReferenceType)]))
+const brandKit = computed(() => sortedKit([...kit.value, ...projectKit.value.filter(item => item.type === 'Marca')]))
+const predefinedGroupItems = computed(() => marketingComponentGroups.map(group => ({ ...group,
+  items: sortedKit(projectKit.value.filter(item => item.type === group.name)) })))
 const referenceKit = computed(() => sortedKit(projectKit.value.filter(item => item.type === libraryReferenceType)))
-const availableKit = computed(() => [...brandKit.value, ...referenceKit.value])
+const availableKit = computed(() => [...brandKit.value, ...predefinedGroupItems.value.flatMap(group => group.items), ...referenceKit.value])
 const kitPanelItem = item => ({
   id: item.id, title: item.label, description: item.text,
   previews: (item.previews || []).map(asset => ({ url: asset.url, type: asset.blob?.type, label: asset.blob?.name })),
 })
 const drawerKitGroups = computed(() => [
-  { name: 'Componentes de marca', items: brandKit.value },
-  { name: libraryReferenceType, items: referenceKit.value },
+  ...predefinedGroupItems.value.map(group => ({ ...group, canCreate: projectKit.value.length < 100 })),
+  { name: 'Componentes de marca', type: 'Marca', icon: 'mdi-palette-swatch-outline', canCreate: kit.value.length < maxComponents.value, items: brandKit.value },
+  { name: libraryReferenceType, icon: 'mdi-image-multiple-outline', items: referenceKit.value },
 ])
 const toolComponentGroups = computed(() => [{
   name: 'Componentes de marca', singular: 'componente', icon: 'mdi-palette-swatch-outline',
   canCreate: kit.value.length < maxComponents.value && !kitLoading.value,
   items: brandKit.value.map(kitPanelItem),
-}, {
+}, ...predefinedGroupItems.value.map(group => ({ ...group, canCreate: projectKit.value.length < 100 && Boolean(projectId.value), items: group.items.map(kitPanelItem) })), {
   name: libraryReferenceType, singular: 'referência', icon: 'mdi-image-multiple-outline',
   canCreate: false, items: referenceKit.value.map(kitPanelItem),
 }])
@@ -187,7 +198,7 @@ function localAsset(item) { return { ...item, url: item.blob ? URL.createObjectU
 function componentAsset(item) {
   const normalized = normalizeComponent({ ...item, title: item.label || item.title, file: item.file || item.blob })
   const previews = normalized.files.map(blob => ({ blob, url: URL.createObjectURL(blob) }))
-  return { ...normalized, label: normalized.title, prompt: item.text || '', type: [soundComponentType, libraryReferenceType].includes(item.type) ? item.type : 'Marca', blob: normalized.file,
+  return { ...normalized, label: normalized.title, prompt: item.text || '', type: marketingComponentType(item.type), blob: normalized.file,
     previews, url: previews[0]?.url || '' }
 }
 function disposeAsset(item) { new Set([item?.url, ...(item?.previews || []).map(preview => preview.url)]).forEach(url => { if (url) URL.revokeObjectURL(url) }) }
@@ -466,8 +477,10 @@ async function saveKit(next) {
   } finally { kitBusy.value = false }
 }
 
-function openComponent(item = null) {
+function openComponent(item = null, type = 'Marca') {
   if (item?.type === soundComponentType) return
+  componentType.value = marketingComponentType(item?.type || type)
+  if (isMarketingProjectComponent(componentType.value) && (!projectId.value || projectLoading.value)) return
   componentEditingId.value = item?.id || ''
   componentLabel.value = item?.label || ''
   componentText.value = item?.text || ''
@@ -476,6 +489,10 @@ function openComponent(item = null) {
   componentUrl.value = ''
   componentPreview.value = componentFiles.value.map(blob => localAsset({ blob }))
   componentDialog.value = true
+}
+
+function createComponentForGroup(group) {
+  openComponent(null, isMarketingProjectComponent(group) ? group : 'Marca')
 }
 
 async function saveLibraryReference({ collection, id }) {
@@ -512,24 +529,35 @@ async function saveLibraryReference({ collection, id }) {
   } finally { libraryReferenceSaving.value = false }
 }
 async function addComponent() {
+  const isProjectComponent = isMarketingProjectComponent(componentType.value)
   if (!componentLabel.value.trim() || !componentSourceReady.value || componentPreview.value.length > MAX_COMPONENT_FILES ||
-    (!componentText.value.trim() && !componentPreview.value.length) || (!componentEditingId.value && kit.value.length >= maxComponents.value)) return
+    (!componentText.value.trim() && !componentPreview.value.length) ||
+    (isProjectComponent && (!projectId.value || projectLoading.value)) ||
+    (!componentEditingId.value && (isProjectComponent ? projectKit.value.length >= 100 : kit.value.length >= maxComponents.value))) return
   kitBusy.value = true
   kitError.value = ''
   const id = accountId.value
+  const project = projectId.value
   try {
-    if (id !== accountId.value) return
+    if (!id || id !== accountId.value) return
     const previous = availableKit.value.find(entry => entry.id === componentEditingId.value)
     const item = componentAsset({ id: componentEditingId.value || crypto.randomUUID(), label: componentLabel.value.trim(),
-      type: previous?.type || 'Marca', text: componentText.value.trim(), files: componentPreview.value.map(asset => asset.blob) })
+      type: previous?.type || componentType.value, text: componentText.value.trim(), files: componentPreview.value.map(asset => asset.blob) })
     if (selectedKit.value.includes(item.id) && referenceCount.value - filesForComponent(previous).length + item.files.length > maxReferences.value) {
       disposeAsset(item)
       throw Error(`Este componente está em uso. Remova referências ou desmarque-o antes de ultrapassar ${maxReferences.value} imagens na geração.`)
     }
     let saved
-    if (previous && projectKit.value.includes(previous)) {
-      projectKit.value = projectKit.value.map(entry => entry.id === item.id ? item : entry)
-      saved = true
+    if (isProjectComponent || (previous && projectKit.value.includes(previous))) {
+      projectKit.value = previous ? projectKit.value.map(entry => entry.id === item.id ? item : entry) : [...projectKit.value, item]
+      await nextTick()
+      await saveProject()
+      if (id !== accountId.value || project !== projectId.value) { disposeAsset(previous); return }
+      saved = !storageError.value
+      if (!saved) {
+        projectKit.value = previous ? projectKit.value.map(entry => entry.id === item.id ? previous : entry) : projectKit.value.filter(entry => entry.id !== item.id)
+        kitError.value = storageError.value || 'Não foi possível salvar o componente no projeto.'
+      }
     } else saved = await saveKit(previous ? kit.value.map(entry => entry.id === item.id ? item : entry) : [...kit.value, item])
     if (saved) { disposeAsset(previous); componentDialog.value = false }
     else disposeAsset(item)
@@ -773,14 +801,20 @@ onBeforeUnmount(() => {
         </section>
         <section class="marketing__drawer-section" aria-labelledby="marketing-kit">
           <div class="marketing__section-title"><h2 id="marketing-kit">Componentes</h2><span v-if="availableKit.length">{{ activeKit.length }}/{{ availableKit.length }} em uso</span></div>
-          <q-btn outline no-caps class="marketing__add-component" icon="mdi-plus" label="Adicionar componente"
-            :disable="locked || kitBusy || kitLoading || (signedIn && !accountId) || kit.length >= maxComponents"
-            @click="signedIn ? openComponent() : showAuth()" />
           <p v-if="kitError" role="status">{{ kitError }}</p>
           <p v-else-if="kitLoading" role="status">Carregando componentes…</p>
-          <p v-else-if="!availableKit.length">Adicione seu logo ou um texto que você reutiliza nas peças.</p>
-          <template v-for="group in drawerKitGroups" :key="group.name">
-          <h3 v-if="group.items.length || group.name === libraryReferenceType" class="marketing__kit-heading">{{ group.name }} ({{ group.items.length }})</h3>
+          <p v-else-if="!availableKit.length">Organize os elementos que você reutiliza nas peças.</p>
+          <q-expansion-item v-for="group in drawerKitGroups" :key="group.name" dense :dark="isDark" :default-opened="group.items.length > 0"
+            :icon="group.icon" class="marketing__kit-group">
+            <template #header>
+              <q-item-section avatar><q-icon :name="group.icon" size="21px" /></q-item-section>
+              <q-item-section><q-item-label>{{ group.name }}</q-item-label><q-item-label caption>{{ group.items.length }} {{ group.items.length === 1 ? 'item' : 'itens' }}</q-item-label></q-item-section>
+            </template>
+            <div class="marketing__kit-group-body">
+          <p v-if="group.description" class="marketing__kit-description">{{ group.description }}</p>
+          <q-btn v-if="group.name !== libraryReferenceType" outline no-caps class="marketing__add-component full-width" icon="mdi-plus" :label="'Adicionar ' + (group.singular || 'componente')"
+            :disable="locked || kitBusy || kitLoading || projectLoading || (signedIn && (!accountId || !group.canCreate || (group.singular && !projectId)))"
+            @click="signedIn ? createComponentForGroup(group.name) : showAuth()" />
           <ul v-if="group.items.length" class="marketing__kit">
             <li v-for="item in group.items" :key="item.id">
               <button type="button" :aria-pressed="selectedKit.includes(item.id)" :disabled="locked || kitBusy" @click="toggleKit(item)">
@@ -790,7 +824,9 @@ onBeforeUnmount(() => {
               <button type="button" :disabled="locked || kitBusy" :aria-label="`Excluir componente ${item.label}`" @click="removeComponent(item)"><q-icon name="mdi-delete-outline" size="19px" /></button>
             </li>
           </ul>
-          </template>
+          <p v-else-if="group.name === libraryReferenceType" class="marketing__kit-description">Salve inspirações das galerias para usar neste projeto.</p>
+            </div>
+          </q-expansion-item>
         </section>
         <footer class="marketing__drawer-footer">
           <q-btn v-if="signedIn" flat no-caps class="full-width" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Minha conta'" :to="adminMode ? '/admin' : '/app'" :disable="busy" />
@@ -826,7 +862,7 @@ onBeforeUnmount(() => {
           <template #project>
             <AitoStudioComponentsPanel :groups="toolComponentGroups" :title="projectTitle" :dark="isDark" :signed-in="signedIn"
               :disabled="locked || kitBusy || kitLoading || projectLoading || (signedIn && !accountId)"
-              @login="showAuth('login')" @create="openComponent()" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="toolUseComponent" />
+              @login="showAuth('login')" @create="createComponentForGroup" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="toolUseComponent" />
           </template>
           <template #crop><AitoImageCropper :sources="toolSources" :signed-in="signedIn" :disabled="locked || projectLoading"
             @login="showAuth('login')" @crop="addCroppedImage" /></template>
@@ -844,14 +880,23 @@ onBeforeUnmount(() => {
               </div>
             </fieldset>
             <div class="marketing__model-controls">
-              <label>Modelo de imagem<select v-model="imageModelId" :disabled="locked || catalogLoading">
-                <option :value="openaiModel" :disabled="catalog?.openaiAvailable === false">OpenAI · {{ catalog?.model || 'GPT Image' }}</option>
-                <option v-for="m in imageModels" :key="m.id" :value="m.id">{{ m.familyLabel }} · {{ m.label }}</option>
-              </select></label>
+              <q-select v-model="imageModelId" :options="imageModelOptions" map-options emit-value option-value="id" option-label="label" :dark="isDark"
+                outlined stack-label label="Modelo de imagem" class="marketing__model-select" :disable="locked || catalogLoading" :loading="catalogLoading">
+                <template #selected v-if="chosenModelOption"><div class="marketing__selected-model">
+                  <strong>{{ chosenModelOption.label }}</strong><small>{{ displayPrice(chosenModelOption) }}</small>
+                </div></template>
+                <template #option="scope"><q-item v-bind="scope.itemProps" class="marketing-model-option">
+                  <q-item-section><q-item-label class="marketing-model-option__name">{{ scope.opt.label }}</q-item-label>
+                    <q-item-label caption class="marketing-model-option__description">{{ scope.opt.description }}</q-item-label>
+                    <q-item-label caption><q-badge outline color="teal-8" :label="displayPrice(scope.opt)" /></q-item-label>
+                    <q-item-label v-if="scope.opt.disable" caption>Indisponível no momento</q-item-label>
+                  </q-item-section>
+                </q-item></template>
+              </q-select>
               <label v-if="selectedModel?.resolutions.length">Resolução<select v-model="modelResolution" :disabled="locked"><option v-for="resolution in selectedModel.resolutions" :key="resolution">{{ resolution }}</option></select></label>
               <label v-if="selectedModel?.quantityOptions.length > 1">Imagens<select v-model="imageQuantity" :disabled="locked"><option v-for="amount in selectedModel.quantityOptions" :key="amount" :value="amount">{{ amount }}</option></select></label>
             </div>
-            <small v-if="Number.isFinite(selectedModel?.estimatedAitoTokensPerImage)" class="marketing__reference-note">A partir de ≈ {{ aitoTokens(selectedModel.estimatedAitoTokensPerImage) }} AitoTokens por imagem.</small>
+            <small v-if="chosenModelOption" class="marketing__reference-note">{{ chosenModelOption.description }} Valores iniciais estimados por imagem; confira a cotação antes de gerar.</small>
             <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="promptLimit" :disabled="locked" @update:component-ids="selectMentionedComponents" />
 
             <section aria-labelledby="marketing-references">
@@ -924,10 +969,10 @@ onBeforeUnmount(() => {
 
     <q-dialog v-model="componentDialog" persistent>
       <q-card :dark="isDark" class="aito-ai-theme marketing__dialog">
-        <h2>{{ componentEditingId ? 'Editar componente de marca' : 'Novo componente de marca' }}</h2>
+        <h2>{{ componentEditingId ? 'Editar componente' : 'Novo componente' }}<template v-if="componentType !== 'Marca'"> · {{ componentType }}</template></h2>
         <q-form class="marketing__form" @submit.prevent="addComponent">
-          <q-input v-model="componentLabel" :dark="isDark" outlined label="Nome" placeholder="Ex. logo principal" maxlength="60" :disable="kitBusy" />
-          <q-input v-model="componentText" :dark="isDark" outlined type="textarea" autogrow label="Texto reutilizável" :maxlength="catalog?.maxComponentCharacters || 500" :disable="kitBusy" />
+          <q-input v-model="componentLabel" :dark="isDark" outlined label="Nome" :placeholder="componentDefinition?.example || 'Ex. slogan principal'" maxlength="60" :disable="kitBusy" />
+          <q-input v-model="componentText" :dark="isDark" outlined type="textarea" autogrow :label="componentDefinition?.textLabel || 'Texto reutilizável'" :placeholder="componentDefinition?.textPlaceholder || 'Orientações para reutilizar nas peças'" :maxlength="catalog?.maxComponentCharacters || 500" :disable="kitBusy" />
           <q-btn-toggle v-model="componentOrigin" no-caps unelevated spread :color="isDark ? 'grey-9' : 'teal-1'" :text-color="isDark ? 'white' : 'teal-10'" toggle-color="teal-8" toggle-text-color="white" :options="[{ label: 'Upload', value: 'upload' }, { label: 'Link da imagem', value: 'url' }]" />
           <q-file v-if="componentOrigin === 'upload'" v-model="componentFiles" :dark="isDark" outlined clearable multiple append use-chips counter :max-files="MAX_COMPONENT_FILES" label="Imagens e GIFs do mesmo objeto" accept="image/jpeg,image/png,image/webp,image/gif" :disable="kitBusy" @rejected="componentImageError = `Adicione até ${MAX_COMPONENT_FILES} anexos por componente.`" />
           <q-input v-else v-model="componentUrl" :dark="isDark" outlined clearable type="textarea" autogrow label="Links HTTPS das imagens, um por linha" :disable="kitBusy" />
@@ -936,7 +981,7 @@ onBeforeUnmount(() => {
           <div v-if="componentPreview.length" class="marketing__component-previews"><button v-for="(preview, index) in componentPreview" :key="index" type="button" :aria-label="`Ampliar referência ${index + 1}`" @click="componentLightbox = { ...preview, label: `${componentLabel || 'Componente'} · ${index + 1}` }"><img :src="preview.url" alt="" /><span>{{ index + 1 }}</span></button></div>
           <p v-if="componentImageError" role="alert">{{ componentImageError }}</p>
           <p v-if="kitError" role="alert">{{ kitError }}</p>
-          <div class="marketing__actions"><q-btn v-close-popup flat no-caps label="Voltar" :disable="kitBusy" /><q-btn unelevated no-caps class="marketing__primary" type="submit" label="Salvar no navegador" :loading="kitBusy" :disable="!componentLabel.trim() || !(componentText.trim() || componentPreview.length) || !componentSourceReady || componentPreviewBusy" /></div>
+          <div class="marketing__actions"><q-btn v-close-popup flat no-caps label="Voltar" :disable="kitBusy" /><q-btn unelevated no-caps class="marketing__primary" type="submit" :label="isMarketingProjectComponent(componentType) ? 'Salvar no projeto' : 'Salvar componente'" :loading="kitBusy" :disable="!componentLabel.trim() || !(componentText.trim() || componentPreview.length) || !componentSourceReady || componentPreviewBusy" /></div>
         </q-form>
       </q-card>
     </q-dialog>
@@ -998,6 +1043,14 @@ onBeforeUnmount(() => {
 .marketing__model-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 10px; align-items: end; }
 .marketing__model-controls label { display: grid; gap: 6px; min-width: 0; font-size: .86rem; color: var(--aito-ai-muted); }
 .marketing__model-controls label:first-child { grid-column: 1 / -1; }
+.marketing__model-select { grid-column: 1 / -1; min-width: 0; }
+.marketing__model-select :deep(.q-field__control) { min-height: 64px; }
+.marketing__selected-model { display: grid; gap: 2px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; padding: 3px 0; }
+.marketing__selected-model strong { font-size: .88rem; }
+.marketing__selected-model small { font-size: .75rem; color: var(--aito-ai-accent); font-weight: 650; }
+:global(.marketing-model-option) { min-height: 72px; }
+:global(.marketing-model-option__name) { font-weight: 650; overflow-wrap: anywhere; white-space: normal; }
+:global(.marketing-model-option__description) { white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
 .marketing__model-controls select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--aito-ai-line); border-radius: 9px; background: var(--aito-ai-surface); color: var(--aito-ai-text); font: inherit; }
 .marketing fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
 .marketing h2, .marketing legend, .marketing__dialog h2 { margin: 0; color: var(--aito-ai-text); font-size: 1rem; font-weight: 730; line-height: 1.4; }
@@ -1016,6 +1069,11 @@ onBeforeUnmount(() => {
 .marketing__references, .marketing__kit { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; margin: 8px 0 0; padding: 0; }
 .marketing__kit { display: grid; margin: 0; }
 .marketing__kit-heading { margin: 10px 0 5px; font-size: .8rem; line-height: 1.4; font-weight: 700; color: var(--aito-ai-muted); }
+.marketing__kit-group { overflow: hidden; border: 1px solid var(--aito-ai-line); background: var(--aito-ai-panel); border-radius: 10px; }
+.marketing__kit-group :deep(.q-item) { min-height: 51px; }
+.marketing__kit-group :deep(.q-item__section--avatar) { min-width: 27px; padding-right: 6px; color: var(--aito-ai-accent); }
+.marketing__kit-group-body { display: grid; gap: 6px; padding: 0 8px 8px; }
+.marketing__kit-description { margin: 0; padding: 6px 2px; line-height: 1.35; font-size: .75rem; color: var(--aito-ai-muted); }
 .marketing__references li, .marketing__kit li { display: flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px; border: 1px solid var(--aito-ai-line); border-radius: 7px; background: var(--aito-ai-panel); }
 .marketing__references img, .marketing__kit img { width: 29px; height: 29px; border-radius: 4px; object-fit: cover; }
 .marketing__references span, .marketing__kit span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }

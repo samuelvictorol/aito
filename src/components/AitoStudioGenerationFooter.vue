@@ -1,10 +1,12 @@
 <script setup>
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 
-defineProps({ title: { type: String, required: true }, icon: { type: String, required: true }, subtitle: String, modelNote: Boolean, collapsedActionLabel: String })
+const props = defineProps({ title: { type: String, required: true }, icon: { type: String, required: true }, subtitle: String, modelNote: Boolean, collapsedActionLabel: String,
+  tools: { type: Array, default: () => [] }, activeTool: String, toolsDisabled: Boolean })
 const open = defineModel('open', { type: Boolean, required: true })
 const fullscreen = defineModel('fullscreen', { type: Boolean, default: false })
-const emit = defineEmits(['interact'])
+const emit = defineEmits(['interact', 'select-tool'])
+const selectedTool = computed(() => props.tools.find(item => item.id === props.activeTool))
 const fieldsId = 'video-studio-composer-fields'
 watch(open, value => { if (!value) fullscreen.value = false })
 function toggleFullscreen() {
@@ -25,18 +27,29 @@ function toggleFields() {
     <div class="video-studio__composer-inner" @focusin="emit('interact')" @pointerdown="emit('interact')">
       <div class="video-studio__composer-header aito-ai-theme-inverse">
         <div class="video-studio__composer-bar">
-          <button type="button" class="video-studio__composer-toggle" :aria-expanded="open" :aria-controls="fieldsId" @click="toggleFields">
+          <button type="button" class="video-studio__composer-toggle" :aria-expanded="open" :aria-controls="fieldsId" :aria-label="`${open ? 'Recolher' : 'Abrir'} ${title.toLocaleLowerCase('pt-BR')}`" @click="toggleFields">
             <q-icon class="video-studio__composer-icon" :name="icon" size="22px" />
             <span><strong>{{ title }}</strong><small v-if="subtitle">{{ subtitle }}</small></span>
             <q-icon :name="open ? 'mdi-chevron-down' : 'mdi-chevron-up'" size="20px" />
           </button>
+          <q-select v-if="!fullscreen && tools.length" class="video-studio__composer-picker" :model-value="activeTool" :options="tools"
+            option-value="id" option-label="label" emit-value map-options dense outlined dark :disable="toolsDisabled"
+            aria-label="Escolher ferramenta de geração" :behavior="$q.screen.lt.sm ? 'dialog' : 'menu'" popup-content-class="aito-ai-theme video-studio-tool-menu"
+            @update:model-value="value => emit('select-tool', value)">
+            <template #selected><span v-if="selectedTool" class="video-studio__composer-picked"><q-icon :name="selectedTool.icon" size="19px" /><span>{{ selectedTool.label }}</span></span></template>
+            <template #option="scope"><q-item v-bind="scope.itemProps" class="video-studio-tool-menu__item" @click="!open && scope.opt.id === activeTool && emit('select-tool', scope.opt.id)">
+              <q-item-section avatar><q-icon :name="scope.opt.icon" size="23px" /></q-item-section>
+              <q-item-section><q-item-label>{{ scope.opt.label }}</q-item-label><q-item-label v-if="scope.opt.description" caption>{{ scope.opt.description }}</q-item-label></q-item-section>
+              <q-item-section v-if="scope.opt.id === activeTool" side><q-icon name="mdi-check-circle" color="positive" size="21px" /></q-item-section>
+            </q-item></template>
+          </q-select>
           <div class="video-studio__composer-tools">
             <button type="button" class="video-studio__composer-size" :aria-pressed="fullscreen" :aria-label="fullscreen ? 'Sair da tela cheia' : 'Abrir em tela cheia'"
               :title="fullscreen ? 'Sair da tela cheia' : 'Abrir em tela cheia'" @click="toggleFullscreen">
               <q-icon :name="fullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'" size="23px" />
               <span v-if="open">{{ fullscreen ? 'Minimizar' : 'Tela Cheia' }}</span>
             </button>
-            <div class="video-studio__composer-action"><slot v-if="open" name="action" /><button v-else type="button" class="video-studio__composer-launch" @click="toggleFields"><q-icon :name="icon" size="19px" /> {{ collapsedActionLabel || title }}</button></div>
+            <div v-if="(open && $slots.action) || (!open && !tools.length)" class="video-studio__composer-action"><slot v-if="open" name="action" /><button v-else type="button" class="video-studio__composer-launch" @click="toggleFields"><q-icon :name="icon" size="19px" /> {{ collapsedActionLabel || title }}</button></div>
           </div>
         </div>
       </div>
@@ -151,4 +164,27 @@ function toggleFields() {
 .video-studio__composer:not(.video-studio__composer--full) :is(.video-studio__composer-header,.video-studio__composer-fields) { pointer-events:auto; }
 .video-studio__composer:not(.video-studio__composer--full):not(.video-studio__composer--closed) .video-studio__composer-fields { width:100%; border-radius:0 0 12px 12px; box-shadow:var(--aito-glass-elevation); }
 @media (max-width:600px) { .video-studio__composer-size span { font-size:.68rem; } .video-studio__composer-size { gap:3px; padding-inline:6px; } .video-studio__composer:not(.video-studio__composer--full) .video-studio__composer-inner { padding-inline:6px; } .video-studio__composer-action { min-width:0; } .video-studio__composer-toggle small { display:none; } }
+.video-studio__composer-picker { flex:1 1 240px; max-width:340px; min-width:0; color:#fff; }
+.video-studio__composer-picker :deep(.q-field__control) { min-height:44px; border-radius:999px; background:#182d2bce; }
+.video-studio__composer-picker :deep(.q-field__control::before) { border-color:#ffffff45; }
+.video-studio__composer-picker :deep(.q-field__native) { min-width:0; color:white; }
+.video-studio__composer-picker :deep(.q-field__append) { padding-left:3px; color:#c9eee4; }
+.video-studio__composer-picked { display:flex; align-items:center; gap:7px; min-width:0; font-weight:650; white-space:nowrap; }
+.video-studio__composer-picked .q-icon { color:#80e3c4; flex:none; }
+.video-studio__composer-picked > span { overflow:hidden; text-overflow:ellipsis; }
+:global(.video-studio-tool-menu) { border:1px solid #647975; border-radius:16px; background:#172927; color:#f1f9f6; min-width:min(300px,calc(100vw - 24px)); }
+:global(.video-studio-tool-menu__item) { padding:11px 14px; gap:5px; }
+:global(.video-studio-tool-menu__item .q-item__label--caption) { color:#bdd6ce; white-space:normal; line-height:1.35; }
+:global(.video-studio-tool-menu__item.q-item--active) { color:#99f3d4; background:#31514a; }
+@media (max-width:760px) {
+  .video-studio__composer-bar:has(.video-studio__composer-picker) { flex-wrap:wrap; gap:7px; }
+  .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-tools { display:contents; }
+  .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-toggle { max-width:40%; flex:none; }
+  .video-studio__composer-picker { flex:1 1 100px; max-width:none; }
+  .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-action { flex:1 0 100%; display:flex; justify-content:flex-end; }
+  .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-toggle > .q-icon:last-child { display:none; }
+  .video-studio__composer-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .video-studio__composer-shortcuts :deep(.q-btn) { width:100%; max-width:none; font-size:.76rem; }
+}
+@media (max-width:480px) { .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-toggle > span { display:none; } .video-studio__composer-picker { min-width:0; } }
 </style>

@@ -27,6 +27,9 @@ const props = defineProps({
   references: { type: Array, default: () => [] },
   models: { type: Array, default: () => [] },
   tokensPerUsd: Number,
+  tools: { type: Array, default: () => [] },
+  activeTool: String,
+  toolsDisabled: Boolean,
   projectScope: String,
   projectExpiresAt: Number,
   draft: Object,
@@ -39,7 +42,7 @@ const props = defineProps({
   exportResults: { type: Function, required: true },
   exportProgress: { type: Number, default: 0 },
 })
-const emit = defineEmits(['busy', 'balance', 'wallet', 'login', 'append', 'recover', 'draft', 'component', 'ready', 'interact'])
+const emit = defineEmits(['busy', 'balance', 'wallet', 'login', 'append', 'recover', 'draft', 'component', 'ready', 'interact', 'select-tool'])
 const composerOpen = defineModel('composerOpen', { type: Boolean, required: true })
 const composerFullscreen = defineModel('composerFullscreen', { type: Boolean, default: false })
 const root = '/aitoia/video/studio/remakes'
@@ -351,7 +354,7 @@ async function splitSource(file, duration) {
     scenes.value = clips.map(clip => reactive({ ...clip, clientSceneId: crypto.randomUUID(), url: URL.createObjectURL(clip.file), edit: '', dialogue: '', generateAudio: true,
       referenceIds: null, captions: false, caption: '', plan: '', planGenerated: false, planQuote: null, planSpend: 0,
       quote: null, submitted: false, job: null, result: null, error: '' }))
-    if (props.active && !composerFullscreen.value) composerOpen.value = false
+    if (props.active) composerOpen.value = true
     await nextTick()
     if (!disposed) revealSection(sourcePanel.value)
   })
@@ -669,7 +672,8 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="aito-remake" aria-label="Refazer vídeos">
-    <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" title="Refazer vídeos" icon="mdi-movie-roll" model-note collapsed-action-label="Refazer vídeos"
+    <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" :title="composerFullscreen ? 'Refazer vídeos' : 'Gerar cena'" :icon="composerFullscreen ? 'mdi-movie-roll' : 'mdi-movie-open-plus-outline'" model-note collapsed-action-label="Refazer vídeos"
+      :tools="tools" :active-tool="activeTool" :tools-disabled="toolsDisabled" @select-tool="emit('select-tool', $event)"
       :subtitle="action?.kind === 'split' ? 'Dividindo o vídeo…' : selectedFile?.name" @interact="emit('interact')">
       <template #navigation><slot name="navigation" /></template>
       <template #shortcuts><slot name="shortcuts" /></template>
@@ -737,10 +741,10 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </div>
-      <div v-if="composerFullscreen" id="remake-fullscreen-panels" ref="fullscreenPanels" class="aito-remake__fullscreen-panels" />
+      <div id="remake-fullscreen-panels" ref="fullscreenPanels" class="aito-remake__fullscreen-panels" />
     </AitoStudioGenerationFooter>
 
-    <Teleport :to="fullscreenPanels || 'body'" :disabled="!active || !composerFullscreen || !fullscreenPanels">
+    <Teleport :to="fullscreenPanels || 'body'" :disabled="!active || !fullscreenPanels">
     <div v-if="previousJobs.length" class="aito-remake__panel aito-remake__recovery">
       <p class="aito-remake__help">Gerações anteriores sem projeto associado</p>
       <q-btn v-for="job in previousJobs" :key="job.id" no-caps outline :color="isDark ? 'grey-4' : 'teal-8'" icon="mdi-backup-restore"

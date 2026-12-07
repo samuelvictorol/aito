@@ -46,9 +46,21 @@ function setOpen(value) {
   if (busy.value && !value) return
   opened.value = value
   emit('update:modelValue', value)
-  if (value) void loadOptions()
+  if (value) return loadOptions()
   if (!value) stopRecording()
 }
+async function openWithSample(file, title) {
+  if (props.disabled || busy.value || recording.value || !file) return
+  if (!opened.value) await setOpen(true)
+  if (disposed || !opened.value || !enabled.value || busy.value) return
+  adding.value = true
+  name.value = String(title || '').slice(0, 80)
+  sample.value = null
+  consent.value = null
+  rights.value = false
+  await chooseAudio('sample', file)
+}
+defineExpose({ openWithSample })
 function begin(kind) {
   controller?.abort()
   controller = new AbortController()

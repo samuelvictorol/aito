@@ -8,9 +8,11 @@ const props = defineProps({
   disabled: Boolean,
   dark: Boolean,
   allowDownloads: Boolean,
+  label: { type: String, default: 'Projeto' },
+  initialOpen: Boolean,
 })
 const emit = defineEmits(['login', 'create', 'open', 'use', 'edit', 'remove', 'download'])
-const expanded = ref(false)
+const expanded = ref(props.initialOpen)
 const detailId = ref(null)
 const detail = computed(() => props.groups.flatMap(group => group.items).find(item => item.id === detailId.value))
 watch(detail, item => { if (!item) detailId.value = null })
@@ -22,10 +24,10 @@ function act(event, value) {
 </script>
 
 <template>
-  <q-expansion-item v-model="expanded" :dark="dark" class="project-library" aria-label="Projeto">
+  <q-expansion-item v-model="expanded" :dark="dark" class="project-library" :aria-label="label">
     <template #header>
       <q-item-section avatar><q-icon name="mdi-folder-multiple-outline" size="26px" /></q-item-section>
-      <q-item-section><q-item-label class="project-library__title">Projeto</q-item-label>
+      <q-item-section><q-item-label class="project-library__title">{{ label }}</q-item-label>
         <q-item-label v-if="title" caption>{{ title }}</q-item-label></q-item-section>
       <q-item-section side><span class="project-library__count">{{ groups.reduce((sum, group) => sum + group.items.length, 0) }} componentes</span></q-item-section>
     </template>
@@ -63,7 +65,7 @@ function act(event, value) {
               <div class="project-library__actions">
                 <q-btn flat dense round icon="mdi-eye-outline" :aria-label="'Visualizar ' + item.title" @click="detailId = item.id"><q-tooltip>Visualizar</q-tooltip></q-btn>
                 <q-btn v-if="group.canUse !== false" flat dense round icon="mdi-plus-circle-outline" :aria-label="'Usar ' + item.title" :disable="disabled" @click="act('use', item.id)"><q-tooltip>Usar no projeto</q-tooltip></q-btn>
-                <q-btn v-if="allowDownloads && group.name === 'Cenas' && item.previews.length" flat dense round icon="mdi-download-outline" :aria-label="'Baixar ' + item.title" @click="emit('download', { id: item.id, index: 0 })"><q-tooltip>Baixar no dispositivo</q-tooltip></q-btn>
+                <q-btn v-if="allowDownloads && ['Cenas', 'Vozes', 'Sons'].includes(group.name) && item.previews.length" flat dense round icon="mdi-download-outline" :aria-label="'Baixar ' + item.title" @click="emit('download', { id: item.id, index: 0 })"><q-tooltip>Baixar no dispositivo</q-tooltip></q-btn>
                 <q-btn flat dense round icon="mdi-pencil-outline" :aria-label="'Editar ' + item.title" :disable="disabled" @click="act('edit', item.id)"><q-tooltip>Editar</q-tooltip></q-btn>
                 <q-btn flat dense round color="negative" icon="mdi-delete-outline" :aria-label="'Remover ' + item.title" :disable="disabled" @click="act('remove', item.id)"><q-tooltip>Remover</q-tooltip></q-btn>
               </div>
@@ -85,7 +87,7 @@ function act(event, value) {
           <video v-else-if="asset.type?.startsWith('video/')" :src="asset.url" controls playsinline preload="metadata" :aria-label="asset.label || detail.title" />
           <audio v-else-if="asset.type?.startsWith('audio/')" :src="asset.url" controls preload="metadata" :aria-label="asset.label || detail.title" />
           <figcaption>{{ asset.label || ('Anexo ' + (index + 1)) }}</figcaption>
-          <q-btn v-if="allowDownloads && asset.type?.startsWith('video/')" outline dense no-caps icon="mdi-download-outline" label="Baixar no dispositivo" @click="emit('download', { id: detail.id, index })" />
+          <q-btn v-if="allowDownloads && ['video/', 'audio/'].some(type => asset.type?.startsWith(type))" outline dense no-caps icon="mdi-download-outline" label="Baixar no dispositivo" @click="emit('download', { id: detail.id, index })" />
         </figure>
         <p v-if="!detail.description && !detail.previews.length">Sem descrição ou anexos.</p>
       </q-card-section>

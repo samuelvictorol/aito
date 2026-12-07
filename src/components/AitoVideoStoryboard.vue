@@ -53,7 +53,7 @@ const selectedResult = computed(() => resultList.value.find(item => item.id === 
 const modelChoices = computed(() => [
   ...(catalog.value?.openaiAvailable ? [{ id: 'openai', label: 'GPT Image · ' + catalog.value.model, openai: true,
     maxReferences: catalog.value.maxReferences, promptLimit: catalog.value.maxPromptCharacters, resolutions: [] }] : []),
-  ...(catalog.value?.imageModels || []).filter(model => model.quantityOptions.includes(1)).map(model => ({ ...model,
+  ...(catalog.value?.imageModels || []).filter(model => model.quantityOptions?.includes(1)).map(model => ({ ...model,
     label: model.familyLabel + ' · ' + model.label })),
 ])
 const imageModel = computed(() => modelChoices.value.find(item => item.id === editor.value.modelId))
@@ -400,6 +400,8 @@ onBeforeUnmount(() => {
       <span class="storyboard__count"><q-icon name="mdi-filmstrip-box-multiple" /> {{ studio.scripts.length }} roteiros · {{ resultList.length }} imagens</span>
     </header>
 
+    <slot name="project" />
+
     <q-expansion-item v-model="scriptOpen" icon="mdi-script-text-outline" label="Roteiros e cenas" class="storyboard__section">
       <div class="storyboard__body">
         <div class="storyboard__toolbar">
@@ -456,7 +458,7 @@ onBeforeUnmount(() => {
       </div>
     </q-expansion-item>
 
-    <q-expansion-item v-model="imageOpen" icon="mdi-image-multiple-outline" label="Gerar imagem ou storyboard" class="storyboard__section">
+    <q-expansion-item v-model="imageOpen" icon="mdi-image-multiple-outline" label="Gerar Imagem ou Storyboard" class="storyboard__section">
       <div class="storyboard__body storyboard__generator">
         <div class="storyboard__stack">
           <q-btn-toggle spread no-caps unelevated :model-value="editor.mode" :options="[{ label: 'Imagem única', value: 'image', icon: 'mdi-image-outline' },
