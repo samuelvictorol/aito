@@ -21,15 +21,15 @@ function choose(item) { if (!props.disabled) emit('update:modelValue', item?.id 
         <p>Inspire-se na linguagem visual. O roteiro e a copy continuarão sendo os seus.</p></div>
       <q-btn flat no-caps dense :icon="expanded ? 'mdi-view-carousel-outline' : 'mdi-view-grid-outline'" :label="expanded ? 'Carrossel' : 'Ver todos'" @click="expanded = !expanded" />
     </div>
-    <div class="factory-references__state">
-      <q-icon :name="selected ? 'mdi-check-circle-outline' : 'mdi-auto-fix'" size="21px" />
-      <div><strong>{{ selected?.title || 'Direção artística original' }}</strong><span>{{ selected ? selected.direction : 'A direção visual é criada com base no seu tema, sem referência externa.' }}</span></div>
-      <q-btn v-if="selected" flat round dense icon="mdi-close" aria-label="Remover referência visual" :disable="disabled" @click="choose(null)" />
+    <div v-if="selected" class="factory-references__state">
+      <q-icon name="mdi-check-circle-outline" size="21px" />
+      <div><strong>{{ selected.title }}</strong><span>{{ selected.direction }}</span></div>
+      <q-btn flat round dense icon="mdi-close" aria-label="Remover referência visual" :disable="disabled" @click="choose(null)" />
     </div>
-    <div v-grab-scroll class="factory-references__gallery" :class="{ 'factory-references__gallery--all': expanded }">
+    <div v-grab-scroll class="factory-references__gallery" :class="{ 'factory-references__gallery--all': expanded }" @dragstart.prevent>
       <article v-for="item in factoryReferences" :key="item.id" class="factory-references__card" :class="{ 'factory-references__card--selected': selected?.id === item.id }">
         <button type="button" class="factory-references__media" :aria-label="`Ver exemplo: ${item.title}`" @click="openPreview(item)">
-          <img :src="item.poster" alt="" loading="lazy" width="220" height="391" />
+          <img :src="item.poster" alt="" loading="lazy" width="220" height="391" draggable="false" />
           <span class="factory-references__play"><q-icon name="mdi-play" size="25px" /></span>
         </button>
         <div class="factory-references__content"><strong>{{ item.title }}</strong>
@@ -61,11 +61,14 @@ function choose(item) { if (!props.disabled) emit('update:modelValue', item?.id 
 .factory-references__state strong,.factory-references__state span { display:block; }
 .factory-references__state > .q-icon { color:var(--aito-ai-accent); }
 .factory-references__gallery { display:flex; gap:10px; max-width:100%; overflow:auto hidden; padding:2px 2px 8px; cursor:grab; scroll-snap-type:x proximity; scrollbar-width:thin; }
-.factory-references__gallery.is-grabbing { cursor:grabbing; user-select:none; }
+.factory-references__gallery:not(.factory-references__gallery--all) { user-select:none; -webkit-user-select:none; }
+.factory-references__gallery.is-grabbing { cursor:grabbing; scroll-snap-type:none; }
+.factory-references__gallery.is-grabbing :is(button,img) { cursor:grabbing; }
 .factory-references__gallery--all { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr)); overflow:visible; cursor:default; }
 .factory-references__card { flex:0 0 clamp(123px,18vw,166px); min-width:0; align-self:stretch; display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--aito-ai-line); border-radius:12px; background:var(--aito-ai-bg); scroll-snap-align:start; transition:border-color .15s; }
 .factory-references__card--selected { border:2px solid var(--aito-ai-accent-strong); box-shadow:0 0 0 1px var(--aito-ai-accent-strong); }
 .factory-references__media { position:relative; width:100%; padding:0; border:0; background:#0c1519; aspect-ratio:9/14; display:block; overflow:hidden; cursor:pointer; }
+.factory-references__gallery:not(.factory-references__gallery--all):not(.is-grabbing) .factory-references__media { cursor:grab; }
 .factory-references__media img { width:100%; height:100%; display:block; object-fit:cover; }
 .factory-references__play { position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%); display:grid; place-items:center; width:38px; height:38px; border-radius:50%; background:#1119; border:1px solid #fff8; color:#fff; }
 .factory-references__content { display:flex; flex:1; flex-direction:column; gap:8px; justify-content:space-between; padding:8px; }

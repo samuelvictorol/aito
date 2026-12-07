@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { factoryOffers, factoryQuoteTotal, parseFactoryPlan, factoryReferences, factoryPlanPrompt, factoryScenePrompt, normalizeFactoryDraft } from '../src/services/aitoContentFactory.js'
 import { zipAitoIAFiles } from '../src/services/aitoiaArchive.js'
 import { readStudioProject } from '../src/services/aitoiaStudioArchive.js'
@@ -14,6 +14,16 @@ test('Content Factory offers only 5-second vertical text models and respects aud
   ] }
   assert.deepEqual(factoryOffers([model, { ...model, mode: 'reference' }, { ...model, generateAudio: false }], '9:16', true).map(x => x.offer.id), ['v'])
   assert.equal(factoryOffers([model, { ...model, generateAudio: false }], '9:16', false).length, 1)
+})
+
+test('the Aito factory automatically selects a compatible offer without a manual model picker', async () => {
+  const model = (id, priceUsdCents) => ({ id, generateAudio: true, options: [{ id: 'vertical', format: '9:16', seconds: 5, priceUsdCents }] })
+  assert.equal(factoryOffers([model('expensive', 20), model('cheap', 8)], '9:16', true)[0].model.id, 'cheap')
+  const page = await readFile(new URL('../src/pages/AitoIAVideoStudioPage.vue', import.meta.url), 'utf8')
+  assert.match(page, /const factoryChoice = computed\(\(\) => factoryChoices.value\[0\]\)/)
+  assert.doesNotMatch(page, /factoryModel|factoryPickerModels/)
+  assert.match(page, /Content Factory oficial \(Claude \+ Higgsfield MCP\) exige uma conexão separada/)
+  assert.match(page, /Fluxo automático/)
 })
 
 test('factory validates exactly three complete scenes and generates stable unique IDs', () => {

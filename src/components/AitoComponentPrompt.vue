@@ -15,6 +15,7 @@ const mirror = ref(null)
 const open = ref(false)
 const query = ref('')
 const selected = ref([])
+const expandedGroups = ref([])
 const known = shallowRef(new Set(props.componentIds))
 const assets = shallowRef(new Map())
 const hover = shallowRef(null)
@@ -28,9 +29,22 @@ let resizeObserver
 const limit = computed(() => Number(props.maxlength) || 20000)
 const candidateIds = computed(() => new Set([...props.componentIds, ...known.value]))
 const mentioned = computed(() => props.components.filter(component => candidateIds.value.has(component.id)))
-const cleanQuery = computed(() => query.value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR'))
+const cleanQuery = computed(() => (query.value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR'))
 const choices = computed(() => props.components.filter(component => !cleanQuery.value ||
   `${component.title || ''} ${component.type || ''} ${component.prompt || ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').includes(cleanQuery.value)))
+const choiceGroups = computed(() => {
+  const groups = new Map()
+  for (const component of choices.value) {
+    const type = component.type?.trim() || 'Outros'
+    if (!groups.has(type)) groups.set(type, [])
+    groups.get(type).push(component)
+  }
+  return [...groups].sort(([a], [b]) => a.localeCompare(b, 'pt-BR')).map(([type, items]) => ({ type, items }))
+})
+watch(cleanQuery, value => { expandedGroups.value = value ? choiceGroups.value.map(group => group.type) : [] }, { flush: 'sync' })
+function toggleGroup(type) {
+  expandedGroups.value = expandedGroups.value.includes(type) ? expandedGroups.value.filter(item => item !== type) : [...expandedGroups.value, type]
+}
 const byId = computed(() => new Map(props.components.map(component => [component.id, component])))
 const parts = computed(() => {
   const candidates = mentioned.value.map(component => ({ id: component.id, label: componentMentionLabel(component) }))
@@ -72,7 +86,7 @@ function inputChanged(event) {
 }
 function showChoices() {
   if (props.disabled) return
-  rememberCursor(); query.value = ''; selected.value = [...props.componentIds]; open.value = true
+  rememberCursor(); query.value = ''; expandedGroups.value = []; selected.value = [...props.componentIds]; open.value = true
 }
 function toggle(id) { selected.value = selected.value.includes(id) ? selected.value.filter(item => item !== id) : [...selected.value, id] }
 async function addSelected() {
@@ -146,14 +160,23 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
     </div>
     <q-dialog v-model="open">
       <q-card class="component-prompt__dialog aito-ai-theme">
-        <header><div><h2>Mencionar componentes</h2><p>Escolha os objetos e suas referências para este prompt.</p></div><q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar componentes" /></header>
+        <header><h2>Mencionar componentes</h2><q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar componentes" /></header>
         <q-input v-model="query" :dark="isDark" outlined dense clearable label="Buscar objeto ou tipo de componente"><template #prepend><q-icon name="mdi-magnify" /></template></q-input>
-        <div class="component-prompt__choices">
-          <button v-for="component in choices" :key="component.id" type="button" class="component-prompt__choice" :aria-pressed="selected.includes(component.id)" @click="toggle(component.id)">
-            <span class="component-prompt__choice-media"><template v-for="(asset, index) in previewAssets(component).slice(0, 3)" :key="index"><img v-if="asset.type.startsWith('image/')" :src="asset.url" alt="" /><video v-else-if="asset.type.startsWith('video/')" :src="asset.url" muted playsinline preload="metadata" /><q-icon v-else name="mdi-file-music-outline" size="28px" /></template><q-icon v-if="!previewAssets(component).length" name="mdi-shape-outline" size="30px" /></span>
-            <span class="component-prompt__choice-text"><small>{{ component.type }}</small><strong>{{ component.title || 'Componente' }}</strong><span>{{ previewAssets(component).length }} referência{{ previewAssets(component).length === 1 ? '' : 's' }}</span></span>
-            <q-icon :name="selected.includes(component.id) ? 'mdi-checkbox-marked-circle' : 'mdi-checkbox-blank-circle-outline'" size="23px" />
-          </button>
+        <div class="component-prompt__groups">
+          <section v-for="(group, index) in choiceGroups" :key="group.type" class="component-prompt__group">
+            <button type="button" class="component-prompt__group-toggle" :aria-expanded="expandedGroups.includes(group.type)" :aria-controls="`${id}-group-${index}`" @click="toggleGroup(group.type)">
+              <q-icon name="mdi-folder-multiple-outline" size="21px" /><strong>{{ group.type }}</strong><span class="component-prompt__group-count">{{ group.items.length }} {{ group.items.length === 1 ? 'item' : 'itens' }}</span><q-icon :name="expandedGroups.includes(group.type) ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="21px" />
+            </button>
+            <div :id="`${id}-group-${index}`" v-show="expandedGroups.includes(group.type)">
+              <div v-if="expandedGroups.includes(group.type)" class="component-prompt__choices">
+                <button v-for="component in group.items" :key="component.id" type="button" class="component-prompt__choice" :aria-pressed="selected.includes(component.id)" @click="toggle(component.id)">
+                  <span class="component-prompt__choice-media"><template v-for="(asset, assetIndex) in previewAssets(component).slice(0, 3)" :key="assetIndex"><img v-if="asset.type.startsWith('image/')" :src="asset.url" alt="" /><video v-else-if="asset.type.startsWith('video/')" :src="asset.url" muted playsinline preload="metadata" /><q-icon v-else name="mdi-file-music-outline" size="28px" /></template><q-icon v-if="!previewAssets(component).length" name="mdi-shape-outline" size="30px" /></span>
+                  <span class="component-prompt__choice-text"><small>{{ component.type }}</small><strong>{{ component.title || 'Componente' }}</strong><span>{{ previewAssets(component).length }} referência{{ previewAssets(component).length === 1 ? '' : 's' }}</span></span>
+                  <q-icon :name="selected.includes(component.id) ? 'mdi-checkbox-marked-circle' : 'mdi-checkbox-blank-circle-outline'" size="23px" />
+                </button>
+              </div>
+            </div>
+          </section>
           <p v-if="!choices.length" class="component-prompt__empty">Nenhum componente encontrado.</p>
         </div>
         <footer><span>{{ selected.length }} selecionado{{ selected.length === 1 ? '' : 's' }}</span><q-btn v-close-popup flat no-caps label="Cancelar" /><q-btn unelevated no-caps class="component-prompt__add" icon="mdi-plus" label="Adicionar" :disable="!selected.length || disabled" @click="addSelected" /></footer>
@@ -179,9 +202,17 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
 .component-prompt__field.is-disabled { opacity: .6; }
 .component-prompt__dialog { width: min(750px, calc(100vw - 28px)); max-width: 95vw !important; max-height: 92dvh; display: flex; flex-direction: column; gap: 15px; padding: 21px; border: 1px solid var(--aito-ai-line); border-radius: 19px; color: var(--aito-ai-text); background: var(--aito-ai-surface); }
 .component-prompt__dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.component-prompt__dialog h2 { margin: 0 0 7px; font-size: 1.2rem; font-weight: 750; line-height: 1.2; }
+.component-prompt__dialog h2 { margin: 0; font-size: 1.2rem; font-weight: 750; line-height: 1.2; }
 .component-prompt__dialog p { margin: 0; color: var(--aito-ai-muted); font-size: .8rem; line-height: 1.5; }
-.component-prompt__choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 100px; overflow: auto; gap: 9px; padding: 2px; }
+.component-prompt__groups { display: grid; flex: 0 1 auto; min-height: 0; overflow-y: auto; gap: 8px; padding: 2px; }
+.component-prompt__group { min-width: 0; border: 1px solid var(--aito-ai-line); border-radius: 13px; background: var(--aito-ai-bg); overflow: hidden; }
+.component-prompt__group-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; padding: 10px 12px; border: 0; background: transparent; color: var(--aito-ai-text); font: inherit; text-align: left; cursor: pointer; }
+.component-prompt__group-toggle strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .87rem; }
+.component-prompt__group-toggle .q-icon { flex: none; color: var(--aito-ai-accent); }
+.component-prompt__group-toggle[aria-expanded=true] { background: var(--aito-ai-accent-soft); }
+.component-prompt__group-toggle:focus-visible { outline: 2px solid var(--aito-ai-accent-strong); outline-offset: -2px; }
+.component-prompt__group-count { flex: none; font-size: .72rem; color: var(--aito-ai-muted); }
+.component-prompt__choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding: 9px; }
 .component-prompt__choice { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 11px; border: 1px solid var(--aito-ai-line); border-radius: 12px; color: var(--aito-ai-text); background: var(--aito-ai-panel); text-align: left; cursor: pointer; }
 .component-prompt__choice[aria-pressed=true] { border-color: var(--aito-ai-accent-strong); background: var(--aito-ai-accent-soft); }
 .component-prompt__choice > .q-icon { flex: none; color: var(--aito-ai-accent); }

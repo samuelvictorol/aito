@@ -382,7 +382,7 @@ const generationModes = [
   { id: 'text', label: 'Criar por texto', icon: 'mdi-text-box-outline', description: 'Gere um vídeo com IA a partir de uma descrição.' },
   ...(referenceGalleryEnabled ? [{ id: 'gallery', label: 'Referências', icon: 'mdi-play-box-multiple-outline' }] : []),
   { id: 'remake', label: 'Refazer vídeos', icon: 'mdi-movie-roll', description: 'Divida um vídeo em trechos e recrie cada cena.' },
-  { id: 'content-factory', label: 'Content Factory', icon: 'mdi-movie-open-star-outline', description: 'Transforme um tema em um roteiro e três cenas verticais.' },
+  { id: 'content-factory', label: 'Content Factory', icon: 'mdi-movie-open-star-outline', description: 'Fluxo automático da Aito para roteiro e três cenas verticais via API.' },
   { id: 'upscale', label: 'Upscale Video', icon: 'mdi-arrow-expand-all', description: 'Aumente a resolução e restaure detalhes de um vídeo.' },
   { id: 'edit', label: 'Editar vídeo-base', icon: 'mdi-filmstrip-box-multiple', description: 'Altere um vídeo existente seguindo sua descrição.' },
   { id: 'reference', label: 'Remixar com referência', icon: 'mdi-movie-open-edit-outline', description: 'Combine referências visuais e crie um novo vídeo.' },
@@ -412,19 +412,19 @@ const auxiliaryTarget = ref(null)
 const activeToolInfo = computed(() => studioTools.value.find(tool => tool.id === activeTool.value))
 const exploreVisible = computed(() => primaryTab.value === 'ai' && (!testerMode.value || tab.value === 'ai'))
 const referenceGalleriesVisible = exploreVisible
-const factoryTopic = ref(''), factoryStyle = ref(factoryStyles[0]), factoryReferenceId = ref(''), factoryAudio = ref(true), factoryModel = ref('')
+const factoryTopic = ref(''), factoryStyle = ref(factoryStyles[0]), factoryReferenceId = ref(''), factoryAudio = ref(true)
 const factoryRows = shallowRef([]), factoryQuotes = shallowRef([]), factorySent = ref(false)
 const factoryTotal = computed(() => factoryQuoteTotal(factoryQuotes.value))
 const factoryReady = computed(() => factoryRows.value.length === factorySceneCount && factoryRows.value.every(row => row.title.trim() && row.prompt.trim() && row.narration.trim()))
 watch([factoryTopic, factoryStyle, factoryReferenceId], () => { factoryRows.value = []; factoryQuotes.value = []; factorySent.value = false }, { flush: 'sync' })
 function snapshotFactoryDraft() {
   return normalizeFactoryDraft({ topic: factoryTopic.value, style: factoryStyle.value, referenceId: factoryReferenceId.value,
-    audio: factoryAudio.value, model: factoryModel.value, rows: factoryRows.value, sent: factorySent.value })
+    audio: factoryAudio.value, rows: factoryRows.value, sent: factorySent.value })
 }
 function restoreFactoryDraft(value) {
   const draft = normalizeFactoryDraft(value)
   factoryTopic.value = draft.topic; factoryStyle.value = draft.style; factoryReferenceId.value = draft.referenceId
-  factoryAudio.value = draft.audio; factoryModel.value = draft.model; factoryRows.value = draft.rows; factorySent.value = draft.sent
+  factoryAudio.value = draft.audio; factoryRows.value = draft.rows; factorySent.value = draft.sent
   // Quotes are deliberately never serialized. They must be obtained against
   // the current wallet and model catalog before generating any scene.
   factoryQuotes.value = []
@@ -434,8 +434,9 @@ const studioOffers = model => (model?.options || []).filter(item => model.source
 const maxClipSeconds = computed(() => options.value?.maxStudioSeconds || studioAiSeconds.at(-1))
 const textModels = computed(() => studioVideoModels(options.value, { mode: 'text', maxSeconds: maxClipSeconds.value }))
 const factoryChoices = computed(() => factoryOffers(textModels.value, '9:16', factoryAudio.value))
-const factoryPickerModels = computed(() => factoryChoices.value.map(choice => ({ ...choice.model, options: [choice.offer] })))
-const factoryChoice = computed(() => factoryChoices.value.find(choice => choice.model.id === factoryModel.value) || factoryChoices.value[0])
+// The Aito workflow chooses a compatible renderer automatically. Old drafts
+// may contain a model id; it is never used to override automatic selection.
+const factoryChoice = computed(() => factoryChoices.value[0])
 watch([factoryChoice, factoryAudio, walletId], () => { factoryQuotes.value = [] })
 const transitionModels = computed(() => options.value?.transitionModels || (options.value?.transitionModel ? [options.value.transitionModel] : []))
 const transitionDialogModels = computed(() => transitionModels.value.filter(model =>
@@ -638,7 +639,7 @@ const { projects, records, activeId, loading: projectLoading, storageError, clou
     voiceReferenceId, prompt, generationMode, videoModel, referenceModelId, generateAudio,
     reference, referenceImages, transitionClips, sourceFrames, insertionAfter, referenceAnalysis, clipLibrary, generated, recording,
     trackedJobs, projectComponents, componentTypes, remakeDraft, storyboardDraft, removedGeneratedIds, codeBackgroundFile, promptComponentIds, masterComponentIds,
-    factoryTopic, factoryStyle, factoryReferenceId, factoryAudio, factoryModel, factoryRows, factorySent],
+    factoryTopic, factoryStyle, factoryReferenceId, factoryAudio, factoryRows, factorySent],
 })
 watch(projectLoading, loading => { if (!loading && activeId.value) initialProjectPending = false })
 
@@ -3647,14 +3648,11 @@ onBeforeUnmount(() => {
 
         <Teleport :to="auxiliaryTarget || 'body'" :disabled="!auxiliaryComposerActive || !auxiliaryTarget" v-if="tab === 'ai' && factoryMode">
         <section class="video-studio__panel video-studio__section video-studio__factory" aria-label="Aito Content Factory">
-          <div><h2><q-icon name="mdi-movie-open-star-outline" size="24px" /> Aito Content Factory</h2>
-            <p class="video-studio__hint">Uma fábrica de vídeos curtos: transforme um tema, uma ideia ou uma copy em storytelling visual pronto para redes sociais. A IA organiza a abertura, o desenvolvimento e a conclusão em três cenas verticais editáveis, com narração opcional e legendas no Vídeo Master.</p></div>
+          <div class="video-studio__factory-intro"><div class="video-studio__scene-heading"><h2><q-icon name="mdi-movie-open-star-outline" size="24px" /> Content Factory Aito</h2><span class="video-studio__factory-badge"><q-icon name="mdi-auto-fix" size="16px" /> Fluxo automático</span></div>
+            <p class="video-studio__hint">Transforme uma ideia ou copy em três cenas verticais editáveis. GPT-6.2 prepara o roteiro e a Aito seleciona automaticamente a renderização compatível pela API Higgsfield. Os custos das cenas são cotados antes da confirmação.</p>
+            <p class="video-studio__factory-integration">Este é o fluxo próprio da Aito. O Content Factory oficial (Claude + Higgsfield MCP) exige uma conexão separada e ainda não está integrado.</p></div>
           <label>Tema, storytelling ou copy<textarea v-model="factoryTopic" rows="3" maxlength="2000" placeholder="Ex.: explique como nosso serviço resolve um problema do cliente, com um gancho inicial e uma chamada para ação." :disabled="Boolean(busy)" /></label>
-          <div class="video-studio__fields">
-            <label>Estilo narrativo<select v-model="factoryStyle" :disabled="Boolean(busy)"><option v-for="style in factoryStyles" :key="style">{{ style }}</option></select></label>
-            <div v-if="composerFullscreen" class="video-studio__factory-picker"><AitoVideoModelSelect v-model="factoryModel" :models="factoryPickerModels" carousel :tokens-per-usd="modelTokensPerUsd" :disable="Boolean(busy) || !factoryChoices.length" /><button type="button" class="video-studio__secondary" :disabled="Boolean(busy)" @click="factoryModel = ''">Automático (menor preço de catálogo)</button></div>
-            <label v-else>Modelo de vídeo<select v-model="factoryModel" :disabled="Boolean(busy) || !factoryChoices.length"><option value="">Automático (menor preço de catálogo)</option><option v-for="choice in factoryChoices" :key="choice.model.id" :value="choice.model.id">{{ choice.model.label }} · {{ choice.offer.resolution }}</option></select></label>
-          </div>
+          <label>Estilo narrativo<select v-model="factoryStyle" :disabled="Boolean(busy)"><option v-for="style in factoryStyles" :key="style">{{ style }}</option></select></label>
           <q-checkbox v-model="factoryAudio" :disable="Boolean(busy)" :label="`Gerar com áudio? ${factoryAudio ? 'Sim' : 'Não'}`" />
           <AitoFactoryReferences v-model="factoryReferenceId" :disabled="Boolean(busy)" />
           <div class="video-studio__reel-actions">
@@ -3673,7 +3671,7 @@ onBeforeUnmount(() => {
             <q-btn unelevated no-caps color="teal-8" icon="mdi-movie-open-play-outline" label="Confirmar e gerar" :disable="Boolean(busy) || factorySent || videoInMaintenance || !mayEdit" @click="generateFactory" />
           </div>
           <p v-if="factorySent" class="video-studio__hint">Acompanhe as cenas na fila e no Vídeo Master. Para regenerar individualmente, use o roteiro do projeto.</p>
-          <p v-if="!factoryChoices.length" class="video-studio__hint">Nenhum modelo compatível no catálogo atual. <button type="button" class="video-studio__secondary" :disabled="optionsLoading" @click="loadOptions">Atualizar catálogo</button></p>
+          <p v-if="!factoryChoices.length" class="video-studio__hint">A renderização automática está temporariamente indisponível. <button type="button" class="video-studio__secondary" :disabled="optionsLoading" @click="loadOptions">Atualizar catálogo</button></p>
         </section>
         </Teleport>
 
@@ -4345,7 +4343,10 @@ onBeforeUnmount(() => {
 .video-studio__auxiliary-content { display:grid; gap:14px; min-width:0; }
 .video-studio__auxiliary-content > * { grid-column:auto !important; grid-row:auto !important; min-width:0; }
 .video-studio__fullscreen-models { display:grid; gap:12px; min-width:0; }
-.video-studio__factory-picker { display:grid; gap:10px; grid-column:1/-1; min-width:0; }
+.video-studio__factory-intro { display:grid; gap:8px; min-width:0; }
+.video-studio__factory-intro .video-studio__scene-heading { flex-wrap:wrap; }
+.video-studio__factory-badge { display:inline-flex; align-items:center; gap:5px; color:var(--aito-ai-purple); background:var(--aito-ai-purple-soft); border:1px solid var(--aito-ai-purple-line); border-radius:999px; padding:4px 9px; font-size:.75rem; font-weight:700; }
+.video-studio__factory-integration { color:var(--aito-ai-muted); font-size:.76rem; line-height:1.45; border-left:2px solid var(--aito-ai-purple-line); padding-left:9px; }
 .video-studio__fullscreen-models .video-studio__scene-heading { flex-wrap:wrap; }
 .video-studio__fullscreen-models .video-studio__scene-heading label { min-width:min(230px,100%); }
 .video-studio__notice-close { margin-left:auto; flex:none; }
