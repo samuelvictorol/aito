@@ -24,6 +24,10 @@ const activeProject = computed(() => props.projects.find(project => project.id =
 const atLimit = computed(() => props.projects.length >= AITOIA_STUDIO_LIMIT)
 const canRenew = computed(() => canRenewStudio(activeProject.value?.expiresAt, now.value))
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+const expirationLabel = computed(() => {
+  const value = Number(activeProject.value?.expiresAt)
+  return Number.isFinite(value) && value > 0 ? date.format(value) : ''
+})
 const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || '') ? project.projectColor : '#13BC9D'
 </script>
 
@@ -49,7 +53,7 @@ const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || 
     </div>
     <small v-if="atLimit">Exclua um projeto para criar ou importar outro.</small>
     <small v-if="activeProject" role="status">
-      <template v-if="cloudState === 'saving'">Sincronizando · </template>Expira em {{ date.format(activeProject.expiresAt) }}
+      <template v-if="cloudState === 'saving'">Sincronizando · </template>{{ expirationLabel ? `Expira em ${expirationLabel}` : 'Prazo indisponível' }}
     </small>
     <q-btn v-if="canRenew" outline no-caps color="teal-3" icon="mdi-calendar-plus" label="Prorrogar por 7 dias" :disable="disabled || loading" @click="emit('renew', activeId)" />
     <small v-if="storageError" class="aito-projects__error" role="status">{{ storageError }}</small>

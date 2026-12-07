@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AitoVideoModelPreview from 'components/AitoVideoModelPreview.vue'
 
-const props = defineProps({ cards: { type: Array, required: true }, selectedId: String, active: Boolean, disabled: Boolean })
+const props = defineProps({ cards: { type: Array, required: true }, selectedId: String, active: Boolean, disabled: Boolean, startAtBeginning: Boolean })
 const emit = defineEmits(['select'])
 const shell = ref(null)
 const viewport = ref(null)
@@ -57,7 +57,7 @@ function syncLayout(centerSelection = false) {
   }
   if (!shouldLoop) element.scrollLeft = 0
   else if (centerSelection) {
-    const index = props.cards.findIndex(card => card.id === props.selectedId)
+    const index = props.startAtBeginning ? -1 : props.cards.findIndex(card => card.id === props.selectedId)
     element.scrollLeft = index < 0 ? middle.offsetLeft : middle.children[index].offsetLeft
   } else normalize()
   schedule()

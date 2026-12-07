@@ -5,7 +5,6 @@ import AitoVideoModelSelect from './AitoVideoModelSelect.vue'
 import AitoVideoAudioToggle from './AitoVideoAudioToggle.vue'
 import AitoRemakeSubtitleRegion from './AitoRemakeSubtitleRegion.vue'
 import AitoComponentPrompt from './AitoComponentPrompt.vue'
-import AitoMarketingStyles from './AitoMarketingStyles.vue'
 import AitoStudioGenerationFooter from './AitoStudioGenerationFooter.vue'
 import { aitoTokens } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
@@ -27,6 +26,7 @@ const { isDark } = useAitoIATheme()
 const props = defineProps({
   references: { type: Array, default: () => [] },
   models: { type: Array, default: () => [] },
+  tokensPerUsd: Number,
   projectScope: String,
   projectExpiresAt: Number,
   draft: Object,
@@ -128,6 +128,7 @@ function addProjectReference(id) {
 }
 const sourcePanel = ref(null)
 const resultsPanel = ref(null)
+const fullscreenPanels = ref(null)
 const sourcePanelOpen = ref(true)
 const resultsPanelOpen = ref(true)
 function revealSection(element) {
@@ -290,12 +291,6 @@ function chooseFile(file) {
   composerOpen.value = true
   return !inputError.value
 }
-async function editMasterPrompt() {
-  emit('interact')
-  composerOpen.value = true
-  await nextTick()
-  masterPromptInput.value?.focus()
-}
 function releaseScenes(rows) {
   rows.forEach(scene => {
     if (scene.url) URL.revokeObjectURL(scene.url)
@@ -356,7 +351,7 @@ async function splitSource(file, duration) {
     scenes.value = clips.map(clip => reactive({ ...clip, clientSceneId: crypto.randomUUID(), url: URL.createObjectURL(clip.file), edit: '', dialogue: '', generateAudio: true,
       referenceIds: null, captions: false, caption: '', plan: '', planGenerated: false, planQuote: null, planSpend: 0,
       quote: null, submitted: false, job: null, result: null, error: '' }))
-    if (props.active) composerOpen.value = false
+    if (props.active && !composerFullscreen.value) composerOpen.value = false
     await nextTick()
     if (!disposed) revealSection(sourcePanel.value)
   })
@@ -674,9 +669,10 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="aito-remake" aria-label="Refazer vídeos">
-    <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" title="Refazer vídeos" icon="mdi-movie-roll" model-note
+    <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" title="Refazer vídeos" icon="mdi-movie-roll" model-note collapsed-action-label="Refazer vídeos"
       :subtitle="action?.kind === 'split' ? 'Dividindo o vídeo…' : selectedFile?.name" @interact="emit('interact')">
       <template #navigation><slot name="navigation" /></template>
+      <template #shortcuts><slot name="shortcuts" /></template>
       <template #action>
         <button v-if="!projectScope && !blocked" class="aito-remake__cta" type="button" @click="emit('login')">
           <q-icon name="mdi-login" size="18px" /> Entrar
@@ -741,8 +737,10 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </div>
+      <div v-if="composerFullscreen" id="remake-fullscreen-panels" ref="fullscreenPanels" class="aito-remake__fullscreen-panels" />
     </AitoStudioGenerationFooter>
 
+    <Teleport :to="fullscreenPanels || 'body'" :disabled="!active || !composerFullscreen || !fullscreenPanels">
     <div v-if="previousJobs.length" class="aito-remake__panel aito-remake__recovery">
       <p class="aito-remake__help">Gerações anteriores sem projeto associado</p>
       <q-btn v-for="job in previousJobs" :key="job.id" no-caps outline :color="isDark ? 'grey-4' : 'teal-8'" icon="mdi-backup-restore"
@@ -780,7 +778,7 @@ onBeforeUnmount(() => {
         <textarea :id="`remake-dialogue-${scene.index}`" :value="scene.dialogue" rows="2" maxlength="20000" :disabled="lockedScene(scene) || audioDisabled(scene)"
           placeholder="Ex.: Ana (sorrindo): ‘Hoje é a nossa vez.’" @input="patchScene(scene, { dialogue: $event.target.value })" />
         <div v-if="modelsFor(scene).length" class="aito-remake__defaults">
-          <AitoVideoModelSelect :model-value="modelFor(scene)?.id" :models="modelsFor(scene)" :disable="lockedScene(scene)"
+          <AitoVideoModelSelect :model-value="modelFor(scene)?.id" :models="modelsFor(scene)" :disable="lockedScene(scene)" :carousel="composerFullscreen" :tokens-per-usd="tokensPerUsd"
             @update:model-value="value => patchScene(scene, { modelId: value, resolution: '' })" />
           <label class="aito-remake__quality">Resolução da cena
             <select :value="resolutionFor(scene)" :disabled="lockedScene(scene)" @change="patchScene(scene, { resolution: $event.target.value })">
@@ -887,6 +885,7 @@ onBeforeUnmount(() => {
       </article>
       </div>
     </section>
+    </Teleport>
     <AitoRemakeSubtitleRegion v-if="subtitleScene" :url="subtitleScene.url" :duration="subtitleScene.duration"
       :region="subtitleScene.subtitleRegion" @close="subtitleScene = null" @save="saveSubtitleRegion" />
     <q-dialog :model-value="Boolean(referencePreview)" aria-labelledby="remake-reference-preview-title"
@@ -907,7 +906,6 @@ onBeforeUnmount(() => {
         </q-card-section>
       </q-card>
     </q-dialog>
-    <AitoMarketingStyles v-if="active" v-model="master" medium="scene" :disabled="locked" @applied="editMasterPrompt" />
     <AitoDeviceMediaDownload ref="deviceDownload" :prepare-video="prepareDownloadVideo" />
   </section>
 </template>
@@ -916,6 +914,7 @@ onBeforeUnmount(() => {
 .aito-remake { grid-column: 1 / -1; min-width: 0; display: grid; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .aito-remake__panel { min-width: 0; display: grid; gap: 16px; padding: clamp(14px, 2vw, 22px); border: 1px solid var(--aito-ai-line); border-radius: 16px; color: var(--aito-ai-text); background: var(--aito-ai-surface); scroll-margin-top: calc(var(--video-header-height, 100px) + 80px); }
 .aito-remake__recovery, .aito-remake > .style-guide { grid-column: 1 / -1; }
+.aito-remake__fullscreen-panels { display:grid; gap:12px; min-width:0; }
 .aito-remake > .style-guide { margin-block-start: 0; }
 .aito-remake__empty { display: grid; align-content: center; min-height: 74px; padding: 12px 14px; border: 1px dashed var(--aito-ai-line); border-radius: 10px; background: var(--aito-ai-panel); color: var(--aito-ai-muted); font-size: .9rem; line-height: 1.45; }
 .aito-remake__cta { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 13px; border: 0; border-radius: 8px; color: var(--aito-ai-on-accent); background: var(--aito-ai-gradient); font: inherit; font-weight: 700; cursor: pointer; }

@@ -1,7 +1,9 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
-import { videoModelPreview, videoModelSpecialty } from 'src/data/aitoiaVideoCatalog'
+import { videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
+import { sortVideoModelsByPrice, videoModelRate } from 'src/services/aitoVideoModelSorting'
+import AitoVideoModelCarousel from './AitoVideoModelCarousel.vue'
 
 const props = defineProps({
   modelValue: String,
@@ -11,16 +13,29 @@ const props = defineProps({
   detailed: Boolean,
   showDescription: Boolean,
   rateText: String,
+  carousel: Boolean,
+  tokensPerUsd: Number,
 })
 const emit = defineEmits(['update:modelValue'])
 const { isDark } = useAitoIATheme()
 const selectedModel = computed(() => props.models.find(model => model.id === props.modelValue))
+const priceOrder = ref('asc')
+const sortedModels = computed(() => sortVideoModelsByPrice(props.models, props.tokensPerUsd, props.carousel ? priceOrder.value : 'asc'))
+const cards = computed(() => sortedModels.value.map(model => {
+  const rate = videoModelRate(model, props.tokensPerUsd)
+  return { id: model.id, name: model.label || model.id, maker: 'Higgsfield', type: 'video', preview: videoModelPreview(model),
+    summary: videoModelSpecialty(model), tags: videoModelTags(model), perSecond: Number.isFinite(rate) ? `≈ ${Math.ceil(rate).toLocaleString('pt-BR')} AitoTokens` : '', requirement: '' }
+}))
 const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
   ? `≈ ${model.estimatedAitoTokensPerSecond.toLocaleString('pt-BR')} AitoTokens/s` : ''
 </script>
 
 <template>
-  <q-select class="aito-video-model-select" :class="{ 'aito-video-model-select--detailed': detailed }" :model-value="modelValue" :options="models" :label="label" :stack-label="detailed"
+  <section v-if="carousel" class="aito-video-model-select__carousel">
+    <div class="row items-center justify-between q-gutter-sm"><strong>{{ label }}</strong><select v-model="priceOrder" aria-label="Ordenar modelos por preço"><option value="asc">Mais barato → mais caro</option><option value="desc">Mais caro → mais barato</option></select></div>
+    <AitoVideoModelCarousel :cards="cards" :selected-id="modelValue" active start-at-beginning :disabled="disable" @select="emit('update:modelValue', $event)" />
+  </section>
+  <q-select v-else class="aito-video-model-select" :class="{ 'aito-video-model-select--detailed': detailed }" :model-value="modelValue" :options="sortedModels" :label="label" :stack-label="detailed"
     option-value="id" emit-value map-options outlined dense :dark="isDark" :disable="disable"
     @update:model-value="emit('update:modelValue', $event)">
     <template v-if="detailed && selectedModel" #selected>
@@ -57,6 +72,7 @@ const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
 
 <style scoped>
 .aito-video-model-select { min-width: 0; align-self: start; }
+.aito-video-model-select__carousel { display:grid; gap:10px; min-width:0; grid-column:1/-1; }
 .aito-video-model-select :deep(.q-field__control) { background: var(--aito-ai-bg); border-radius: 9px; }
 .aito-video-model-select--detailed :deep(.q-field__control) { min-height: 80px; }
 .aito-video-model-select--detailed :deep(.q-field__native) { padding-top: 26px; padding-bottom: 10px; min-height: 80px; }

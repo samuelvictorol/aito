@@ -17,6 +17,22 @@ test('restores animated GIFs as components and as the code-scene background', as
 const png = new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+rLf0AAAAASUVORK5CYII=', 'base64')], { type: 'image/png' })
 const zip = (project, files = []) => zipAitoIAFiles([{ name: 'projeto.json', blob: new Blob([JSON.stringify(project)]) }, ...files])
 
+test('video archives v8 retain scene aspect, mute/gain and linked audio timing', async () => {
+  const path = 'midias/audio.wav'
+  const wav = new Blob(['RIFF0000WAVEfmt '], { type: 'audio/wav' })
+  const manifest = { format: 'aitoia-video', version: 8, aspectRatio: '16:9', scenes: [{ id: 'scene-1', formatId: 'portrait', volume: .3, muted: true }],
+    audioTracks: [{ sceneId: 'scene-1', media: path, duration: 4, position: 1, offset: .5, volume: .6 },
+      { sceneId: null, media: path, duration: 4, position: 2, offset: 0, muted: true }] }
+  const project = await readStudioProject(await zip(manifest, [{ name: path, blob: wav }]), 'video')
+  assert.equal(project.scenes[0].formatId, 'portrait')
+  assert.equal(project.scenes[0].volume, .3)
+  assert.equal(project.scenes[0].muted, true)
+  assert.equal(project.masterAudioTracks[0].sceneId, project.scenes[0].id)
+  assert.equal(project.masterAudioTracks[0].offset, .5)
+  assert.equal(project.masterAudioTracks[1].sceneId, null)
+  assert.equal(project.masterAudioTracks[1].muted, true)
+})
+
 test('video archives default to generated audio and preserve explicit silent scene and composer preferences', async () => {
   const manifest = { format: 'aitoia-video', version: 7, aspectRatio: '9:16', scenes: [{}],
     remake: { scenes: [{ index: 0, start: 0, duration: 5, generateAudio: false }, { index: 1, start: 5, duration: 5 }] } }

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, watch } from 'vue'
-import { useAitoIA, brl, usd } from 'src/composables/useAitoIA'
+import { useAitoIA, aitoTokens, brl, usd } from 'src/composables/useAitoIA'
 import { checkoutLink } from 'src/services/aitoiaChat'
 
 const wallet = useAitoIA({ chatHistory: false })
@@ -17,12 +17,12 @@ watch(accountId, id => { if (id) void wallet.loadHistory() }, { immediate: true 
     <header><h3 id="recharge-history-title">Histórico de recargas</h3><q-btn flat round icon="mdi-refresh" aria-label="Atualizar recargas" :loading="historyLoading" @click="wallet.loadHistory(historyOffset)" /></header>
     <label v-if="wallets.length > 1">Carteira <select :value="walletId" :disabled="historyLoading || Boolean(paymentBusy)" @change="wallet.selectWallet($event.target.value)"><option v-for="item in wallets" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
     <p v-if="walletError" role="alert">{{ walletError }}</p>
-    <p v-if="paymentNotice" role="status">{{ paymentNotice }}</p>
+    <div v-if="paymentNotice" class="row items-center no-wrap" role="status"><span class="col">{{ paymentNotice }}</span><q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso de pagamento" @click="paymentNotice = ''" /></div>
     <p v-if="historyLoading && !history.length" role="status">Carregando pagamentos…</p>
     <p v-else-if="!history.length">Nenhum pagamento nesta carteira.</p>
     <ul v-else>
       <li v-for="order in history" :key="order.orderNsu || order.id">
-        <div><strong>{{ usd(order.usdCents) }}<template v-if="Number.isFinite(order.brlCents)"> · {{ brl(order.brlCents) }}</template></strong><small>{{ date(order.createdAt) }}<template v-if="order.couponCode"> · Cupom {{ order.couponCode }} · desconto {{ brl(order.discountCents) }}</template></small></div>
+        <div><strong>{{ usd(order.usdCents) }}<template v-if="Number.isFinite(order.brlCents)"> · {{ brl(order.brlCents) }}</template></strong><small>{{ date(order.createdAt) }}<template v-if="order.couponCode"> · Cupom {{ order.couponCode }} · desconto {{ brl(order.discountCents) }}</template></small><small v-if="order.firstRechargeBonusUsdCents">Bônus de {{ aitoTokens(order.firstRechargeBonusUsdCents * 500) }} AitoTokens · {{ { applied: 'creditado', pending: 'aguardando crédito', cancelled: 'cancelado' }[order.firstRechargeBonusState] }}</small></div>
         <q-badge outline color="teal-3">{{ states[order.status] || order.status }}</q-badge>
         <q-btn v-if="order.status === 'pending' && orderLink(order)" flat dense no-caps :href="orderLink(order)" target="_blank" rel="noopener noreferrer" label="Abrir pagamento" />
         <q-btn v-if="order.status === 'pending'" flat dense no-caps :disable="Boolean(paymentBusy)" label="Verificar" @click="wallet.checkPayment(order)" />

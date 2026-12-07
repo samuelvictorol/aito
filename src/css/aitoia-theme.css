@@ -187,6 +187,13 @@
   backdrop-filter: blur(11px) saturate(125%);
 }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__generation-toolbar { border-radius: 999px; padding: 6px; overflow: hidden; --aito-glass-float: var(--aito-glass-footer, var(--aito-ai-surface)); }
+:root[data-aito-glass='studio'][data-aito-ia-theme='dark'] :is(.video-studio__generation-toolbar, .video-studio__composer-navigation) {
+  --aito-glass-float: #24272a;
+  --aito-glass-footer: #24272a;
+  background: #24272a !important;
+  border-color: #51575b;
+  color: #f4f5f5;
+}
 :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-mode :is(a,span),
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__tabs,.marketing__tabs) .q-tab {
   border-radius: 999px;

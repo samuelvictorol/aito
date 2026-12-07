@@ -30,6 +30,7 @@ watch(() => props.active, revealActive, { flush: 'post' })
     <button v-for="item in items" :key="item.id" class="video-studio__secondary" :class="{ 'video-studio__remake-button': item.id === 'remake' }"
       type="button" :aria-pressed="active === item.id" :disabled="disabled" @click="emit('select', item.id)">
       <q-icon :name="item.icon" size="19px" /> {{ item.label }}
+      <q-tooltip v-if="item.description" :delay="450" anchor="bottom middle" self="top middle">{{ item.description }}</q-tooltip>
     </button>
   </div>
 </template>
@@ -42,6 +43,8 @@ watch(() => props.active, revealActive, { flush: 'post' })
 .video-studio__generation-modes [aria-pressed=true] { border-color: var(--aito-ai-accent-strong); background: var(--aito-ai-accent-soft); color: var(--aito-ai-accent); }
 .video-studio__generation-modes .video-studio__remake-button { border-color: var(--aito-ai-purple-line); color: var(--aito-ai-purple); }
 .video-studio__generation-modes .video-studio__remake-button[aria-pressed=true] { background: var(--aito-ai-purple-soft); }
+:global(html[data-aito-ia-theme='dark'] .video-studio__generation-modes > button) { background:#24282c !important; color:#f1f4f3 !important; border-color:#53585c !important; }
+:global(html[data-aito-ia-theme='dark'] .video-studio__generation-modes > button[aria-pressed=true]) { background:#283c3a !important; color:#bdf6e3 !important; border-color:#58b39a !important; }
 @media (pointer: fine) {
   .video-studio__generation-modes, .video-studio__generation-modes > button:not(:disabled) { cursor: grab; user-select: none; }
   .video-studio__generation-modes.is-grabbing, .video-studio__generation-modes.is-grabbing > button:not(:disabled) { cursor: grabbing; }

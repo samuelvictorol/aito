@@ -660,7 +660,9 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
       const state = data.data?.status
       if (paidOrders.has(state)) {
         if (pending.value?.orderNsu === order.orderNsu) pending.value = null
-        paymentNotice.value = 'Pagamento confirmado. O saldo foi atualizado.'
+        const promotion = data.data?.firstRechargeBonusState
+        paymentNotice.value = promotion === 'applied' ? 'Pagamento confirmado! Você ganhou mais 25.000 AitoTokens na primeira recarga.' :
+          promotion === 'pending' ? 'Pagamento confirmado. Seu bônus de 25.000 AitoTokens será creditado automaticamente.' : 'Pagamento confirmado. O saldo foi atualizado.'
         await Promise.allSettled([refreshStatus(), loadHistory()])
       } else if (!silent) {
         paymentNotice.value = state === 'expired' ? 'O prazo deste checkout terminou.' : 'O pagamento ainda está pendente.'

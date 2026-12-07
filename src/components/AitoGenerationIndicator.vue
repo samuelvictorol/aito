@@ -24,6 +24,7 @@ const router = useRouter()
 const { notify } = useQuasar()
 const { accountId, access } = props.state
 const open = ref(false)
+defineExpose({ openHistory: () => { open.value = true } })
 const remoteJobs = shallowRef([])
 const customerQueue = shallowRef(null)
 const saturated = ref(false)

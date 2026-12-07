@@ -4,12 +4,15 @@ import { readFile } from 'node:fs/promises'
 import { parse, compileTemplate } from '@vue/compiler-sfc'
 
 const read = name => readFile(new URL('../src/pages/' + name + '.vue', import.meta.url), 'utf8')
-test('both studios mount with their drawers closed and do not automatically open them', async () => {
+test('both studios mount closed and reveal the drawers after 1.5 seconds, with cancellable timers', async () => {
   const video = await read('AitoIAVideoStudioPage')
   const marketing = await read('AitoIAMarketingStudioPage')
   assert.match(video, /const projectsOpen = ref\(false\)/)
   assert.match(marketing, /const drawerOpen = ref\(false\)/)
-  assert.doesNotMatch(video + marketing, /useStudioDrawerAutoOpen/)
+  assert.match(video, /menuAutoTimer = setTimeout\([\s\S]*?projectsOpen.value = true[^\n]*1500/)
+  assert.match(marketing, /drawerAutoOpenTimer = setTimeout\([\s\S]*?drawerOpen.value = true[^\n]*1500/)
+  assert.match(video, /clearTimeout\(menuAutoTimer\)/)
+  assert.match(marketing, /clearTimeout\(drawerAutoOpenTimer\)/)
 })
 test('scene and transition composer starts closed and allows explicit manual opening', async () => {
   const video = await read('AitoIAVideoStudioPage')
@@ -18,11 +21,12 @@ test('scene and transition composer starts closed and allows explicit manual ope
   assert.match(video, /function openGenerationComposer\(\) \{\s*composerOpen.value = true/)
 })
 
-test('explicit selection of a new tool closes its fixed composer', async () => {
+test('selection of the current tool reopens the half-height composer', async () => {
   const video = await read('AitoIAVideoStudioPage')
   assert.match(video, /function closeComposerForSelectedTool\(previousTool\)[\s\S]*?if \(previousTool === activeTool.value\) return\s+composerFullscreen.value = false\s+composerOpen.value = false/)
   assert.match(video, /function selectEditorTab\(value\)\s*\{\s*const previousTool = activeTool.value/)
   assert.match(video, /function selectStudioTool\(id\)\s*\{\s*const previousTool = activeTool.value/)
+  assert.match(video, /if \(previousTool === id\) \{ composerFullscreen.value = false; composerOpen.value = true; return \}/)
   assert.match(video, /@update:model-value="selectEditorTab"/)
   assert.match(video, /<AitoStudioToolRail[^>]*@select="selectStudioTool"/)
 })
@@ -47,10 +51,17 @@ test('fullscreen composer and remake share the tool rail; the half-open composer
   const rail = await readFile(new URL('../src/components/AitoStudioToolRail.vue', import.meta.url), 'utf8')
   assert.match(footer, /v-if="fullscreen && \$slots.navigation"[\s\S]*?<slot name="navigation"/)
   assert.match(remake, /<template #navigation><slot name="navigation"/)
-  assert.equal((video.match(/@select="selectFullscreenStudioTool"/g) || []).length, 2)
+  assert.equal((video.match(/@select="selectFullscreenStudioTool"/g) || []).length, 3)
   assert.match(video, /async function selectFullscreenStudioTool\(id\)[\s\S]*?await nextTick\(\)[\s\S]*?composerOpen.value = true\s+composerFullscreen.value = true/)
   assert.match(rail, /v-grab-scroll/)
   assert.match(rail, /element.scrollBy\(\{ left: distance/)
+  assert.match(rail, /<q-tooltip/)
+  assert.match(video, /<Teleport :to="auxiliaryTarget \|\| 'body'"/)
+  assert.match(remake, /<Teleport :to="fullscreenPanels \|\| 'body'"/)
+  assert.match(footer, /v-if="fullscreen && \$slots.shortcuts"/)
+  assert.match(video, /label="Ver gerações"/)
+  assert.match(video, /label="Vídeo Master"/)
+  assert.match(video, /:models="sortedClipModels"/)
 })
 
 test('video master and both remake panels start expanded and expose accessible manual collapse controls', async () => {

@@ -47,7 +47,7 @@ const actions = [
         <p>{{ product.intro }}</p>
         <AitoCodexDownloads />
         <q-btn flat dense no-caps icon="mdi-help-circle-outline" label="Como instalar" @click="guide = true" />
-        <p v-if="!accountPath" class="codex-welcome"><router-link :to="registration">Ganhe 25.000 AitoTokens ao se cadastrar com o Google</router-link> e mais 25.000 após três dias seguidos de acesso.</p>
+        <p v-if="!accountPath" class="codex-welcome"><router-link :to="registration">Ganhe 25.000 AitoTokens ao se cadastrar com o Google</router-link> e mais 25.000 na primeira recarga confirmada.</p>
         <p class="codex-price">Recargas a partir de <strong>{{ entryPrice || 'US$ 5,00' }}</strong><template v-if="entryPrice"> (US$ 5,00)</template>. <router-link to="/aitotokens">Ver pacotes</router-link></p>
       </div>
       <AitoCodexInstallVideo class="codex-hero__monitor" />

@@ -1,7 +1,7 @@
 <script setup>
 import { watch } from 'vue'
 
-defineProps({ title: { type: String, required: true }, icon: { type: String, required: true }, subtitle: String, modelNote: Boolean })
+defineProps({ title: { type: String, required: true }, icon: { type: String, required: true }, subtitle: String, modelNote: Boolean, collapsedActionLabel: String })
 const open = defineModel('open', { type: Boolean, required: true })
 const fullscreen = defineModel('fullscreen', { type: Boolean, default: false })
 const emit = defineEmits(['interact'])
@@ -34,8 +34,9 @@ function toggleFields() {
             <button type="button" class="video-studio__composer-size" :aria-pressed="fullscreen" :aria-label="fullscreen ? 'Sair da tela cheia' : 'Abrir em tela cheia'"
               :title="fullscreen ? 'Sair da tela cheia' : 'Abrir em tela cheia'" @click="toggleFullscreen">
               <q-icon :name="fullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'" size="23px" />
+              <span v-if="open">{{ fullscreen ? 'Minimizar' : 'Tela Cheia' }}</span>
             </button>
-            <div class="video-studio__composer-action"><slot name="action" /></div>
+            <div class="video-studio__composer-action"><slot v-if="open" name="action" /><button v-else type="button" class="video-studio__composer-launch" @click="toggleFields"><q-icon :name="icon" size="19px" /> {{ collapsedActionLabel || title }}</button></div>
           </div>
         </div>
       </div>
@@ -46,6 +47,7 @@ function toggleFields() {
         <slot />
         <p v-if="modelNote" class="video-studio__composer-note"><q-icon name="mdi-information-outline" size="18px" /> Formato, resolução, duração e referências disponíveis variam conforme o modelo e a modalidade selecionados.</p>
       </div>
+      <div v-if="fullscreen && $slots.shortcuts" class="video-studio__composer-shortcuts"><slot name="shortcuts" /></div>
     </div>
   </q-footer>
 </template>
@@ -65,12 +67,16 @@ function toggleFields() {
 .video-studio__composer-toggle small { color: var(--aito-ai-muted); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .video-studio__composer-icon { flex: none; height: 37px; width: 37px; border-radius: 10px; color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
 .video-studio__composer-tools { display: flex; gap: 8px; align-items: center; justify-content: flex-end; max-width: 60%; }
-.video-studio__composer-size { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--aito-ai-line); border-radius: 9px; background: var(--aito-ai-panel); color: var(--aito-ai-text); cursor: pointer; }
+.video-studio__composer-size { flex: none; display: inline-flex; gap: 5px; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 8px; border: 1px solid var(--aito-ai-line); border-radius: 9px; background: var(--aito-ai-panel); color: var(--aito-ai-text); cursor: pointer; }
+.video-studio__composer-size span { font-size:.8rem; font-weight:700; white-space:nowrap; }
+.video-studio__composer-launch { display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:7px 13px; border:1px solid var(--aito-glass-stroke,var(--aito-ai-line)); background:var(--aito-glass-accent,var(--aito-ai-accent-soft)); color:#092d25; font:inherit; font-weight:700; cursor:pointer; }
 .video-studio__composer--full { --composer-content-width: 1024px; top: var(--video-header-height, 64px); visibility: visible; }
 .video-studio__composer--full .video-studio__composer-inner { display: flex; flex-direction: column; height: 100%; }
 .video-studio__composer--full .video-studio__composer-bar { flex: none; padding-block: clamp(10px, 2vh, 22px); }
 .video-studio__composer-navigation { flex: none; width: min(var(--composer-content-width), calc(100% - 20px)); min-width: 0; margin: 8px auto 0; padding: 5px; border: 1px solid var(--aito-glass-stroke, var(--aito-ai-line)); border-radius: 999px; overflow: hidden; background: var(--aito-glass-footer, var(--aito-ai-surface)); box-shadow: var(--aito-glass-control-shadow); }
 .video-studio__composer--full .video-studio__composer-fields { flex: 1; align-content: start; min-height: 0; max-height: none; padding-block: 18px 30px; gap: 16px; }
+.video-studio__composer-shortcuts { display:flex; flex:none; justify-content:center; align-items:center; gap:10px; width:100%; padding:10px max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); border-top:1px solid var(--aito-ai-line); background:var(--composer-body); }
+.video-studio__composer-shortcuts :deep(.q-btn) { flex:1 1 0; max-width:270px; min-height:42px; border-radius:999px; }
 .video-studio__composer--full .video-studio__composer-toggle strong { font-size: clamp(1.1rem, 3vw, 1.8rem); }
 .video-studio__composer-action :deep(button) { min-height: 44px; max-width: 100%; line-height: 1.25; }
 .video-studio__composer-toggle:focus-visible,.video-studio__composer-action :deep(button:focus-visible) { outline: 2px solid var(--aito-ai-accent); outline-offset: 2px; border-radius: 8px; }
@@ -122,7 +128,7 @@ function toggleFields() {
 .video-studio__composer-fields { background: var(--composer-body); }
 :global(html[data-aito-ia-theme='light'] .video-studio__composer) { --composer-body: #fff; }
 .video-studio__composer-icon, .video-studio__composer-size {
-  border-radius: 50%;
+  border-radius: 999px;
   border: 1px solid var(--aito-glass-stroke, var(--aito-ai-line));
   background: var(--aito-glass-control, var(--aito-ai-panel));
   box-shadow: var(--aito-glass-control-shadow);
@@ -139,4 +145,10 @@ function toggleFields() {
 @media (prefers-reduced-transparency: reduce) {
   .video-studio__composer-header { background: var(--aito-ai-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+.video-studio__composer:not(.video-studio__composer--full) { background:transparent; box-shadow:none; pointer-events:none; }
+.video-studio__composer:not(.video-studio__composer--full) { padding-inline:0; }
+.video-studio__composer:not(.video-studio__composer--full) .video-studio__composer-inner { max-width: min(1660px, 100%); padding-inline: clamp(12px,3vw,36px); pointer-events:none; }
+.video-studio__composer:not(.video-studio__composer--full) :is(.video-studio__composer-header,.video-studio__composer-fields) { pointer-events:auto; }
+.video-studio__composer:not(.video-studio__composer--full):not(.video-studio__composer--closed) .video-studio__composer-fields { width:100%; border-radius:0 0 12px 12px; box-shadow:var(--aito-glass-elevation); }
+@media (max-width:600px) { .video-studio__composer-size span { font-size:.68rem; } .video-studio__composer-size { gap:3px; padding-inline:6px; } .video-studio__composer:not(.video-studio__composer--full) .video-studio__composer-inner { padding-inline:6px; } .video-studio__composer-action { min-width:0; } .video-studio__composer-toggle small { display:none; } }
 </style>

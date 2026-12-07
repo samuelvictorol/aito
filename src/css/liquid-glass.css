@@ -113,7 +113,7 @@ html[data-aito-glass='studio'][data-aito-ia-theme='light'] :is(.auth-dialog, .in
   background: var(--glass-float); border-color: var(--glass-stroke); box-shadow: var(--glass-dialog-shadow);
 }
 html[data-aito-glass] .auth-dialog__tabs { border-radius: 999px; }
-html[data-aito-glass] :where(.auth-dialog__tabs button, .auth-dialog__action, .guest-recharge__continue, .daily-challenge__continue, .install-card__action) {
+html[data-aito-glass] :where(.auth-dialog__tabs button, .auth-dialog__action, .guest-recharge__continue, .install-card__action) {
   border-radius: 999px; box-shadow: var(--glass-control-shadow);
 }
 html[data-aito-glass] .guest-recharge {
@@ -124,15 +124,12 @@ html[data-aito-glass] .guest-recharge {
 html[data-aito-glass] .guest-recharge__plans button {
   border-radius: 18px; box-shadow: 0 3px 9px -6px #60491b66, inset 0 1px 0 #fff;
 }
-html[data-aito-glass] :is(.daily-challenge, .support-shortcut__dialog) {
+html[data-aito-glass] .support-shortcut__dialog {
   border-radius: 27px;
   border-color: #c7fff04d;
   background: linear-gradient(145deg, #314541ed, #152623f5);
   box-shadow: var(--glass-dialog-shadow);
   -webkit-backdrop-filter: var(--glass-backdrop); backdrop-filter: var(--glass-backdrop);
-}
-html[data-aito-glass='studio'][data-aito-ia-theme='light'] .daily-challenge {
-  background: var(--glass-float); border-color: var(--glass-stroke);
 }
 html[data-aito-glass] .support-shortcut { border-radius: 50%; box-shadow: var(--glass-control-shadow); }
 html[data-aito-glass='studio'] .aito-maintenance:not(.aito-maintenance--compact) { background: var(--glass-canvas); }

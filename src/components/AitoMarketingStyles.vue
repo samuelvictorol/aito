@@ -8,9 +8,9 @@ import RevealImage from './RevealImage.vue'
 const props = defineProps({
   medium: { type: String, default: 'image' },
   disabled: Boolean,
+  saving: Boolean,
 })
-const description = defineModel({ type: String, required: true })
-const emit = defineEmits(['applied'])
+const emit = defineEmits(['use-reference'])
 const field = computed(() => props.medium === 'scene' ? 'scenePrompt' : 'imagePrompt')
 const $q = useQuasar()
 const expanded = ref(true)
@@ -63,27 +63,15 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(timer))
 
 async function copyStyle(style) {
-  if (props.disabled) return
   const instruction = style[field.value]
-  const current = description.value.trimEnd()
-  // A different card replaces only a complete style at the end of the brief.
-  const previous = studioStyles.find(item => current === item[field.value] || current.endsWith('\n\n' + item[field.value]))
-  const brief = previous ? current.slice(0, -previous[field.value].length).trimEnd() : current
-  const next = brief ? brief + '\n\n' + instruction : instruction
-  const fits = next.length <= 20000
-  if (fits) {
-    description.value = next
-    emit('applied')
-  }
   manualPrompt.value = ''
   try {
     await copyToClipboard(instruction)
     copied.value = style.id
-    $q.notify({ message: fits ? 'Estilo aplicado à descrição e prompt copiado.' : 'Prompt copiado. Encurte a descrição para aplicar o estilo.', type: fits ? 'positive' : 'warning', position: 'top' })
+    $q.notify({ message: 'Prompt de estilo copiado.', type: 'positive', position: 'top' })
   } catch {
     copied.value = ''
     manualPrompt.value = instruction
-    if (!fits) $q.notify({ message: 'Encurte a descrição para aplicar o estilo.', type: 'warning', position: 'top' })
     await nextTick()
     manualInput.value?.focus()
     manualInput.value?.select()
@@ -118,10 +106,14 @@ async function copyStyle(style) {
           </figure>
         </li>
         <li v-for="style in studioStyles" :key="style.id">
-          <button type="button" class="style-guide__card" :disabled="disabled" :aria-label="`Aplicar estilo ${style.label} e copiar prompt`" @click="copyStyle(style)">
+          <article class="style-guide__card">
             <RevealImage :src="`/marketing-estilos/${style.id}.webp`" :alt="`Gato com óculos no estilo ${style.label}`" width="512" height="512" />
-            <span>{{ style.label }} <q-icon :name="copied === style.id ? 'mdi-check' : 'mdi-content-copy'" size="17px" aria-hidden="true" /></span>
-          </button>
+            <span>{{ style.label }}</span>
+            <div class="style-guide__card-actions">
+              <q-btn dense outline no-caps :icon="copied === style.id ? 'mdi-check' : 'mdi-content-copy'" label="Copiar prompt" @click="copyStyle(style)" />
+              <q-btn dense outline no-caps icon="mdi-image-plus-outline" label="Usar referência" :disable="disabled || saving" @click="emit('use-reference', { collection: 'style', id: style.id, medium })" />
+            </div>
+          </article>
         </li>
       </ul>
       <label v-if="manualPrompt" class="style-guide__manual">
@@ -156,10 +148,9 @@ async function copyStyle(style) {
 .style-guide__grid.is-grabbing { scroll-snap-type:none; }
 .style-guide__grid.is-grabbing, .style-guide__grid.is-grabbing button { cursor:grabbing; user-select:none; }
 .style-guide__original, .style-guide__card { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; margin: 0; padding: 0; border: 1px solid var(--aito-ai-line); border-radius: 10px; color: var(--aito-ai-text); background: var(--aito-ai-panel); text-align: left; font: inherit; }
-.style-guide__card { cursor: pointer; }
-.style-guide__card:disabled { cursor: default; opacity: .65; }
-.style-guide__card:hover:not(:disabled), .style-guide__card:focus-visible { border-color: var(--aito-ai-accent); }
-.style-guide__card:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: 2px; }
+.style-guide__card:hover { border-color: var(--aito-ai-accent); }
+.style-guide__card-actions { display: grid; gap: 6px; padding: 0 .55rem .65rem; color: var(--aito-ai-accent); }
+.style-guide__card-actions .q-btn { font-size: .73rem; min-height: 32px; }
 .style-guide__grid img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
 .style-guide__card > span, .style-guide__original figcaption { display: flex; flex: 1; min-height: 44px; align-items: center; justify-content: space-between; gap: 4px; padding: .5rem .65rem; font-size: .82rem; line-height: 1.3; font-weight: 650; }
 .style-guide__card .q-icon { flex-shrink: 0; color: var(--aito-ai-accent); }

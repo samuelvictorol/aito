@@ -264,10 +264,10 @@ onBeforeUnmount(() => videoSwitch?.abort())
         <div v-if="!chats.length" class="aito-studio__empty-list">{{ sessionLoading ? 'Carregando conversas…' : 'Nenhuma conversa salva' }}</div>
       </div>
       <div class="aito-studio__sidebar-foot">
-        <AitoIAThemeToggle class="aito-studio__theme-toggle" />
         <router-link v-if="signedIn" :to="adminMode ? '/admin' : '/app'"><q-icon :name="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" size="19px" /> {{ adminMode ? 'Aito Admin' : 'Minha conta' }} <q-icon class="aito-studio__out" name="mdi-arrow-top-right" size="15px" /></router-link>
         <button v-else type="button" @click="showAuth('login')"><q-icon name="mdi-login" size="19px" /> Entrar</button>
         <AitoAboutLink help-path="/ajuda/chat" />
+        <AitoIAThemeToggle class="aito-studio__theme-toggle" />
       </div>
     </aside>
 

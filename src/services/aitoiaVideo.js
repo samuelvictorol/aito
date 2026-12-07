@@ -1,3 +1,5 @@
+import { normalizeSceneVolume } from './aitoiaMasterEdit.js'
+
 export const videoFormats = [
   { id: 'landscape', label: '16:9', title: 'Horizontal', width: 1280, height: 720 },
   { id: 'portrait', label: '9:16', title: 'Vertical', width: 720, height: 1280 },
@@ -165,7 +167,29 @@ function fitLines(ctx, value, maxWidth, maxLines) {
   return lines
 }
 
+const sceneCanvases = new WeakMap()
 export function drawStudioFrame(canvas, scene) {
+  if (!canvas || !scene) return
+  const format = videoFormats.find(item => item.id === scene.formatId)
+  if (!format || Math.abs(canvas.width / canvas.height - format.width / format.height) < .01) {
+    return drawCompositionFrame(canvas, scene)
+  }
+  let inner = sceneCanvases.get(canvas)
+  if (!inner) { inner = document.createElement('canvas'); sceneCanvases.set(canvas, inner) }
+  const scale = Math.min(canvas.width / format.width, canvas.height / format.height)
+  const width = Math.max(1, Math.round(format.width * scale))
+  const height = Math.max(1, Math.round(format.height * scale))
+  if (inner.width !== width) inner.width = width
+  if (inner.height !== height) inner.height = height
+  drawCompositionFrame(inner, scene)
+  const ctx = canvas.getContext('2d', { alpha: false })
+  if (!ctx) return
+  ctx.fillStyle = '#06161c'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(inner, (canvas.width - width) / 2, (canvas.height - height) / 2)
+}
+
+function drawCompositionFrame(canvas, scene) {
   if (!canvas || !scene) return
   const { width, height } = canvas
   const ctx = canvas.getContext('2d', { alpha: false })
@@ -236,7 +260,7 @@ export function studioVideoMime() {
 export async function recordStudioVideo(canvas, duration, { narration, clipAudio = [], audioOffset = 0, mimeType = studioVideoMime(), render, signal }) {
   if (!studioVideoExports().some(option => option.mime === mimeType)) throw new Error('Seu navegador não oferece esse formato de exportação.')
   const stream = canvas.captureStream(30)
-  const audio = (narration || clipAudio.length) && new AudioContext()
+  const audio = narration || clipAudio.length ? new AudioContext() : null
   let recorder
   let raf
   const scheduled = []
@@ -250,14 +274,41 @@ export async function recordStudioVideo(canvas, duration, { narration, clipAudio
         return buffers.get(file)
       }
       const tracks = [...clipAudio, ...(narration ? [{ file: narration, position: 0, offset: audioOffset, duration, narration: true }] : [])]
-      await Promise.all(tracks.map(async track => {
-        const buffer = await decode(track.file).catch(() => null)
-        if (!buffer && track.narration) throw new Error('O navegador não conseguiu decodificar a locução. Tente um arquivo MP3 ou WAV.')
-        if (!buffer || track.offset >= buffer.duration) return
+      function addBuffer(track, buffer, volume) {
+        if (track.offset >= buffer.duration || track.duration <= 0) return
         const source = audio.createBufferSource()
         source.buffer = buffer
-        source.connect(destination)
+        const gain = audio.createGain()
+        gain.gain.value = volume
+        source.connect(gain).connect(destination)
         scheduled.push({ source, ...track, duration: Math.min(track.duration, buffer.duration - track.offset) })
+      }
+      await Promise.all(tracks.map(async track => {
+        const volume = normalizeSceneVolume(track.volume)
+        if (track.muted || !volume) return
+        const buffer = await decode(track.file).catch(() => null)
+        if (buffer) return addBuffer(track, buffer, volume)
+        // AudioContext may not accept a video container. Read its actual audio track
+        // as timestamped PCM rather than silently exporting an unintentionally muted clip.
+        const media = await import('mediabunny')
+        const input = new media.Input({ source: new media.BlobSource(track.file), formats: media.ALL_FORMATS })
+        try {
+          const primary = await input.getPrimaryAudioTrack()
+          if (!primary && !track.narration && !track.external) return
+          if (!primary) throw new Error('Áudio ausente')
+          const sink = new media.AudioBufferSink(primary)
+          const end = track.offset + track.duration
+          for await (const chunk of sink.buffers(track.offset, end)) {
+            signal.throwIfAborted()
+            const begin = Math.max(track.offset, chunk.timestamp)
+            const stop = Math.min(end, chunk.timestamp + chunk.buffer.duration)
+            if (stop <= begin) continue
+            addBuffer({ ...track, offset: begin - chunk.timestamp, position: track.position + begin - track.offset, duration: stop - begin }, chunk.buffer, volume)
+          }
+        } catch (cause) {
+          signal.throwIfAborted()
+          throw new Error('O navegador não conseguiu decodificar uma faixa de áudio para exportação.', { cause })
+        } finally { input.dispose() }
       }))
       await resume
       stream.addTrack(destination.stream.getAudioTracks()[0])

@@ -75,6 +75,34 @@ const exchangeRate = ref(null)
 const funding = ref(null)
 const treasury = ref(null)
 const treasuryError = ref(false)
+const promotionLog = ref({ rows: [], total: 0, limit: 50 })
+const promotionOffset = ref(0)
+const promotionLoading = ref(false)
+const promotionError = ref('')
+const promotionLabels = { welcome: 'Boas-vindas', first_recharge_reward: 'Primeira recarga', daily_reward: 'Campanha anterior' }
+const promotionDate = value => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '—'
+const promotionColumns = [
+  { name: 'customer', label: 'Cliente', field: row => row.name || row.email || row.ownerId || 'Conta removida', align: 'left' },
+  { name: 'email', label: 'E-mail', field: row => row.email || '—', align: 'left' },
+  { name: 'kind', label: 'Benefício', field: row => promotionLabels[row.kind] || row.kind, align: 'left' },
+  { name: 'tokens', label: 'AitoTokens', field: row => numbers.format(row.aitoTokens), align: 'right' },
+  { name: 'date', label: 'Creditado em', field: row => promotionDate(row.grantedAt), align: 'left' },
+  { name: 'order', label: 'Pedido', field: row => row.orderNsu || '—', align: 'left' },
+]
+async function loadPromotions(offset = 0) {
+  if (promotionLoading.value) return
+  promotionLoading.value = true
+  promotionError.value = ''
+  try {
+    const { data } = await api.get('/aito-tokens/admin/promotions', { ...financeHeaders(true), params: { offset }, timeout: 10000 })
+    promotionLog.value = data.data
+    promotionOffset.value = offset
+  } catch {
+    promotionError.value = 'Não foi possível carregar os benefícios. Tente novamente.'
+  } finally {
+    promotionLoading.value = false
+  }
+}
 const reportRevision = ref(0)
 const fundingDraft = reactive({ openai: undefined, higgsfield: undefined })
 const higgsfieldObservedAt = ref('')
@@ -572,7 +600,9 @@ onBeforeUnmount(() => {
         <small>{{ money(treasury.balanceBrlCents, reais) }}<template v-if="Number.isFinite(treasury.approximateTokens)"> · ≈ {{ numbers.format(treasury.approximateTokens) }} AitoTokens</template><template v-if="treasury.estimateModel"> · {{ treasury.estimateModel }}</template></small>
         <small v-if="treasury.providers?.some(row => !Number.isFinite(row.estimatedBalanceUsdCents))">A capacidade considera apenas os provedores com saldo estimável.</small>
         <small>{{ money(treasury.customerBalanceUsdCents) }} em carteiras · {{ money(treasury.reservedUsdCents) }} reservados</small>
-        <small>{{ money(treasury.promoGrantedUsdCents) }} em boas-vindas · {{ money(treasury.reclaimedUsdCents) }} devolvidos</small>
+        <small>{{ money(treasury.promoGrantedUsdCents) }} em promoções · {{ money(treasury.reclaimedUsdCents) }} devolvidos</small>
+        <small>{{ money(treasury.welcomeGrantedUsdCents) }} em boas-vindas · {{ money(treasury.firstRechargeGrantedUsdCents) }} na primeira recarga</small>
+        <small v-if="treasury.firstRechargePendingUsdCents > 0" class="text-orange-3">{{ money(treasury.firstRechargePendingUsdCents) }} em bônus de recarga aguardando lastro</small>
         <small v-if="treasury.unallocatedPaidUsdCents > 0" class="text-orange-3">{{ money(treasury.unallocatedPaidUsdCents) }} em recargas pagas sem carteira ativa</small>
       </article>
       <article v-if="treasury.adminBalanceUsdCents != null" class="token-usage__metric token-usage__metric--internal">
@@ -596,6 +626,20 @@ onBeforeUnmount(() => {
       </article>
     </section>
     <q-banner v-else-if="!showLogs && treasuryError" rounded class="bg-yellow-10 text-white" role="status">O saldo geral está indisponível. Atualize para tentar novamente.</q-banner>
+    <q-expansion-item v-if="!showLogs" class="token-usage__box q-mb-md" icon="mdi-gift-outline" label="Logs de benefícios AitoTokens"
+      caption="Créditos promocionais efetivamente recebidos" @show="loadPromotions()">
+      <div class="row items-center justify-between q-mb-sm">
+        <span>{{ numbers.format(promotionLog.total) }} benefícios registrados</span>
+        <q-btn flat dense round icon="mdi-refresh" aria-label="Atualizar benefícios" :loading="promotionLoading" @click="loadPromotions(promotionOffset)" />
+      </div>
+      <p v-if="promotionError" role="alert">{{ promotionError }}</p>
+      <q-table flat dense :rows="promotionLog.rows" :columns="promotionColumns" row-key="id" :loading="promotionLoading"
+        :pagination="{ rowsPerPage: 0 }" hide-bottom no-data-label="Nenhum benefício registrado." wrap-cells />
+      <div class="row items-center justify-end q-mt-sm">
+        <q-btn flat no-caps label="Anterior" :disable="!promotionOffset || promotionLoading" @click="loadPromotions(Math.max(0, promotionOffset - promotionLog.limit))" />
+        <q-btn flat no-caps label="Próxima" :disable="promotionOffset + promotionLog.limit >= promotionLog.total || promotionLoading" @click="loadPromotions(promotionOffset + promotionLog.limit)" />
+      </div>
+    </q-expansion-item>
     <section v-if="!showLogs && funding" class="token-usage__box token-usage__funding" aria-labelledby="token-forecast-title">
       <div class="token-usage__provider-head">
         <div>

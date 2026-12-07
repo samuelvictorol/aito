@@ -26,7 +26,7 @@
           <div v-if="authMode === 'login'" class="auth-dialog__separator"><span>ou, se você já tem uma conta</span></div>
           <div v-else class="auth-dialog__welcome">
             <q-icon name="mdi-gift-outline" size="24px" aria-hidden="true" />
-            <div><strong>Comece com 25.000 AitoTokens</strong><p>Crie sua conta com o Google. Ao voltar por 3 dias seguidos, ganhe mais 25.000 AitoTokens.</p></div>
+            <div><strong>Comece com 25.000 AitoTokens</strong><p>Crie sua conta com o Google e ganhe mais 25.000 AitoTokens na primeira recarga confirmada.</p></div>
           </div>
         </template>
         <p v-if="isAffiliate" class="text-caption q-mt-md">Use a conta Gmail previamente cadastrada pela equipe. Não há autocadastro, senha ou código de verificação da Aito para afiliados.</p>

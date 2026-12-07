@@ -24,7 +24,8 @@ const emit = defineEmits(['login', 'wallet', 'balance', 'busy', 'edit-reel', 'sc
 const marketing = computed(() => props.studio === 'marketing')
 const reelsOpen = ref(true)
 const cropOpen = ref(true)
-const audioOpen = ref(true)
+const adjustOpen = ref(false)
+const audioOpen = ref(false)
 const creating = ref(false)
 const audioWorking = ref(false)
 watch(() => props.section, section => {
@@ -64,10 +65,16 @@ function audioBusyChanged(value) {
           edit-label="Analisar, recortar ou salvar no projeto" @edit-reel="editReel"
           @login="emit('login')" @wallet="emit('wallet')" @balance="emit('balance')" />
       </q-expansion-item>
-      <q-expansion-item v-model="cropOpen" class="studio-tools__panel studio-tools__panel--crop" :dark="dark" :inert="audioWorking"
-        :icon="marketing ? 'mdi-crop' : 'mdi-content-cut'" :label="marketing ? 'Recortar uma imagem' : 'Recortar um MP4'">
-        <slot name="crop" />
-      </q-expansion-item>
+      <div class="studio-tools__visual">
+        <q-expansion-item v-if="!marketing" v-model="adjustOpen" class="studio-tools__panel studio-tools__panel--crop" :dark="dark" :inert="audioWorking"
+          icon="mdi-crop" label="Ajustar MP4" caption="Zoom, pinça e enquadramento">
+          <slot name="adjust" />
+        </q-expansion-item>
+        <q-expansion-item v-model="cropOpen" class="studio-tools__panel studio-tools__panel--crop" :dark="dark" :inert="audioWorking"
+          :icon="marketing ? 'mdi-crop' : 'mdi-content-cut'" :label="marketing ? 'Recortar uma imagem' : 'Recortar MP4'">
+          <slot name="crop" />
+        </q-expansion-item>
+      </div>
       <q-expansion-item v-if="!marketing && saveAudio" v-model="audioOpen" class="studio-tools__panel studio-tools__audio" :dark="dark" icon="mdi-music-note-outline"
         label="Extrair áudio" caption="Recortar áudio de vídeos ou arquivos sonoros">
         <AitoStudioAudioTool :sources="audioSources" :signed-in="signedIn" :disabled="creating || audioDisabled"
@@ -90,6 +97,7 @@ function audioBusyChanged(value) {
 .studio-tools { display: grid; gap: 1rem; min-width: 0; grid-column: 1 / -1; }
 .studio-tools__panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; }
 .studio-tools__panels--marketing { grid-template-columns: minmax(0, 1fr); }
+.studio-tools__visual { display:grid; gap:.8rem; min-width:0; }
 .studio-tools__panel { min-width: 0; overflow: hidden; background: var(--aito-ai-panel); border: 1px solid var(--aito-ai-line); border-radius: .85rem; color: var(--aito-ai-text); }
 .studio-tools__panel :deep(.q-expansion-item__container > .q-item) { min-height: 78px; font-weight: 680; padding: .9rem clamp(.85rem, 2vw, 1.35rem); }
 .studio-tools__panel :deep(.q-item__section--avatar) { min-width: 36px; color: var(--aito-ai-accent); }

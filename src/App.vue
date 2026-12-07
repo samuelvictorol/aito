@@ -9,7 +9,6 @@
   </router-view>
   <CosmicScene v-if="screenLoading"/>
   <AitoInstallDialog v-if="canPromoteInstall || installOpen" v-model="installOpen" :platform="platform" :native-prompt="!!installEvent" :installing="installing" @install="installAitoIA" />
-  <AitoDailyChallenge v-if="customerSession && !affiliateWorkspace" :enabled="Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
   <AitoGuestRecharge v-if="!affiliateWorkspace" :enabled="Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
   <AdminProviderAlert v-if="route.meta.requiresAuth === 'admin'" />
   <AitoSupportShortcut v-if="showSupportShortcut" :signed-in="customerSession" />
@@ -50,7 +49,6 @@ watch(() => [route.path, route.name], () => {
 }, { immediate: true, flush: 'sync' })
 const { maintenance, checkingAvailability, refreshAvailability } = useAitoAvailabilityBoundary(route, router)
 const AitoInstallDialog = defineAsyncComponent(() => import('./components/AitoInstallDialog.vue'))
-const AitoDailyChallenge = defineAsyncComponent(() => import('./components/AitoDailyChallenge.vue'))
 const AitoGuestRecharge = defineAsyncComponent(() => import('./components/AitoGuestRecharge.vue'))
 const AdminProviderAlert = defineAsyncComponent(() => import('./components/AdminProviderAlert.vue'))
 const AitoSupportShortcut = defineAsyncComponent(() => import('./components/AitoSupportShortcut.vue'))

@@ -12,7 +12,7 @@ const emit = defineEmits(['login', 'scene', 'reference', 'charged', 'busy', 'wal
 const stickerFee = 1000
 const feeLabel = stickerFee.toLocaleString('pt-BR') + ' AitoTokens'
 const confirmFee = ref(false), insufficient = ref(false), galleryOpen = ref(true)
-const galleryVisited = ref(true), stickerOpen = ref(true), editorSection = ref(null)
+const galleryVisited = ref(true), stickerOpen = ref(false), editorSection = ref(null)
 const galleryView = ref('discover')
 const gallerySection = ref(null)
 const galleryTabs = [{ label: 'Explorar', value: 'discover', icon: 'mdi-compass-outline' }, { label: 'Publicações', value: 'posts', icon: 'mdi-image-multiple-outline' }]

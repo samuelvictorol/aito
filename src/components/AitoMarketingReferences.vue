@@ -1,43 +1,41 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { marketingReferences, filterMarketingReferences, marketingReferencePrompt } from 'src/data/marketingReferences'
 import RevealImage from './RevealImage.vue'
 
-const props = defineProps({ disabled: Boolean, dark: Boolean })
-const prompt = defineModel({ type: String, required: true })
-const emit = defineEmits(['applied'])
+defineProps({ disabled: Boolean, dark: Boolean, saving: Boolean })
+const emit = defineEmits(['use-reference'])
 const $q = useQuasar()
 const expanded = ref(true)
 const query = ref('')
 const category = ref('')
 const limit = ref(12)
 const preview = ref(null)
+const manualPrompt = ref('')
+const manualInput = ref(null)
 const categories = [...new Set(marketingReferences.map(item => item.category))]
 const filtered = computed(() => filterMarketingReferences(query.value, category.value))
 watch([query, category], () => { limit.value = 12 })
 const source = item => '/marketing-referencias/' + item.id + '.webp'
 
-async function apply(item) {
-  if (props.disabled) return
+async function copyPrompt(item) {
   const instruction = marketingReferencePrompt(item)
-  const current = prompt.value.trimEnd()
-  const previous = marketingReferences.map(marketingReferencePrompt).find(text => current === text || current.endsWith('\n\n' + text))
-  const brief = previous ? current.slice(0, -previous.length).trimEnd() : current
-  const next = brief ? brief + '\n\n' + instruction : instruction
-  if (next.length > 20000) {
-    $q.notify({ type: 'warning', message: 'Encurte a descrição para aplicar esta referência.' })
-    return
-  }
-  prompt.value = next
+  manualPrompt.value = ''
   preview.value = null
-  emit('applied')
   try {
     await copyToClipboard(instruction)
-    $q.notify({ type: 'positive', message: 'Referência aplicada e prompt copiado.' })
+    $q.notify({ type: 'positive', position: 'top', message: 'Prompt de marketing copiado.' })
   } catch {
-    $q.notify({ type: 'positive', message: 'Referência aplicada à descrição.' })
+    manualPrompt.value = instruction
+    await nextTick()
+    manualInput.value?.focus()
+    manualInput.value?.select()
   }
+}
+function useReference(item) {
+  preview.value = null
+  emit('use-reference', { collection: 'marketing', id: item.id })
 }
 </script>
 
@@ -67,12 +65,18 @@ async function apply(item) {
             <strong>{{ item.label }}</strong>
             <p>{{ item.description }}</p>
             <div class="marketing-refs__tags"><button v-for="tag in item.tags" :key="tag" type="button" @click="query = tag; category = ''">{{ tag }}</button></div>
-            <q-btn outline dense no-caps icon="mdi-content-copy" label="Usar prompt" :disable="disabled" @click="apply(item)" />
+            <div class="marketing-refs__actions">
+              <q-btn outline dense no-caps icon="mdi-content-copy" label="Copiar prompt" @click="copyPrompt(item)" />
+              <q-btn outline dense no-caps icon="mdi-image-plus-outline" label="Usar referência" :disable="disabled || saving" @click="useReference(item)" />
+            </div>
           </div>
         </li>
       </ul>
       <p v-else>Nenhuma referência corresponde à busca. Experimente outras palavras.</p>
       <q-btn v-if="limit < filtered.length" class="marketing-refs__more" outline no-caps label="Ver mais referências" icon="mdi-chevron-down" @click="limit += 12" />
+      <label v-if="manualPrompt" class="marketing-refs__manual">Copie o prompt selecionado para a área de transferência.
+        <textarea ref="manualInput" :value="manualPrompt" readonly rows="4" @focus="$event.target.select()" />
+      </label>
     </div>
   </details>
   <q-dialog :model-value="!!preview" @update:model-value="value => { if (!value) preview = null }">
@@ -80,7 +84,10 @@ async function apply(item) {
       <q-card-section class="row items-center justify-between"><strong>{{ preview.label }}</strong><q-btn flat round dense icon="mdi-close" aria-label="Fechar" v-close-popup /></q-card-section>
       <img :src="source(preview)" :alt="preview.label" />
       <q-card-section>{{ preview.description }}</q-card-section>
-      <q-card-actions align="right"><q-btn outline no-caps icon="mdi-content-copy" label="Usar prompt" :disable="disabled" @click="apply(preview)" /></q-card-actions>
+      <q-card-actions align="right">
+        <q-btn outline no-caps icon="mdi-content-copy" label="Copiar prompt" @click="copyPrompt(preview)" />
+        <q-btn outline no-caps icon="mdi-image-plus-outline" label="Usar referência" :disable="disabled || saving" @click="useReference(preview)" />
+      </q-card-actions>
     </q-card>
   </q-dialog>
 </template>
@@ -111,6 +118,9 @@ async function apply(item) {
 .marketing-refs__tags { font-size: .72rem; margin-bottom: 4px; }
 .marketing-refs__tags button { padding: 3px 7px; }
 .marketing-refs__info .q-btn { margin-top: auto; color: var(--aito-ai-accent); }
+.marketing-refs__actions { display: grid; gap: 6px; margin-top: auto; }
+.marketing-refs__manual { display: grid; gap: .4rem; margin-top: .8rem; }
+.marketing-refs__manual textarea { width: 100%; padding: .65rem; color: var(--aito-ai-text); background: var(--aito-ai-panel); border: 1px solid var(--aito-ai-line); border-radius: 8px; font: inherit; }
 .marketing-refs__more { display: flex; margin: 16px auto 0; color: var(--aito-ai-accent); }
 .marketing-refs__dialog { width: min(650px, 94vw); color: var(--aito-ai-text); background: var(--aito-ai-panel); }
 .marketing-refs__dialog img { display: block; width: 100%; max-height: 65vh; object-fit: contain; }

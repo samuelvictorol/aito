@@ -22,6 +22,7 @@ const columns = [
   { name: 'usd', label: 'Créditos', field: row => purchaseMoney(row.usdCents, 'USD'), align: 'right' },
   { name: 'brl', label: 'Valor em reais', field: row => purchaseMoney(row.brlCents), align: 'right' },
   { name: 'status', label: 'Situação', field: row => labels[row.status] || row.status, align: 'left' },
+  { name: 'promotion', label: 'Bônus da primeira recarga', field: row => row.firstRechargeBonusUsdCents ? (row.firstRechargeBonusState === 'applied' ? '25.000 creditados' : row.firstRechargeBonusState === 'pending' ? '25.000 pendentes' : 'Cancelado') : '—', align: 'left' },
   { name: 'createdAt', label: 'Data do pedido', field: row => purchaseDate(row.createdAt), align: 'left' },
   { name: 'paidAt', label: 'Confirmação', field: row => purchaseDate(row.paidAt), align: 'left' },
 ]

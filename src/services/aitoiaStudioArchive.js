@@ -12,7 +12,7 @@ import { giphyAttribution } from './aitoiaGiphyAttribution.js'
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
 const artworkTypes = [...imageTypes, 'image/gif']
 const videoTypes = ['video/mp4', 'video/quicktime', 'video/x-m4v', 'video/webm', 'video/x-matroska', 'video/x-msvideo', 'video/3gpp']
-const audioTypes = ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4', 'audio/webm', 'audio/aac']
+const audioTypes = ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4', 'audio/webm', 'audio/aac', 'audio/flac']
 const formats = new Map(marketingFormats.map(format => [format.id, format]))
 const invalid = () => new Error('O ZIP precisa conter um projeto válido deste estúdio, exportado pela AitoSoftwares.')
 const text = (value, max) => typeof value === 'string' ? value.slice(0, max) : ''
@@ -58,6 +58,7 @@ async function mediaType(blob, allowed, hint = '', name = '') {
   }
   if (marker(0, 'RIFF') && marker(8, 'WAVE')) return 'audio/wav'
   if (marker(0, 'OggS')) return 'audio/ogg'
+  if (marker(0, 'fLaC')) return 'audio/flac'
   if (bytes[0] === 255 && (bytes[1] & 0xf6) === 0xf0) return 'audio/aac'
   if (marker(0, 'ID3') || (bytes[0] === 255 && (bytes[1] & 0xe0) === 0xe0)) return 'audio/mpeg'
   return ''
@@ -72,7 +73,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     manifest = JSON.parse(await json.text())
   } catch { throw invalid() }
   signal?.throwIfAborted()
-  if (manifest?.format !== `aitoia-${studio}` || !(studio === 'video' ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3]).includes(manifest.version)) throw invalid()
+  if (manifest?.format !== `aitoia-${studio}` || !(studio === 'video' ? [1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3]).includes(manifest.version)) throw invalid()
   async function file(name, allowed, optionalRoot = false, hint = '') {
     if (name === undefined || name === null) return undefined
     if (typeof name !== 'string' || (!optionalRoot && !/^midias\/[^/]+$/.test(name))) throw invalid()
@@ -103,11 +104,11 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     }))
     if ([...references, ...images].some(item => !item.blob)) throw invalid()
     const palette = rows(manifest.palette, 10).filter(color => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))
-    const projectKit = await Promise.all(rows(manifest.components, 12).map(async item => {
+    const projectKit = await Promise.all(rows(manifest.components, manifest.version >= 2 ? 200 : 12).map(async item => {
       const names = manifest.version >= 2 && Array.isArray(item.media) ? rows(item.media, MAX_COMPONENT_FILES) : item.media == null ? [] : [item.media]
       const assets = (await Promise.all(names.map(name => file(name, manifest.version >= 2 ? artworkTypes : imageTypes)))).filter(Boolean)
       const normalized = normalizeComponent({ title: text(item.label, 60), files: assets })
-      return { id: uuid(), label: text(item.label, 60), text: text(item.text, 2000), files: normalized.files,
+      return { id: uuid(), ...(item.type === 'Referências' ? { type: 'Referências' } : {}), label: text(item.label, 60), text: text(item.text, 2000), files: normalized.files,
         blob: normalized.file || undefined, selected: item.selected === true }
     }))
     const sounds = manifest.version >= 3 ? await Promise.all(rows(manifest.sounds, 200).map(async item => {
@@ -136,16 +137,32 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
   const clipIds = new Map(clips.map(item => [item.originalId, item.id]))
   const scriptRows = rows(manifest.plan?.scenes, maxStudioScenes)
   const scriptIds = new Map(scriptRows.filter(item => typeof item?.id === 'string').map(item => [item.id, uuid()]))
-  const scenes = await Promise.all(rows(manifest.scenes, maxStudioScenes).map(async scene => {
+  const inputScenes = rows(manifest.scenes, maxStudioScenes)
+  const sceneIds = new Map()
+  const scenes = await Promise.all(inputScenes.map(async scene => {
+    const id = uuid()
+    if (typeof scene.id === 'string' && !sceneIds.has(scene.id)) sceneIds.set(scene.id, id)
     const attribution = giphyAttribution(scene.attribution)
     const asset = attribution?.id ? undefined : await file(scene.media, [...artworkTypes, ...videoTypes])
-    return { id: uuid(), heading: text(scene.heading, 140), caption: text(scene.caption, 500), file: asset,
+    return { id, heading: text(scene.heading, 140), caption: text(scene.caption, 500), file: asset,
       duration: Number.isFinite(scene.duration) ? Math.max(.01, scene.duration) : 5,
       offset: Number.isFinite(scene.offset) ? Math.max(0, scene.offset) : 0,
       cut: Boolean(scene.cut), kind: text(scene.kind, 40), clipId: clipIds.get(scene.clipId), scriptId: scriptIds.get(scene.scriptId),
+      formatId: videoFormats.some(format => format.id === scene.formatId) ? scene.formatId : undefined,
+      volume: typeof scene.volume === 'number' && Number.isFinite(scene.volume) ? Math.min(1, Math.max(0, scene.volume)) : 1,
+      muted: scene.muted === true,
       attribution,
       missingMedia: !asset && Boolean(scene.missingMedia || scene.expiresAt) }
   }))
+  const masterAudioTracks = manifest.version >= 8 ? (await Promise.all(rows(manifest.audioTracks, 12).map(async track => {
+    if (track.sceneId && !sceneIds.has(track.sceneId)) return null
+    const media = await file(track.media, audioTypes)
+    if (!media || media.size > maxStudioAudioBytes || !Number.isFinite(track.duration) || track.duration <= 0) throw invalid()
+    return { id: uuid(), title: text(track.title, 180), file: media, sceneId: track.sceneId ? sceneIds.get(track.sceneId) : null,
+      duration: track.duration, position: Math.max(0, Number.isFinite(track.position) ? track.position : 0),
+      offset: Math.max(0, Math.min(track.duration, Number.isFinite(track.offset) ? track.offset : 0)),
+      volume: Number.isFinite(track.volume) ? Math.max(0, Math.min(1, track.volume)) : 1, muted: track.muted === true }
+  }))).filter(Boolean) : []
   const componentTypes = rows(manifest.componentTypes, manifest.version >= 7 ? 22 : 20).map(type => text(type, 32)).filter(Boolean)
   const componentRows = rows(manifest.components, 200)
   const componentIds = new Map(componentRows.filter(item => typeof item?.id === 'string').map(item => [item.id, uuid()]))
@@ -195,7 +212,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
       })) }
   }
   const storyboard = manifest.version >= 7 ? await importStoryboard(manifest.storyboard, name => file(name, imageTypes), componentIds) : null
-  return { title, formatId: format.id, projectColor: text(manifest.projectColor, 7), scenes, sceneId: scenes[0].id,
+  return { title, formatId: format.id, projectColor: text(manifest.projectColor, 7), scenes, sceneId: scenes[0].id, masterAudioTracks,
     clips: clips.map(({ originalId: _id, ...clip }) => clip), selectedClipId: clips[0]?.id, components, componentTypes, remake,
     masterScript: text(manifest.plan?.master, 20000), sceneScripts, storyboard,
     promptComponentIds: mappedComponents(manifest.promptComponentIds), masterComponentIds: mappedComponents(manifest.masterComponentIds),
@@ -227,7 +244,7 @@ export function exportMarketingProject(project, components = []) {
     images: exportMedia(project.images || [], 'imagem'), selectedImage: project.images?.findIndex(item => item.id === project.imageId),
     components: components.filter(component => component.type !== soundComponentType).map((component, index) => {
       const files = normalizeComponent({ title: component.label, files: filesForComponent({ files: component.files, file: component.blob }) }).files
-      return { label: component.label, text: component.text, media: files.map((blob, fileIndex) => add(blob, `midias/componente-${index + 1}-${fileIndex + 1}`)),
+      return { label: component.label, text: component.text, ...(component.type === 'Referências' ? { type: 'Referências' } : {}), media: files.map((blob, fileIndex) => add(blob, `midias/componente-${index + 1}-${fileIndex + 1}`)),
         mediaTypes: files.map(file => file.type), selected: project.selectedKit?.includes(component.id) || false }
     }),
     ...(sounds.length ? { sounds: sounds.map((component, index) => {

@@ -23,6 +23,7 @@ test('Trending Aito contains 91 unique curated video references, without a live 
   for (const video of aitoTrendingVideos) {
     assert.deepEqual(Object.keys(video).sort(), video.id === 'reference-15' ? ['coverTime', 'id', 'title', 'url'] : ['id', 'title', 'url'])
     assert.ok(video.title.length >= 5)
+    assert.doesNotMatch(video.title, /(?:Inspiração|Animação)\s+\d+$/)
     if (video.coverTime !== undefined) assert.ok(video.coverTime > 0 && video.coverTime < 5)
     const url = new URL(video.url)
     assert.equal(url.protocol, 'https:')

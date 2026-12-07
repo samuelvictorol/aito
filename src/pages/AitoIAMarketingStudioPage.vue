@@ -12,6 +12,7 @@ import AitoIAThemeToggle from 'components/AitoIAThemeToggle.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
 import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
 import AitoMarketingReferences from 'components/AitoMarketingReferences.vue'
+import { libraryReferenceType, libraryReferenceMetadata, loadLibraryReference } from 'src/services/aitoiaLibraryReference'
 import { aitoTokenCost, aitoTokens, useAitoIA } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
@@ -42,6 +43,8 @@ const $q = useQuasar()
 const { isDark } = useAitoIATheme()
 const drawerBreakpoint = 900
 const drawerOpen = ref(false)
+let drawerAutoOpenTimer
+watch(drawerOpen, () => clearTimeout(drawerAutoOpenTimer))
 const drawerButton = ref(null)
 const drawerCloseButton = ref(null)
 const mobileDrawer = computed(() => $q.screen.width > 0 && $q.screen.width <= drawerBreakpoint)
@@ -65,6 +68,9 @@ const imagePromptInput = ref(null)
 const references = shallowRef([])
 const kit = shallowRef([])
 const projectKit = shallowRef([])
+const libraryReferenceSaving = ref(false)
+let libraryReferenceActive = true
+onBeforeUnmount(() => { libraryReferenceActive = false })
 const selectedKit = ref([])
 const kitLoading = ref(false)
 const componentDialog = ref(false)
@@ -127,14 +133,25 @@ const maxReferenceBytes = computed(() => catalog.value?.maxReferenceBytes || 786
 const maxComponents = computed(() => catalog.value?.maxComponents || 6)
 const maxPaletteColors = computed(() => catalog.value?.maxPaletteColors || 10)
 const projectSounds = computed(() => projectKit.value.filter(item => item.type === soundComponentType))
-const availableKit = computed(() => [...kit.value, ...projectKit.value.filter(item => item.type !== soundComponentType)])
+const sortedKit = items => items.slice().sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { sensitivity: 'base' }))
+const brandKit = computed(() => sortedKit([...kit.value, ...projectKit.value.filter(item => item.type !== soundComponentType && item.type !== libraryReferenceType)]))
+const referenceKit = computed(() => sortedKit(projectKit.value.filter(item => item.type === libraryReferenceType)))
+const availableKit = computed(() => [...brandKit.value, ...referenceKit.value])
+const kitPanelItem = item => ({
+  id: item.id, title: item.label, description: item.text,
+  previews: (item.previews || []).map(asset => ({ url: asset.url, type: asset.blob?.type, label: asset.blob?.name })),
+})
+const drawerKitGroups = computed(() => [
+  { name: 'Componentes de marca', items: brandKit.value },
+  { name: libraryReferenceType, items: referenceKit.value },
+])
 const toolComponentGroups = computed(() => [{
   name: 'Componentes de marca', singular: 'componente', icon: 'mdi-palette-swatch-outline',
   canCreate: kit.value.length < maxComponents.value && !kitLoading.value,
-  items: availableKit.value.map(item => ({
-    id: item.id, title: item.label, description: item.text,
-    previews: (item.previews || []).map(asset => ({ url: asset.url, type: asset.blob?.type, label: asset.blob?.name })),
-  })),
+  items: brandKit.value.map(kitPanelItem),
+}, {
+  name: libraryReferenceType, singular: 'referência', icon: 'mdi-image-multiple-outline',
+  canCreate: false, items: referenceKit.value.map(kitPanelItem),
 }])
 const activeKit = computed(() => availableKit.value.filter(item => selectedKit.value.includes(item.id)))
 const componentReferences = computed(() => activeKit.value.flatMap(item => filesForComponent(item)))
@@ -170,7 +187,7 @@ function localAsset(item) { return { ...item, url: item.blob ? URL.createObjectU
 function componentAsset(item) {
   const normalized = normalizeComponent({ ...item, title: item.label || item.title, file: item.file || item.blob })
   const previews = normalized.files.map(blob => ({ blob, url: URL.createObjectURL(blob) }))
-  return { ...normalized, label: normalized.title, prompt: item.text || '', type: item.type === soundComponentType ? soundComponentType : 'Marca', blob: normalized.file,
+  return { ...normalized, label: normalized.title, prompt: item.text || '', type: [soundComponentType, libraryReferenceType].includes(item.type) ? item.type : 'Marca', blob: normalized.file,
     previews, url: previews[0]?.url || '' }
 }
 function disposeAsset(item) { new Set([item?.url, ...(item?.previews || []).map(preview => preview.url)]).forEach(url => { if (url) URL.revokeObjectURL(url) }) }
@@ -461,6 +478,39 @@ function openComponent(item = null) {
   componentDialog.value = true
 }
 
+async function saveLibraryReference({ collection, id }) {
+  if (!signedIn.value) { showAuth('login'); return }
+  if (libraryReferenceSaving.value) return
+  if (locked.value || !accountId.value || !projectId.value || projectLoading.value) {
+    $q.notify({ type: 'warning', position: 'top', message: 'Abra um projeto disponível para salvar a referência.' }); return
+  }
+  libraryReferenceSaving.value = true
+  const owner = accountId.value, project = projectId.value
+  const current = () => libraryReferenceActive && owner === accountId.value && project === projectId.value
+  let item
+  try {
+    const { title } = libraryReferenceMetadata(collection, id)
+    if (referenceKit.value.some(row => row.label === title)) {
+      $q.notify({ type: 'info', position: 'top', message: 'Esta referência já está no projeto.' }); return
+    }
+    if (projectKit.value.length >= 100) throw Error('Remova um componente antes de salvar outra referência.')
+    const { file, prompt: instruction } = await loadLibraryReference(collection, id)
+    if (!current() || locked.value || projectLoading.value) return
+    const blob = await prepareMarketingReference(file, maxReferenceBytes.value)
+    if (!current() || locked.value || projectLoading.value) return
+    item = componentAsset({ id: crypto.randomUUID(), label: title, type: libraryReferenceType, text: instruction, files: [blob] })
+    projectKit.value = [...projectKit.value, item]
+    await saveProject()
+    if (!current()) return
+    if (storageError.value) throw Error(storageError.value)
+    $q.notify({ type: 'positive', position: 'top', message: 'Referência salva em Componentes › Referências.', actions: [{ icon: 'mdi-close', color: 'white', 'aria-label': 'Fechar aviso' }] })
+  } catch (cause) {
+    if (current()) {
+      if (item) { projectKit.value = projectKit.value.filter(row => row.id !== item.id); disposeAsset(item) }
+      $q.notify({ type: 'warning', position: 'top', message: cause.message || 'Não foi possível salvar a referência.' })
+    }
+  } finally { libraryReferenceSaving.value = false }
+}
 async function addComponent() {
   if (!componentLabel.value.trim() || !componentSourceReady.value || componentPreview.value.length > MAX_COMPONENT_FILES ||
     (!componentText.value.trim() && !componentPreview.value.length) || (!componentEditingId.value && kit.value.length >= maxComponents.value)) return
@@ -469,9 +519,9 @@ async function addComponent() {
   const id = accountId.value
   try {
     if (id !== accountId.value) return
-    const item = componentAsset({ id: componentEditingId.value || crypto.randomUUID(), label: componentLabel.value.trim(),
-      type: 'Marca', text: componentText.value.trim(), files: componentPreview.value.map(asset => asset.blob) })
     const previous = availableKit.value.find(entry => entry.id === componentEditingId.value)
+    const item = componentAsset({ id: componentEditingId.value || crypto.randomUUID(), label: componentLabel.value.trim(),
+      type: previous?.type || 'Marca', text: componentText.value.trim(), files: componentPreview.value.map(asset => asset.blob) })
     if (selectedKit.value.includes(item.id) && referenceCount.value - filesForComponent(previous).length + item.files.length > maxReferences.value) {
       disposeAsset(item)
       throw Error(`Este componente está em uso. Remova referências ou desmarque-o antes de ultrapassar ${maxReferences.value} imagens na geração.`)
@@ -663,8 +713,12 @@ watch([pendingImageJob, projectLoading, projectId, accountId, busy, jobCheck], (
   void poll()
 }, { immediate: true })
 
-onMounted(loadCatalog)
+onMounted(() => {
+  loadCatalog()
+  drawerAutoOpenTimer = setTimeout(() => { drawerOpen.value = true }, 1500)
+})
 onBeforeUnmount(() => {
+  clearTimeout(drawerAutoOpenTimer)
   kitEpoch++
   catalogRequest?.abort()
   operation?.abort()
@@ -698,7 +752,6 @@ onBeforeUnmount(() => {
           <h2 id="marketing-workspace-title">MENU</h2>
           <q-btn ref="drawerCloseButton" flat round dense icon="mdi-close" aria-label="Fechar menu" @click="closeWorkspace" />
         </div>
-        <AitoIAThemeToggle />
         <section class="marketing__drawer-section" aria-label="Projetos do Estúdio de Marketing">
           <q-input v-if="projectId" v-model="projectTitle" :dark="isDark" outlined label="Nome do projeto" maxlength="65" :disable="locked || projectLoading" />
           <AitoStudioProjectPicker drawer :projects="projects" :active-id="projectId" :loading="projectLoading" :storage-error="storageError" :cloud-state="cloudState"
@@ -726,8 +779,10 @@ onBeforeUnmount(() => {
           <p v-if="kitError" role="status">{{ kitError }}</p>
           <p v-else-if="kitLoading" role="status">Carregando componentes…</p>
           <p v-else-if="!availableKit.length">Adicione seu logo ou um texto que você reutiliza nas peças.</p>
-          <ul v-if="availableKit.length" class="marketing__kit">
-            <li v-for="item in availableKit" :key="item.id">
+          <template v-for="group in drawerKitGroups" :key="group.name">
+          <h3 v-if="group.items.length || group.name === libraryReferenceType" class="marketing__kit-heading">{{ group.name }} ({{ group.items.length }})</h3>
+          <ul v-if="group.items.length" class="marketing__kit">
+            <li v-for="item in group.items" :key="item.id">
               <button type="button" :aria-pressed="selectedKit.includes(item.id)" :disabled="locked || kitBusy" @click="toggleKit(item)">
                 <img v-if="item.url" :src="item.url" alt="" /><q-icon v-else name="mdi-text-box-outline" size="24px" /><span :title="item.label">{{ item.label }}</span><small v-if="filesForComponent(item).length">{{ filesForComponent(item).length }} ref.</small><q-icon v-if="selectedKit.includes(item.id)" name="mdi-check-circle" size="17px" />
               </button>
@@ -735,11 +790,13 @@ onBeforeUnmount(() => {
               <button type="button" :disabled="locked || kitBusy" :aria-label="`Excluir componente ${item.label}`" @click="removeComponent(item)"><q-icon name="mdi-delete-outline" size="19px" /></button>
             </li>
           </ul>
+          </template>
         </section>
         <footer class="marketing__drawer-footer">
           <q-btn v-if="signedIn" flat no-caps class="full-width" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Minha conta'" :to="adminMode ? '/admin' : '/app'" :disable="busy" />
           <q-btn v-else flat no-caps class="full-width" icon="mdi-account-circle-outline" label="Entrar para acessar o perfil" @click="showAuth()" />
           <AitoAboutLink help-path="/ajuda/marketing" />
+          <AitoIAThemeToggle />
         </footer>
       </aside>
     </q-drawer>
@@ -757,10 +814,10 @@ onBeforeUnmount(() => {
             <q-tab name="ferramentas" icon="mdi-tools" label="Ferramentas" :disable="locked" />
           </q-tabs>
         </nav>
-        <p v-if="blockedExit" class="marketing__notice" role="status">Aguarde a conclusão antes de sair do estúdio.</p>
+        <p v-if="blockedExit" class="marketing__notice" role="status">Aguarde a conclusão antes de sair do estúdio.<q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="marketing__notice-close" @click="blockedExit = false" /></p>
         <p v-if="catalogError" class="marketing__notice" role="status">Não foi possível carregar os formatos. <button type="button" @click="loadCatalog">Tentar novamente</button></p>
         <p v-else-if="catalog && !catalog.available" class="marketing__notice" role="status">A geração de imagens está temporariamente indisponível.</p>
-        <p v-if="error" class="marketing__notice marketing__notice--error" role="alert">{{ error }}</p>
+        <p v-if="error" class="marketing__notice marketing__notice--error" role="alert">{{ error }}<q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="marketing__notice-close" @click="error = ''" /></p>
 
         <AitoStudioTools v-if="toolsVisited" v-show="toolsActive" :key="accountId + ':' + projectId" studio="marketing"
           :active="toolsActive" :dark="isDark" :section="route.query.ferramenta" :access="wallet.access" :signed-in="signedIn"
@@ -842,8 +899,8 @@ onBeforeUnmount(() => {
             </section>
           </section>
         </div>
-        <AitoMarketingReferences v-show="!toolsActive" v-model="prompt" :dark="isDark" :disabled="locked || projectLoading" @applied="imagePromptInput?.focus()" />
-        <AitoMarketingStyles v-show="!toolsActive" v-model="prompt" :disabled="locked || projectLoading" @applied="imagePromptInput?.focus()" />
+        <AitoMarketingReferences v-show="!toolsActive" :dark="isDark" :disabled="locked || projectLoading" :saving="libraryReferenceSaving" @use-reference="saveLibraryReference" />
+        <AitoMarketingStyles v-show="!toolsActive" :disabled="locked || projectLoading" :saving="libraryReferenceSaving" @use-reference="saveLibraryReference" />
       </q-page>
     </q-page-container>
 
@@ -958,6 +1015,7 @@ onBeforeUnmount(() => {
 .marketing__drop:has(:disabled), .marketing button:disabled { opacity: .55; cursor: default; }
 .marketing__references, .marketing__kit { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; margin: 8px 0 0; padding: 0; }
 .marketing__kit { display: grid; margin: 0; }
+.marketing__kit-heading { margin: 10px 0 5px; font-size: .8rem; line-height: 1.4; font-weight: 700; color: var(--aito-ai-muted); }
 .marketing__references li, .marketing__kit li { display: flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px; border: 1px solid var(--aito-ai-line); border-radius: 7px; background: var(--aito-ai-panel); }
 .marketing__references img, .marketing__kit img { width: 29px; height: 29px; border-radius: 4px; object-fit: cover; }
 .marketing__references span, .marketing__kit span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
@@ -980,6 +1038,8 @@ onBeforeUnmount(() => {
 .marketing__canvas > div { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; width: auto; height: min(300px, 53vw); max-width: 100%; padding: 12px; border: 1px dashed var(--aito-ai-line); border-radius: 8px; color: var(--aito-ai-muted); background: var(--aito-ai-panel); text-align: center; }
 .marketing__result img { display: block; max-width: 100%; max-height: 525px; object-fit: contain; }
 .marketing__notice { padding: 9px 12px; border: 1px solid var(--aito-ai-line); border-radius: 8px; background: var(--aito-ai-panel); }
+.marketing__notice:has(.marketing__notice-close) { display:flex; align-items:center; gap:8px; }
+.marketing__notice-close { margin-left:auto; flex:none; }
 .marketing__notice--error { background: var(--aito-ai-error-soft); border-color: var(--aito-ai-error-line); }
 .marketing__notice button { color: var(--aito-ai-accent); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .marketing__actions { display: flex; justify-content: end; gap: 8px; }

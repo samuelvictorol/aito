@@ -20,6 +20,7 @@ watch([() => props.initialPackage, () => props.modelValue], () => {
   if (props.modelValue) selectedAmount.value = defaultPackage()
 })
 const couponDraft = ref('')
+const promotionDismissed = ref(false)
 const couponSaved = ref('')
 const couponQuote = ref(null)
 const couponBusy = ref(false)
@@ -149,7 +150,12 @@ const wallets = computed(() => status.value?.wallets || [])
       </header>
       <div class="aito-wallet__body">
       <div v-if="walletError" class="aito-wallet__notice aito-wallet__notice--error" role="alert">{{ walletError }}</div>
-      <div v-if="paymentNotice" class="aito-wallet__notice" role="status">{{ paymentNotice }}</div>
+      <div v-if="paymentNotice" class="aito-wallet__notice row items-center no-wrap" role="status"><span class="col">{{ paymentNotice }}</span><q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso de pagamento" @click="paymentNotice = ''" /></div>
+      <div v-if="!promotionDismissed && (status?.firstRechargeEligible || status?.firstRechargeBonusState === 'pending')" class="aito-wallet__notice row items-center no-wrap" role="status">
+        <q-icon name="mdi-gift-outline" size="20px" class="q-mr-sm" />
+        <span class="col">{{ status.firstRechargeEligible ? 'Ganhe mais 25.000 AitoTokens na primeira recarga confirmada.' : 'Seu bônus de 25.000 AitoTokens da primeira recarga está reservado e será creditado automaticamente.' }}</span>
+        <q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso do bônus" @click="promotionDismissed = true" />
+      </div>
       <section v-if="adminMode" class="aito-wallet__summary" aria-label="Saldo da plataforma">
         <div><strong>Saldo da plataforma</strong><span>Uso administrativo cobrado pelo custo do provedor.</span></div>
         <router-link class="aito-wallet__action" to="/admin"><q-icon name="mdi-shield-account-outline" size="18px" /> Aito Admin</router-link>

@@ -37,6 +37,7 @@ const historyColumns = [
   { name: 'usd', label: 'Créditos', field: row => formatMoney(row.usdCents), align: 'right' },
   { name: 'brl', label: 'Valor pago', field: row => formatMoney(row.brlCents, 'BRL'), align: 'right' },
   { name: 'status', label: 'Situação', field: row => row.unallocated ? 'Pago, sem crédito aplicado' : statuses[row.status] || row.status, align: 'left' },
+  { name: 'promotion', label: 'Bônus da primeira recarga', field: row => row.firstRechargeBonusUsdCents ? (row.firstRechargeBonusState === 'applied' ? '25.000 creditados' : row.firstRechargeBonusState === 'pending' ? '25.000 pendentes' : 'Cancelado') : '—', align: 'left' },
   { name: 'paid', label: 'Confirmação', field: row => purchaseDate(row.paidAt), align: 'left' },
   { name: 'order', label: 'Pedido', field: 'orderNsu', align: 'left' },
 ]
