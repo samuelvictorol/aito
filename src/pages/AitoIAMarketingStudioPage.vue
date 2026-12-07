@@ -76,6 +76,7 @@ onBeforeUnmount(() => { libraryReferenceActive = false })
 const selectedKit = ref([])
 const kitLoading = ref(false)
 const componentDialog = ref(false)
+const referencesDialog = ref(false)
 const componentLabel = ref('')
 const componentText = ref('')
 const componentType = ref('Marca')
@@ -521,6 +522,7 @@ async function saveLibraryReference({ collection, id }) {
     if (!current()) return
     if (storageError.value) throw Error(storageError.value)
     $q.notify({ type: 'positive', position: 'top', message: 'Referência salva em Componentes › Referências.', actions: [{ icon: 'mdi-close', color: 'white', 'aria-label': 'Fechar aviso' }] })
+    referencesDialog.value = true
   } catch (cause) {
     if (current()) {
       if (item) { projectKit.value = projectKit.value.filter(row => row.id !== item.id); disposeAsset(item) }
@@ -803,7 +805,6 @@ onBeforeUnmount(() => {
           <div class="marketing__section-title"><h2 id="marketing-kit">Componentes</h2><span v-if="availableKit.length">{{ activeKit.length }}/{{ availableKit.length }} em uso</span></div>
           <p v-if="kitError" role="status">{{ kitError }}</p>
           <p v-else-if="kitLoading" role="status">Carregando componentes…</p>
-          <p v-else-if="!availableKit.length">Organize os elementos que você reutiliza nas peças.</p>
           <q-expansion-item v-for="group in drawerKitGroups" :key="group.name" dense :dark="isDark" :default-opened="group.items.length > 0"
             :icon="group.icon" class="marketing__kit-group">
             <template #header>
@@ -967,6 +968,12 @@ onBeforeUnmount(() => {
       </q-card>
     </q-dialog>
 
+    <q-dialog v-model="referencesDialog" aria-label="Referências do projeto">
+      <q-card class="aito-ai-theme" style="width:min(620px,94vw);background:var(--aito-ai-surface);color:var(--aito-ai-text)">
+        <q-card-section class="row items-center justify-between"><div class="text-h6">Referências do projeto</div><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar referências" /></q-card-section>
+        <q-list separator><q-item v-for="item in referenceKit" :key="item.id" clickable @click="referencesDialog = false; openComponent(item)"><q-item-section avatar><q-avatar rounded size="60px"><img v-if="item.url" :src="item.url" alt="" /><q-icon v-else name="mdi-image-outline" /></q-avatar></q-item-section><q-item-section><q-item-label>{{ item.label }}</q-item-label><q-item-label caption>{{ item.text?.length > 120 ? item.text.slice(0,120) + '…' : item.text }}</q-item-label></q-item-section><q-item-section side><q-icon name="mdi-chevron-right" /></q-item-section></q-item></q-list>
+      </q-card>
+    </q-dialog>
     <q-dialog v-model="componentDialog" persistent>
       <q-card :dark="isDark" class="aito-ai-theme marketing__dialog">
         <h2>{{ componentEditingId ? 'Editar componente' : 'Novo componente' }}<template v-if="componentType !== 'Marca'"> · {{ componentType }}</template></h2>

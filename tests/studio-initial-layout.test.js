@@ -4,6 +4,14 @@ import { readFile } from 'node:fs/promises'
 import { parse, compileTemplate } from '@vue/compiler-sfc'
 
 const read = name => readFile(new URL('../src/pages/' + name + '.vue', import.meta.url), 'utf8')
+test('fullscreen chevron returns to half-open, fullscreen minimize closes, and CTA expands fully', async () => {
+  const footer = await readFile(new URL('../src/components/AitoStudioGenerationFooter.vue', import.meta.url), 'utf8')
+  const video = await read('AitoIAVideoStudioPage')
+  assert.match(footer, /function toggleFullscreen\(\)[\s\S]*?if \(fullscreen.value\) \{\s*fullscreen.value = false\s*open.value = false/)
+  assert.match(footer, /function toggleFields\(\)[\s\S]*?if \(fullscreen.value\) \{ fullscreen.value = false; open.value = true; return \}/)
+  assert.match(video, /async function openCreateVideo\(\)[\s\S]*?composerOpen.value = true; composerFullscreen.value = true/)
+  assert.match(footer, /prefers-reduced-motion:reduce/)
+})
 test('both studios mount closed and reveal the drawers after 1.5 seconds, with cancellable timers', async () => {
   const video = await read('AitoIAVideoStudioPage')
   const marketing = await read('AitoIAMarketingStudioPage')

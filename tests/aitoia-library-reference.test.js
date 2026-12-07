@@ -63,7 +63,8 @@ test('both reference UI collections have distinct copy and project save actions 
   }
   for (const page of ['AitoIAMarketingStudioPage', 'AitoIAVideoStudioPage']) {
     const source = await readFile(new URL('../src/pages/' + page + '.vue', import.meta.url), 'utf8')
-    assert.match(source, /<AitoMarketingReferences[^>]+@use-reference="saveLibraryReference"/)
+    if (page === 'AitoIAMarketingStudioPage') assert.match(source, /<AitoMarketingReferences[^>]+@use-reference="saveLibraryReference"/)
+    else assert.doesNotMatch(source, /<AitoMarketingReferences/)
     assert.match(source, /<AitoMarketingStyles[^>]+@use-reference="saveLibraryReference"/)
     assert.match(source, /position: 'top', message: 'Referência salva em Componentes › Referências\.'/)
     assert.match(source, /await saveProject\(\)/)

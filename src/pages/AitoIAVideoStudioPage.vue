@@ -20,7 +20,6 @@ import AitoStudioToolRail from 'components/AitoStudioToolRail.vue'
 import AitoProjectScenesPanel from 'components/AitoProjectScenesPanel.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
 import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
-import AitoMarketingReferences from 'components/AitoMarketingReferences.vue'
 import { libraryReferenceType, libraryReferenceMetadata, loadLibraryReference } from 'src/services/aitoiaLibraryReference'
 import AitoGiphyReferences from 'components/AitoGiphyReferences.vue'
 import AitoTrendingVideos from 'components/AitoTrendingVideos.vue'
@@ -785,10 +784,12 @@ async function selectFullscreenStudioTool(id) {
   composerOpen.value = true
   composerFullscreen.value = true
 }
-function openCreateVideo() {
+async function openCreateVideo() {
   if (!mayEdit.value) return
   if (primaryTab.value !== 'ai') chooseEditorTab('ai')
   openGenerationComposer()
+  await nextTick()
+  if (primaryTab.value === 'ai') { composerOpen.value = true; composerFullscreen.value = true }
 }
 function openGenerationHistory() { if (signedIn.value) generationIndicator.value?.openHistory(); else showAuth('login') }
 async function showMasterPreview() {
@@ -871,6 +872,7 @@ async function saveLibraryReference({ collection, id }) {
     if (!current()) return
     if (storageError.value) throw Error(storageError.value)
     notify({ type: 'positive', position: 'top', message: 'Referência salva em Componentes › Referências.', actions: [{ icon: 'mdi-close', color: 'white', 'aria-label': 'Fechar aviso' }] })
+    openComponents(libraryReferenceType)
   } catch (cause) {
     if (current()) {
       if (item) projectComponents.value = projectComponents.value.filter(row => row.id !== item.id)
@@ -1125,12 +1127,20 @@ function updateComponentForm(values) {
   const removedLinkedFile = linkedGiphyScene(form) && form.linkedGiphyLoaded && Array.isArray(values.files) && !values.files.includes(filesForComponent(form)[0])
   componentForm.value = { ...form, ...values, ...(removedLinkedFile && { attribution: null, linkedGiphyLoaded: false, sourceClipId: undefined }) }
 }
-function saveComponent() {
+async function saveComponent() {
   const item = normalizeComponent(componentForm.value)
   if (!item.title.trim() || ([voiceComponentType, soundComponentType].includes(item.type) && !item.file)) return
   projectComponents.value = projectComponents.value.some(row => row.id === item.id)
     ? projectComponents.value.map(row => row.id === item.id ? item : row) : [...projectComponents.value, item]
   componentForm.value = null
+  if (item.type === libraryReferenceType) {
+    const project = activeId.value, owner = accountId.value
+    await saveProject()
+    if (project === activeId.value && owner === accountId.value && !storageError.value) {
+      notify({ type: 'positive', position: 'top', message: 'Referência salva em Componentes › Referências.', closeBtn: true })
+      openComponents(libraryReferenceType)
+    }
+  }
 }
 watch([projectComponents, () => componentForm.value], ([items, form]) => {
   const existing = componentPosters.value
@@ -3889,7 +3899,6 @@ onBeforeUnmount(() => {
         :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId || (remakeMode && remakeSourceLocked)"
         :remake="remakeMode" :importing-id="importingTrendingId" @login="showAuth('login')" @recreate="id => addTrendingScene(id, remakeMode)" />
       <AitoMarketingStyles medium="scene" :disabled="!mayEdit || Boolean(busy)" :saving="libraryReferenceSaving" @use-reference="saveLibraryReference" />
-      <AitoMarketingReferences :dark="isDark" :disabled="!mayEdit || Boolean(busy)" :saving="libraryReferenceSaving" @use-reference="saveLibraryReference" />
       <AitoGiphyReferences :key="'giphy-refs:' + accountId + ':' + activeId + ':' + remakeMode"
         :format="!remakeMode && gifSlot?.type === 'image' ? 'image' : 'video'" :preserve-animation="remakeMode" :access="wallet.access" :signed-in="signedIn"
         :disabled="!mayEdit || Boolean(busy) || (remakeMode ? remakeSourceLocked || !activeId : preparingGif || optionsLoading || !gifSlot)"
@@ -4263,7 +4272,7 @@ onBeforeUnmount(() => {
             <div v-for="item in matchingComponents" :key="item.id" class="video-studio__inventory-item">
               <video v-if="componentVideo(item)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" muted playsinline preload="metadata" :aria-label="item.title" />
               <img v-else-if="item.file?.type.startsWith('image/') && componentPosters.has(item.file)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" alt="" loading="lazy" /><q-icon v-else :name="item.file?.type.startsWith('audio/') ? 'mdi-waveform' : 'mdi-image-text'" size="23px" />
-              <span><strong>{{ item.title }}</strong><small>{{ filesForComponent(item).length }} anexo(s)</small><small>{{ item.prompt }}</small><small v-if="item.voiceId">{{ voiceComponents.find(voice => voice.id === item.voiceId)?.title }}</small></span>
+              <span><strong>{{ item.title }}</strong><small>{{ filesForComponent(item).length }} anexo(s)</small><small>{{ item.type === libraryReferenceType && item.prompt?.length > 120 ? item.prompt.slice(0, 120) + '…' : item.prompt }}</small><small v-if="item.voiceId">{{ voiceComponents.find(voice => voice.id === item.voiceId)?.title }}</small></span>
               <button type="button" class="video-studio__secondary" @click="useComponent(item)">{{ remakeMode && isRemakeReference(item) ? 'Usar em Refazer vídeos' : 'Usar' }}</button>
               <button v-if="item.type !== soundComponentType" type="button" class="video-studio__secondary" @click="useComponent(item, true)">Gerar variação</button>
               <button type="button" class="video-studio__icon" :aria-label="`Editar ${item.title}`" @click="editComponent(item)"><q-icon name="mdi-pencil-outline" /></button>
