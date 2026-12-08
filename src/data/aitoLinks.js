@@ -10,7 +10,7 @@ export const aitoLinks = [
     help: 'Converse com os modelos GPT, analise arquivos e vídeos e crie imagens no navegador.',
   },
   {
-    id: 'marketing', title: 'Estúdio de Marketing', category: 'Aito IA', path: '/aitoia-marketing-studio',
+    id: 'marketing', title: 'Estúdio de Marketing', category: 'Aito IA', path: '/marketing-studio',
     logo: '/ia.gif', images: 2, tone: 'blue',
     help: 'Crie peças para o feed, stories e banners usando as cores, o logo e as referências da sua marca.',
   },

@@ -41,6 +41,13 @@ a { color: inherit; }
 .q-btn { letter-spacing: 0.1px; }
 .q-card, .q-banner { border-radius: 18px; }
 
+// Small editable controls trigger focus zoom in iOS Safari, including teleported dialogs.
+@media (pointer: coarse), (max-width: 900px) {
+  html body :is(textarea, select, input:not([type]), input:is([type=text], [type=email], [type=password], [type=number], [type=search], [type=tel], [type=url], [type=date], [type=time], [type=datetime-local]), [contenteditable=true], [contenteditable=plaintext-only]) {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
 /* Keep modal contents sharp; only the backdrop is blurred. The floating
    project-scenes library does not use a QDialog and remains unobscured. */
 .q-dialog__backdrop {

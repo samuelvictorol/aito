@@ -14,7 +14,7 @@ const socialImageAlt = 'Robô da Aito IA em fundo verde escuro'
 export const homeIntro = ''
 export const homeLinks = [
   { path: '/estudio-de-video', label: 'Aito Estúdio de Vídeo com IA' },
-  { path: '/aitoia-marketing-studio', label: 'Estúdio de Marketing' },
+  { path: '/marketing-studio', label: 'Estúdio de Marketing' },
   { path: '/aito-codex', label: 'Aito Codex para Windows' },
   { path: '/whatsapp-solucoes', label: 'Soluções para WhatsApp' },
   { path: '/sobre', label: 'Desenvolvimento sob medida' },
@@ -80,10 +80,10 @@ export const publicPages = {
       { title: 'Composição por código', text: 'Use modelos de motion para renderizar cenas e adicionar ao vídeo master.' },
     ],
     links: [{ path: '/ajuda/video', label: 'Como criar e refazer vídeos com IA' }, { path: '/aitotokens', label: 'Como funcionam os AitoTokens' },
-      { path: '/chat', label: 'Chat Aito IA' }, { path: '/aitoia-marketing-studio', label: 'Estúdio de Marketing' },
+      { path: '/chat', label: 'Chat Aito IA' }, { path: '/marketing-studio', label: 'Estúdio de Marketing' },
       { path: '/whatsapp-solucoes', label: 'Soluções para WhatsApp' }, { path: '/afiliados', label: 'Programa de afiliados' }],
   },
-  '/aitoia-marketing-studio': {
+  '/marketing-studio': {
     title: 'Estúdio de Marketing Aito IA | Criar posts e stories com IA',
     heading: 'Estúdio de Marketing da Aito IA',
     description: 'Crie posts para Instagram, stories, capas de Reels e banners com os modelos de imagem da OpenAI. Use o logo, a paleta de cores e as referências da sua marca.',
@@ -163,7 +163,7 @@ const products = {
   '/chat': { name: 'Aito IA', alternateName: 'Aito IA Chat', applicationCategory: 'ProductivityApplication' },
   '/aito-codex': { name: 'AitoCodex', alternateName: 'Aito Codex', applicationCategory: 'DeveloperApplication', operatingSystem: 'Windows' },
   '/': { name: 'Aito Estúdio de Vídeo', alternateName: ['Estúdio de Vídeo Aito IA', 'Aito IA Vídeo'], applicationCategory: 'MultimediaApplication' },
-  '/aitoia-marketing-studio': { name: 'Estúdio de Marketing Aito IA', applicationCategory: 'DesignApplication' },
+  '/marketing-studio': { name: 'Estúdio de Marketing Aito IA', applicationCategory: 'DesignApplication' },
 }
 
 function pageGraph(path, canonical, page) {

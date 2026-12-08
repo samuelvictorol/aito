@@ -162,7 +162,7 @@
   --aito-palette-mist: #eef7fe;
   --aito-palette-text: #162e48;
   --aito-palette-muted: #48637b;
-  --aito-texture: repeating-linear-gradient(0deg, #456f9a0b 0 1px, transparent 1px 20px), repeating-linear-gradient(90deg, #456f9a0b 0 1px, transparent 1px 20px);
+  --aito-texture: radial-gradient(circle at 2px 2px, #456f9a1c 1px, transparent 1.5px) 0 0 / 16px 16px;
 }
 :root[data-aito-palette='pink'] {
   --aito-palette-accent: #86335e;
@@ -171,7 +171,7 @@
   --aito-palette-mist: #fff4f8;
   --aito-palette-text: #442437;
   --aito-palette-muted: #745967;
-  --aito-texture: radial-gradient(circle at 2px 2px, #a756781c 1px, transparent 1.5px) 0 0 / 16px 16px;
+  --aito-texture: repeating-linear-gradient(0deg, #a756780b 0 1px, transparent 1px 20px), repeating-linear-gradient(90deg, #a756780b 0 1px, transparent 1px 20px);
 }
 :root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink']),
 :root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink']) .aito-ai-theme {
@@ -227,7 +227,27 @@
   border-radius: 0 24px 24px 0;
   box-shadow: var(--aito-glass-shadow);
 }
-:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__drawer-content,.marketing__drawer-content) { padding-inline: 14px; gap: 15px; }
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__drawer-content,.marketing__drawer-content) {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-height: 0; overflow: hidden;
+  padding-inline: 14px; gap: 10px;
+}
+.studio-drawer-scroll {
+  display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto;
+  overscroll-behavior-y: contain; padding: 2px 4px 6px 2px; scrollbar-width: thin;
+}
+.studio-drawer-scroll > * { flex: none; }
+@media (max-width: 900px) {
+  html:has(:is(.video-studio,.marketing)) { overscroll-behavior-x: contain; }
+}
+@media (max-height: 560px) {
+  :root[data-aito-glass='studio'] :is(.video-studio__drawer-content,.marketing__drawer-content) {
+    padding-block: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom)); gap: 4px;
+  }
+  :root[data-aito-glass='studio'] :is(.video-studio__drawer-footer,.marketing__drawer-footer) {
+    grid-template-columns: 1fr 1fr; align-items: center; gap: 4px;
+  }
+  :root[data-aito-glass='studio'] :is(.video-studio__drawer-footer,.marketing__drawer-footer) .aito-about-links { display: contents; }
+}
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__main,.marketing__main) { padding-top: clamp(18px,2.1vw,32px); }
 :root[data-aito-glass='studio'][data-aito-ia-theme]:has(.aito-install-button--workspace) :is(.video-studio__main,.marketing__main) { padding-top: clamp(58px, 4.4vw, 70px); }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__intro { margin-bottom: 18px; }

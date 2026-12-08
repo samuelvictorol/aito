@@ -283,6 +283,9 @@ onBeforeUnmount(() => {
             <input v-if="editingId === String(clip.id)" v-model="editName" class="project-scenes__name-input" maxlength="140" aria-label="Nome da cena" :disabled="disabled"
               @keydown.enter.prevent="finishRename(clip)" @keydown.esc.stop.prevent="finishRename(clip, true)" @blur="finishRename(clip)" />
             <button type="button" class="project-scenes__rename" :aria-label="`Renomear ${clipName(clip)}`" :disabled="disabled" @click="beginRename(clip)"><q-icon name="mdi-pencil-outline" size="18px" /></button>
+            <button type="button" class="project-scenes__delete" :aria-label="`Excluir ${clipName(clip)} da biblioteca`" :disabled="disabled" @click="action('remove', clip)">
+              <q-icon name="mdi-delete-outline" size="20px" /><q-tooltip>Excluir da biblioteca</q-tooltip>
+            </button>
             <button type="button" class="project-scenes__expand" :aria-expanded="isOpen(clip)" :aria-label="`${isOpen(clip) ? 'Recolher' : 'Expandir'} recursos de ${clipName(clip)}`" @click="toggleRow(clip)"><q-icon :name="isOpen(clip) ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="25px" /></button>
           </header>
           <div v-if="isOpen(clip)" class="project-scenes__content">
@@ -298,7 +301,6 @@ onBeforeUnmount(() => {
               <button v-if="signedIn && !expired(clip)" type="button" :disabled="disabled" @click="action('save', clip)"><q-icon name="mdi-folder-plus-outline" size="18px" />Salvar em projeto</button>
               <button v-if="!expired(clip) && clip.file?.type === 'video/mp4'" type="button" :disabled="disabled" @click="action('variation', clip)"><q-icon name="mdi-creation-outline" size="18px" />Gerar variação</button>
               <button v-if="!expired(clip)" type="button" :aria-label="`Baixar ${clipName(clip)}`" :disabled="disabled" @click="action('download', clip)"><q-icon name="mdi-download-outline" size="21px" />Baixar<q-tooltip>Baixar no dispositivo</q-tooltip></button>
-              <button type="button" class="project-scenes__icon-action" :aria-label="`Excluir ${clipName(clip)}`" :disabled="disabled" @click="action('remove', clip)"><q-icon name="mdi-delete-outline" size="21px" /></button>
             </div>
           </div>
         </article>
@@ -333,15 +335,15 @@ onBeforeUnmount(() => {
 .project-scenes__name strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .82rem; font-weight: 650; }
 .project-scenes__name small { color: var(--aito-ai-muted); font-size: .64rem; line-height: 1.4; }
 .project-scenes__editing-space { min-height: 43px; }
-.project-scenes__name-input { position: absolute; top: 18px; left: 97px; width: calc(100% - 185px); min-width: 0; height: 38px; padding: 8px; border: 1px solid var(--aito-ai-line); border-radius: 8px; color: var(--aito-ai-text); background: var(--aito-ai-panel); font: inherit; font-size: .8rem; }
-.project-scenes__rename,.project-scenes__expand { display: grid; flex: 0 0 33px; place-items: center; height: 37px; border: 0; border-radius: 8px; color: var(--aito-ai-muted); background: none; cursor: pointer; }
+.project-scenes__name-input { position: absolute; top: 18px; left: 97px; width: calc(100% - 222px); min-width: 0; height: 38px; padding: 8px; border: 1px solid var(--aito-ai-line); border-radius: 8px; color: var(--aito-ai-text); background: var(--aito-ai-panel); font: inherit; font-size: .8rem; }
+.project-scenes__rename,.project-scenes__expand,.project-scenes__delete { display: grid; flex: 0 0 36px; place-items: center; height: 44px; border: 0; border-radius: 8px; color: var(--aito-ai-muted); background: none; cursor: pointer; }
+.project-scenes__delete { color: var(--aito-ai-error); }
 .project-scenes__content { display: grid; gap: 12px; padding: 0 13px 15px; }
 .project-scenes__content > video { display: block; width: 100%; max-height: 360px; border-radius: 9px; background: #000; }
 .project-scenes__unavailable { margin: 0; padding: 20px; border-radius: 10px; color: var(--aito-ai-muted); background: var(--aito-ai-panel); font-size: .8rem; }
 .project-scenes__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .project-scenes__actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 39px; padding: 8px 11px; border: 1px solid var(--aito-ai-line); border-radius: 9px; color: var(--aito-ai-text); background: var(--aito-ai-panel); font: inherit; font-size: .75rem; font-weight: 650; cursor: pointer; }
 .project-scenes__actions .project-scenes__primary { color: var(--aito-ai-on-accent); background: var(--aito-ai-gradient); border-color: transparent; }
-.project-scenes__actions .project-scenes__icon-action { width: 39px; padding: 7px; }
 .project-scenes button:disabled { opacity: .45; cursor: default; }
 .project-scenes button:hover:not(:disabled) { background: var(--aito-ai-raised); }
 .project-scenes button:focus-visible,.project-scenes input:focus-visible,.project-scenes__launcher:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: 3px; }
@@ -355,7 +357,7 @@ onBeforeUnmount(() => {
   .project-scenes__row-head { min-height: 71px; padding: 7px; }
   .project-scenes__name strong { font-size: .75rem; }
   .project-scenes__name small { font-size: .58rem; }
-  .project-scenes__name-input { left: 79px; top: 17px; width: calc(100% - 160px); }
+  .project-scenes__name-input { left: 79px; top: 17px; width: calc(100% - 204px); font-size: 16px; }
   .project-scenes__actions button { font-size: .71rem; padding: 8px 9px; }
 }
 @media (prefers-reduced-motion: reduce) { .project-scenes, .project-scenes__launcher { scroll-behavior: auto; } }

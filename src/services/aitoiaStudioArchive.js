@@ -137,7 +137,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
       attribution, duration: Number.isFinite(item.duration) && item.duration > 0 ? item.duration : undefined,
       file: attribution?.id ? undefined : await file(item.media, videoTypes) }
   }))).filter(item => item.file || item.attribution?.id)
-  const clipIds = new Map(clips.map(item => [item.originalId, item.id]))
+  const clipIds = new Map(clips.filter(item => typeof item.originalId === 'string' && item.originalId).map(item => [item.originalId, item.id]))
   const scriptRows = rows(manifest.plan?.scenes, maxStudioScenes)
   const scriptIds = new Map(scriptRows.filter(item => typeof item?.id === 'string').map(item => [item.id, uuid()]))
   const inputScenes = rows(manifest.scenes, maxStudioScenes)
@@ -145,6 +145,9 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
   const scenes = await Promise.all(inputScenes.map(async scene => {
     const id = uuid()
     if (typeof scene.id === 'string' && !sceneIds.has(scene.id)) sceneIds.set(scene.id, id)
+    // A master scene can outlive its library entry. Keep its local link so
+    // the legacy-import migration won't recreate a deliberately removed clip.
+    if (typeof scene.clipId === 'string' && scene.clipId && !clipIds.has(scene.clipId)) clipIds.set(scene.clipId, uuid())
     const attribution = giphyAttribution(scene.attribution)
     const asset = attribution?.id ? undefined : await file(scene.media, [...artworkTypes, ...videoTypes])
     return { id, heading: text(scene.heading, 140), caption: text(scene.caption, 500), file: asset,

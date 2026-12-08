@@ -52,7 +52,8 @@ const resultList = computed(() => studio.value.resultIds.map(id => props.compone
 const selectedResult = computed(() => resultList.value.find(item => item.id === studio.value.selectedResultId) || resultList.value[0])
 const modelChoices = computed(() => [
   ...(catalog.value?.openaiAvailable ? [{ id: 'openai', label: 'GPT Image · ' + catalog.value.model, openai: true,
-    maxReferences: catalog.value.maxReferences, promptLimit: catalog.value.maxPromptCharacters, resolutions: [] }] : []),
+    maxReferences: catalog.value.maxReferences, promptLimit: catalog.value.maxPromptCharacters, resolutions: [],
+    estimatedAitoTokensPerImage: catalog.value.openaiEstimatedAitoTokensByFormat?.[editor.value.formatId] }] : []),
   ...(catalog.value?.imageModels || []).filter(model => model.quantityOptions?.includes(1)).map(model => ({ ...model,
     label: model.familyLabel + ' · ' + model.label })),
 ])
@@ -76,8 +77,10 @@ const locked = computed(() => props.blocked || !!props.busy || !!quote.value || 
 const chatModel = computed(() => (props.models || []).find(item => /mini/i.test(item.id)) ||
   (props.models || []).find(item => item.id === 'gpt-6.1-sol') || (props.models || [])[0])
 const tokenCost = cents => aitoTokenCost(cents, props.tokensPerUsd)
-const price = computed(() => Number.isFinite(imageModel.value?.estimatedAitoTokensPerImage)
-  ? '≈ ' + aitoTokens(imageModel.value.estimatedAitoTokensPerImage) + ' AitoTokens/imagem' : 'Preço calculado antes da geração')
+function imagePrice(model) {
+  const estimate = model.estimatedAitoTokensPerImage
+  return Number.isFinite(estimate) && estimate >= 0 ? `≈ ${aitoTokens(estimate)} AitoTokens/imagem` : 'Preço sob cotação'
+}
 
 function update(values) {
   studio.value = { ...studio.value, ...values }
@@ -495,14 +498,20 @@ onBeforeUnmount(() => {
             <button v-for="format in storyboardFormats" :key="format.id" type="button" :aria-pressed="editor.formatId === format.id" :disabled="locked"
               @click="edit({ formatId: format.id })"><q-icon :name="format.icon" size="21px" />{{ format.label }}</button>
           </div>
-          <q-select outlined dense :dark="isDark" :model-value="editor.modelId" :options="modelChoices" option-label="label" option-value="id" emit-value map-options
-            :loading="catalogBusy" label="Modelo de imagem" :disable="locked || catalogBusy" @update:model-value="value => edit({ modelId: value })" />
+          <q-select outlined stack-label :dark="isDark" :model-value="editor.modelId" :options="modelChoices" option-label="label" option-value="id" emit-value map-options
+            :loading="catalogBusy" label="Modelo de imagem" :disable="locked || catalogBusy || !modelChoices.length" @update:model-value="value => edit({ modelId: value })">
+            <template #selected><div v-if="imageModel" class="storyboard__selected-model">
+              <strong>{{ imageModel.label }}</strong><small>{{ imagePrice(imageModel) }}</small>
+            </div></template>
+            <template #option="{ opt, itemProps }"><q-item v-bind="itemProps"><q-item-section>
+              <q-item-label>{{ opt.label }}</q-item-label><q-item-label caption>{{ imagePrice(opt) }}</q-item-label>
+            </q-item-section></q-item></template>
+          </q-select>
           <div v-if="catalogError || (!catalogBusy && !modelChoices.length)" class="storyboard__status">{{ catalogError || 'Nenhum modelo de imagem disponível.' }}
             <q-btn flat dense no-caps icon="mdi-refresh" label="Atualizar" @click="loadCatalog" />
           </div>
           <q-select v-if="imageModel?.resolutions.length" outlined dense :dark="isDark" :model-value="editor.resolution" :options="imageModel.resolutions"
             label="Resolução" :disable="locked" @update:model-value="value => edit({ resolution: value })" />
-          <div class="storyboard__price"><img src="/aitotokens.svg" width="24" height="24" alt="" /><strong>{{ price }}</strong></div>
           <input ref="imageInput" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden @change="addReferences($event.target.files); $event.target.value = ''"/>
           <button class="storyboard__drop" :class="{ 'is-dragging': dragOver }" type="button" :disabled="locked || referenceCount >= limit"
             @click="chooseReferenceInput" @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false"
@@ -583,6 +592,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.storyboard__selected-model { display: grid; gap: 2px; min-width: 0; padding-block: 3px; line-height: 1.35; overflow-wrap: anywhere; color: var(--aito-ai-text); }
+.storyboard__selected-model small { color: var(--aito-ai-muted); }
 .storyboard{display:grid;gap:16px;min-width:0;grid-column:1/-1;color:var(--aito-ai-text)}
 .storyboard__hero{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px;border:1px solid var(--aito-ai-line);border-radius:16px;background:var(--aito-ai-surface)}
 .storyboard__hero-copy{display:flex;align-items:center;gap:14px}.storyboard__hero-copy>.q-icon{color:var(--aito-ai-accent,#13bc9d)}

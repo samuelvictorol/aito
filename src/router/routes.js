@@ -50,7 +50,7 @@ const routes = [
     name: 'aito-ia-video-studio', query: { ...to.query, tab: 'ferramentas', ferramenta: 'gifs' }, hash: to.hash,
   }) },
   { path: '/videostudio-tester', name: 'video-studio-tester', meta: { requiresAuth: 'admin' }, component: () => import('pages/AitoIAVideoStudioPage.vue') },
-  { path: '/aitoia-marketing-studio', name: 'aito-ia-marketing-studio', component: () => import('pages/AitoIAMarketingStudioPage.vue') },
+  { path: '/marketing-studio', name: 'aito-ia-marketing-studio', component: () => import('pages/AitoIAMarketingStudioPage.vue') },
   { path: '/whatsappbotbuilder', name: 'whatsappbotbuilder-product', redirect: to => ({ path: '/whatsapp-solucoes', query: to.query, hash: to.hash }) },
   {
     path: '/cursos/pagamento',

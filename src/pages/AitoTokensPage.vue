@@ -99,7 +99,7 @@ const questions = publicPages['/aitotokens'].faq
           <a class="tokens-landing__button" href="#pacotes">Ver pacotes <q-icon name="mdi-arrow-down" /></a>
           <router-link class="tokens-landing__link" to="/chat">Abrir Chat IA <q-icon name="mdi-message-text-outline" /></router-link>
           <router-link class="tokens-landing__link" to="/estudio-de-video">Estúdio de vídeo <q-icon name="mdi-movie-open-play-outline" /></router-link>
-          <router-link class="tokens-landing__link" to="/aitoia-marketing-studio">Estúdio de Marketing <q-icon name="mdi-image-multiple-outline" /></router-link>
+          <router-link class="tokens-landing__link" to="/marketing-studio">Estúdio de Marketing <q-icon name="mdi-image-multiple-outline" /></router-link>
           <router-link class="tokens-landing__link" to="/afiliados">Programa de afiliados <q-icon name="mdi-account-star-outline" /></router-link>
           <a class="tokens-landing__link" :href="contact" target="_blank" rel="noopener noreferrer">Conectar meu projeto <q-icon name="mdi-arrow-top-right" /></a>
         </div>

@@ -193,7 +193,10 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
 .component-prompt__mention { color: var(--aito-ai-accent); border-radius: 7px; }
 .component-prompt__field { position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 10px; background: var(--aito-ai-bg); }
 .component-prompt__field:focus-within { outline: 2px solid var(--aito-ai-accent-strong); outline-offset: 2px; }
-.component-prompt__mirror,.component-prompt__field textarea { box-sizing: border-box; width: 100%; margin: 0; padding: 11px 12px; font: 400 13px/1.6 'Geist Mono', 'SFMono-Regular', Consolas, monospace !important; letter-spacing: 0; tab-size: 4; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; }
+.component-prompt__mirror,.component-prompt__field textarea { box-sizing: border-box; width: 100%; margin: 0; padding: 11px 12px; font: 400 var(--component-prompt-size, 13px)/1.6 'Geist Mono', 'SFMono-Regular', Consolas, monospace !important; letter-spacing: 0; tab-size: 4; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; }
+@media (pointer: coarse), (max-width: 900px) {
+  .component-prompt__field { --component-prompt-size: max(16px, 1rem); }
+}
 .component-prompt__mirror { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; color: var(--aito-ai-text); }
 .component-prompt__mirror strong { font-weight: 750; border-radius: 3px; color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); box-shadow: inset 0 -1px 0 var(--aito-ai-accent-strong); }
 .component-prompt__field textarea { position: relative; z-index: 1; display: block; min-height: 84px; border: 0 !important; outline: none !important; resize: vertical; background: transparent !important; color: transparent !important; caret-color: var(--aito-ai-text); -webkit-text-fill-color: transparent; }

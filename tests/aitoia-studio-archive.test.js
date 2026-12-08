@@ -61,6 +61,21 @@ test('linked GIPHY scenes restore selected IDs without embedding a copied asset'
   assert.equal(project.scenes[0].file, undefined)
 })
 
+test('a ZIP keeps deleted clips out of the library while retaining master and component copies', async () => {
+  const attribution = { provider: 'GIPHY', creator: 'Autor', title: 'Recorte', id: 'example123', type: 'gif' }
+  const project = await readStudioProject(await zip({ format: 'aitoia-video', version: 8, aspectRatio: '9:16',
+    scenes: [{ clipId: 'removed', attribution }, { clipId: 'removed', attribution }, { attribution }],
+    clips: [{ title: 'Entrada antiga sem identificador', kind: 'giphy', attribution }],
+    components: [{ type: 'Cenas', title: 'Cópia salva', sourceClipId: 'removed', attribution }],
+  }), 'video')
+  assert.equal(project.clips.length, 1)
+  const detached = project.scenes[0].clipId
+  assert.ok(detached && detached !== 'removed' && detached !== project.clips[0].id)
+  assert.equal(project.scenes[1].clipId, detached)
+  assert.equal(project.components[0].sourceClipId, detached)
+  assert.equal(project.scenes[2].clipId, undefined)
+})
+
 test('linked GIPHY clips and components survive a ZIP restore and retain the master clip relationship', async () => {
   const attribution = { provider: 'GIPHY', creator: 'Autor QA', title: 'GIF QA', href: 'https://giphy.com/gifs/example', id: 'example123', type: 'gif' }
   const path = 'midias/extra.png'

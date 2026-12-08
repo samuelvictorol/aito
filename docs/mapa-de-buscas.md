@@ -102,7 +102,7 @@ Página de destino das buscas 40–59: [Estúdio de Vídeo](https://aitosoftware
 
 ### Criar imagens para campanhas
 
-Página de destino das buscas 60–73: [Estúdio de Marketing](https://aitosoftwares.com/aitoia-marketing-studio).
+Página de destino das buscas 60–73: [Estúdio de Marketing](https://aitosoftwares.com/marketing-studio).
 
 | Nº | Consulta | O que a pessoa quer fazer |
 | ---: | --- | --- |

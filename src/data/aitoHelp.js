@@ -51,7 +51,7 @@ export const helpTopics = [
     ],
   },
   {
-    id: 'marketing', label: 'Estúdio de Marketing', icon: 'mdi-image-multiple-outline', route: '/aitoia-marketing-studio',
+    id: 'marketing', label: 'Estúdio de Marketing', icon: 'mdi-image-multiple-outline', route: '/marketing-studio',
     heading: 'Como criar posts, stories e capas de Reels com IA',
     intro: 'No Estúdio de Marketing da Aito, escolha onde a imagem vai aparecer, anexe o logo e aplique a paleta da marca. Confira a prévia da peça e baixe o resultado em PNG.',
     videoSlot: 'help-marketing', screenshot: '/aitoia-help/marketing.png', screenshotWidth: 1717, screenshotHeight: 1307, alt: 'Tela real do Estúdio de Marketing Aito IA com formatos, descrição, referências de marketing e prévia.',

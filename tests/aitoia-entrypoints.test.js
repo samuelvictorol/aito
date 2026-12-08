@@ -36,9 +36,11 @@ test('the home route opens video studio and historical routes keep their destina
   assert.equal(router.resolve('/links').name, 'bio-links')
   assert.equal(router.resolve('/aito-codex').name, 'aito-codex-product')
   assert.equal(router.resolve('/estudio-de-video').name, 'aito-ia-video-studio')
+  assert.equal(router.resolve({ name: 'aito-ia-marketing-studio' }).href, '/marketing-studio')
   for (const [aliases, path] of [
     [['/aitocodex', '/aitoia-codex'], '/aito-codex'],
     [['/videostudio', '/video-studio', '/aitoia-video-studio'], '/estudio-de-video'],
+    [['/marketingstudio', '/aitoia-marketing-studio'], '/marketing-studio'],
   ]) {
     for (const alias of aliases) {
       const initial = router.resolve(alias + '?origem=links&auth=register#instalacao')

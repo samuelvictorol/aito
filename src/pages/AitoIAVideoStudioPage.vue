@@ -36,6 +36,7 @@ import { prepareCompatibleVideo, videoReferenceAccept } from 'src/services/aitoi
 import { commonVideoType } from 'src/services/aitoiaVideoCompatibility'
 import { maxMasterAudioTracks, normalizeMasterAudioTrack, normalizeSceneVolume, scheduledMasterAudio } from 'src/services/aitoiaMasterEdit'
 import { vGrabScroll } from 'src/directives/grabScroll'
+import { vStudioMenuSwipe } from 'src/directives/studioMenuSwipe'
 import { visualComponentFile, componentGenerationContext } from 'src/services/aitoiaComponentMedia'
 import AitoVideoProgress from 'components/AitoVideoProgress.vue'
 import { aitoTokenCost, aitoTokens, usd, useAitoIA } from 'src/composables/useAitoIA'
@@ -738,13 +739,14 @@ async function analyzeReel(file, signal) {
   } finally { if (mounted && access.current()) wallet.refreshStatus({ silent: true }) }
 }
 const compactViewport = () => window.matchMedia('(max-width: 900px)').matches
+function openVideoMenu() { projectsOpen.value = true }
 function closeMobilePanel(panel) {
   if (compactViewport()) panel.value = false
 }
 function openGenerationComposer() {
   if (primaryTab.value !== 'ai') chooseEditorTab('ai')
   composerOpen.value = true
-  nextTick(() => clipPrompt.value?.focus())
+  if (!compactViewport()) nextTick(() => clipPrompt.value?.focus())
 }
 function chooseProject(id) {
   closeMobilePanel(projectsOpen)
@@ -2559,7 +2561,7 @@ function projectClipAction(action, clip) {
   if (!mayEdit.value || busy.value || !clipLibrary.value.some(item => item.id === clip?.id)) return
   selectGenerated(clip)
   const operations = { use: addGenerated, add: () => addGeneratedSequence(clip), save: shareClip,
-    variation: clipVariation, download: downloadGenerated, remove: () => removeGenerated(clip) }
+    variation: clipVariation, download: downloadGenerated }
   operations[action]?.()
 }
 function recoverProjectClip(clip) {
@@ -2629,18 +2631,20 @@ async function submitStudioJob(quote, placement, { post, current }, signal) {
   }
 }
 function removeGenerated(target = generated.value) {
-  if (!mayEdit.value || !target) return
+  if (!mayEdit.value || busy.value || !target?.id) return
   const { id } = target
   const project = activeId.value
+  const owner = accountId.value
+  const title = target.title?.trim() || target.file?.name || 'Cena ' + (target.number || clipLibrary.value.indexOf(target) + 1)
   const onTimeline = scenes.value.some(scene => scene.clipId === id)
   const inComponents = projectComponents.value.some(item => item.sourceClipId === id)
   const message = [
-    'O clipe sairá da biblioteca deste projeto.',
+    `“${title}” sairá da biblioteca deste projeto.`,
     onTimeline ? 'As cenas já inseridas no vídeo master serão mantidas.' : '',
     inComponents ? 'Os componentes criados com este clipe serão mantidos.' : '',
   ].filter(Boolean).join(' ')
-  confirmStudioRemoval('Excluir clipe do projeto?', message, async () => {
-    if (!mounted || !mayEdit.value || project !== activeId.value) return
+  confirmStudioRemoval('Excluir cena da biblioteca?', message, async () => {
+    if (!mounted || !mayEdit.value || busy.value || project !== activeId.value || owner !== accountId.value) return
     const clip = clipLibrary.value.find(item => item.id === id)
     if (!clip) return
     disposeClip(clip)
@@ -3528,7 +3532,7 @@ onBeforeUnmount(() => {
     <q-header class="video-studio__header">
       <header ref="studioHeader" class="video-studio__bar">
         <div class="video-studio__header-start">
-          <q-btn flat round icon="mdi-menu" :aria-label="projectsOpen ? 'Fechar menu' : 'Abrir menu'"
+          <q-btn flat round icon="mdi-view-dashboard-edit-outline" :aria-label="projectsOpen ? 'Fechar menu' : 'Abrir menu'"
             :aria-expanded="projectsOpen" aria-controls="video-studio-project-drawer" @click="projectsOpen = !projectsOpen" />
           <router-link to="/" class="video-studio__brand" aria-label="Site AitoSoftwares"><img src="/ia.gif" width="37" height="37" alt="" /> <strong>AitoIA</strong></router-link>
         </div>
@@ -3542,11 +3546,12 @@ onBeforeUnmount(() => {
       </header>
     </q-header>
     <q-drawer v-model="projectsOpen" :dark="isDark" bordered :breakpoint="900" :width="306" class="video-studio__drawer">
-      <aside id="video-studio-project-drawer" class="video-studio__drawer-content" aria-label="Menu">
+      <aside id="video-studio-project-drawer" class="video-studio__drawer-content" aria-labelledby="video-studio-drawer-title" :inert="!projectsOpen">
         <header class="video-studio__drawer-heading">
-          <h2>MENU</h2>
+          <h2 id="video-studio-drawer-title">VideoStudio</h2>
           <q-btn flat round dense icon="mdi-close" aria-label="Fechar menu" @click="projectsOpen = false" />
         </header>
+        <div class="studio-drawer-scroll">
         <div class="video-studio__drawer-section">
           <q-input v-if="signedIn && activeId" v-model="title" :dark="isDark" outlined dense label="Nome do projeto" maxlength="80" :disable="!mayEdit" />
           <AitoStudioProjectPicker v-if="signedIn" drawer colored :projects="projects" :active-id="activeId" :loading="projectLoading"
@@ -3567,6 +3572,7 @@ onBeforeUnmount(() => {
             <q-btn outline class="video-studio__accent-btn" type="submit" round dense icon="mdi-plus" aria-label="Criar tipo de componente" :disable="!mayEdit || !componentTypeName" />
           </q-form>
         </div>
+        </div>
         <footer class="video-studio__drawer-footer">
           <q-btn v-if="signedIn" flat no-caps align="left" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Minha conta'"
             :to="adminMode ? '/admin' : '/app'" :disable="guarded" />
@@ -3576,7 +3582,7 @@ onBeforeUnmount(() => {
         </footer>
       </aside>
     </q-drawer>
-    <q-page-container>
+    <q-page-container v-studio-menu-swipe="openVideoMenu">
     <main class="video-studio__main" @paste="pasteStudioMedia">
       <div class="video-studio__intro">
         <div class="video-studio__project-heading">
@@ -4083,7 +4089,7 @@ onBeforeUnmount(() => {
       @adjust-mp4="signedIn ? cropSourcesOpen = true : showAuth('login')"
       @select="selectGenerated" @rename="renameProjectClip" @recover="recoverProjectClip"
       @use="projectClipAction('use', $event)" @add="projectClipAction('add', $event)" @save="projectClipAction('save', $event)"
-      @variation="projectClipAction('variation', $event)" @download="projectClipAction('download', $event)" @remove="projectClipAction('remove', $event)">
+      @variation="projectClipAction('variation', $event)" @download="projectClipAction('download', $event)" @remove="removeGenerated">
       <template #pending>
         <article v-for="job in trackedJobs" :key="job.requestId || job.id" class="video-studio__queued-clip">
           <small>{{ job.scriptTarget?.title || (job.timelineTransition ? 'Transição' : job.modelLabel || 'Cena') }}</small>
