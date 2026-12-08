@@ -63,7 +63,6 @@ function seek(event) {
         <q-btn dense flat round icon="mdi-delete-outline" aria-label="Remover faixa" :disable="disabled" @click="emit('remove', track.id)" />
       </div>
     </div>
-    <p v-if="!visibleTracks.length" class="audio-timeline__hint">Adicione uma trilha e arraste-a para sincronizar com as cenas. Faixas da cena acompanham a posição dela.</p>
   </section>
 </template>
 <style scoped>
@@ -81,5 +80,4 @@ function seek(event) {
 .audio-timeline__controls small { flex:1 1 120px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .audio-timeline__controls label { display:grid; min-width:70px; flex:0 1 85px; }
 .audio-timeline__controls input { width:100%; min-width:0; padding:.25rem; }
-.audio-timeline__hint { font-size:.78rem; margin:0; opacity:.8; }
 </style>

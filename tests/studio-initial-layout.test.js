@@ -41,14 +41,15 @@ test('compact tool selection opens the half-height composer, independent of expl
   assert.match(video, /const exploreVisible = computed\(\(\) => primaryTab.value === 'ai'/)
 })
 
-test('one sticky main navigation exposes exploration, storyboard, voice, video master, tools and a distinct generation CTA', async () => {
+test('one sticky main navigation exposes exploration, video master, tools, voice and a distinct generation CTA', async () => {
   const video = await read('AitoIAVideoStudioPage')
   assert.match(video, /'video-studio__grid--references': referenceGalleriesVisible/)
   assert.doesNotMatch(video, /\.video-studio__grid--references[^\n]*position: static/)
   assert.match(video, /\.video-studio__tabs\s*\{[^}]*position: sticky;[^}]*z-index: 32/)
   assert.doesNotMatch(video, /class="video-studio__generation-toolbar/)
   assert.match(video, /id: 'ai', label: 'Explorar'/)
-  assert.match(video, /id: 'storyboard', label: 'Criar Storyboard'/)
+  const nav = video.slice(video.indexOf('const tabs = ['), video.indexOf('const productionTools'))
+  assert.deepEqual([...nav.matchAll(/id: '([^']+)'/g)].map(match => match[1]), ['ai', 'scenes', 'ferramentas', 'voice'])
   assert.match(video, /id: 'voice', label: 'Vozes e Locução'/)
   assert.match(video, /label="Criar Vídeo com I.A"[^>]+@click="openCreateVideo"/)
   assert.match(video, /const storyboardMode = computed\(\(\) => tab.value === 'storyboard'\)/)

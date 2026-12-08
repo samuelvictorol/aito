@@ -95,6 +95,8 @@ export const publicPages = {
     description: 'Compare pacotes de AitoTokens com bônus e preço em reais. Use créditos pré-pagos no Chat Aito IA, nos estúdios de Vídeo e Marketing e no AitoCodex.',
     faq: [
       { question: 'Preciso de uma assinatura?', answer: 'A recarga é avulsa. Você usa os créditos disponíveis e escolhe quando comprar outro pacote. O pagamento não se repete automaticamente.' },
+      { question: 'Qual é o bônus da primeira recarga?', answer: 'A primeira recarga elegível confirmada dá 25.000 AitoTokens extras. Esse benefício é concedido uma vez por cliente e se soma ao total indicado no pacote.' },
+      { question: 'Como uso um cupom de afiliado?', answer: 'Abra o link enviado pelo afiliado ou digite o código no checkout. Confira o desconto aplicado e o total antes de gerar o pagamento.' },
       { question: 'Quanto entra na minha carteira?', answer: 'Você recebe o total de AitoTokens indicado no pacote. Ele já soma os créditos da recarga e a parcela de bônus. O preço em reais considera a cotação do dólar usada na compra.' },
       { question: 'Quando posso começar a usar os créditos?', answer: 'O crédito entra quando a InfinitePay confirma o pagamento. Toque no saldo de AitoTokens para abrir a carteira e consultar o histórico. Se a recarga aparecer como pendente, você pode atualizar o saldo por ali.' },
       { question: 'Quanto custa criar um vídeo?', answer: 'O custo varia de acordo com o modelo, a duração e as opções da cena. No Estúdio de Vídeo, use “Consultar preço” para ver o valor em AitoTokens antes de confirmar a geração.' },

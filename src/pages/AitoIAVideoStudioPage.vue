@@ -114,10 +114,9 @@ const cropSourcesOpen = ref(false)
 const toolsBusy = ref(false)
 const tabs = [
   { id: 'ai', label: 'Explorar', icon: 'mdi-compass-outline' },
-  { id: 'storyboard', label: 'Criar Storyboard', icon: 'mdi-view-dashboard-edit-outline' },
-  { id: 'voice', label: 'Vozes e Locução', icon: 'mdi-waveform' },
   { id: 'scenes', label: 'Vídeo Master', icon: 'mdi-filmstrip' },
   { id: 'ferramentas', label: 'Ferramentas', icon: 'mdi-tools' },
+  { id: 'voice', label: 'Vozes e Locução', icon: 'mdi-waveform' },
 ]
 const productionTools = [
   { id: 'code', label: 'Vídeo por código', icon: 'mdi-code-tags', description: 'Crie cenas de motion gráfico com templates e código.' },
@@ -130,6 +129,7 @@ const projectColor = ref(defaultProjectColor)
 const projectColorOpen = ref(false)
 const startingTab = () => {
   if (route.query.recortarReel || ['reels', 'gifs'].includes(route.query.tab)) return 'ferramentas'
+  if (route.query.tab === 'storyboard') return 'storyboard'
   if ([...tabs, ...productionTools].some(item => item.id === route.query.tab)) return route.query.tab
   return testerMode.value ? 'code' : 'ai'
 }
@@ -772,7 +772,7 @@ function chooseTool(id) {
   chooseEditorTab('ai')
 }
 function selectEditorTab(value) {
-  if (!tabs.some(item => item.id === value)) return
+  if (value !== 'storyboard' && !tabs.some(item => item.id === value)) return
   chooseEditorTab(value)
   composerFullscreen.value = false
   composerOpen.value = false
@@ -2790,6 +2790,36 @@ async function buildContinuity() {
   })
 }
 const transitionReady = (before, after) => Boolean(before?.media && after?.media && !unavailableScene(before) && !unavailableScene(after))
+const transitionThumbnails = ref({})
+const sceneEditor = ref(null)
+
+function captureBoundary(scene, side, ratio, resolution, signal) {
+  const offset = scene.offset || 0
+  const time = side === 'end' ? Math.max(offset, offset + cutDuration(scene) - .04) : offset
+  return captureTransitionFrame(scene.media.file, side, ratio, resolution, signal, time)
+}
+
+watch([transitionDialogOpen, () => transitionDialogOffer.value?.format || format.value.label], ([open, ratio], _, onCleanup) => {
+  transitionThumbnails.value = {}
+  const draft = timelineTransition.value
+  if (!open || !draft) return
+  const controller = new AbortController()
+  const urls = []
+  onCleanup(() => {
+    controller.abort()
+    urls.forEach(url => URL.revokeObjectURL(url))
+  })
+  for (const [side, scene] of [['end', draft.before], ['start', draft.after]]) {
+    captureBoundary(scene, side, ratio, '480p', controller.signal).then(file => {
+      if (controller.signal.aborted) return
+      const url = URL.createObjectURL(file)
+      urls.push(url)
+      transitionThumbnails.value[side] = url
+    }).catch(() => {
+      if (!controller.signal.aborted) transitionThumbnails.value[side] = null
+    })
+  }
+})
 function openTimelineTransition(index) {
   const before = scenes.value[index]
   const after = scenes.value[index + 1]
@@ -2846,9 +2876,8 @@ async function createTimelineTransition() {
       for (const entry of entries) extraFiles.push({ ...entry, file: await visualComponentFile(entry.file, { post: access.post, signal }) })
       const { format, resolution } = preset
       const [from, to] = await Promise.all([
-        captureTransitionFrame(draft.before.media.file, 'end', format, resolution, signal,
-          (draft.before.offset || 0) + cutDuration(draft.before) - .04),
-        captureTransitionFrame(draft.after.media.file, 'start', format, resolution, signal, draft.after.offset || 0),
+        captureBoundary(draft.before, 'end', format, resolution, signal),
+        captureBoundary(draft.after, 'start', format, resolution, signal),
       ])
       const tokens = []
       const bindings = []
@@ -3619,6 +3648,7 @@ onBeforeUnmount(() => {
 
         <section v-if="tab === 'scenes'" class="video-studio__master-overview" aria-label="Montagem do Vídeo Master">
           <header><button type="button" class="video-studio__master-collapse" :aria-expanded="masterOverviewOpen" aria-controls="video-master-overview-content" @click="masterOverviewOpen = !masterOverviewOpen"><q-icon name="mdi-filmstrip" size="23px" /><h2>Vídeo Master</h2><span>{{ scenes.length }} {{ scenes.length === 1 ? 'cena' : 'cenas' }} · {{ durationLabel(timeline.duration) }}</span><q-icon :name="masterOverviewOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="24px" class="video-studio__master-chevron" /></button></header>
+          <div class="video-studio__mobile-jumps"><q-btn flat dense no-caps icon="mdi-play-box-outline" label="Ver prévia" @click="masterPreview?.scrollIntoView({ block: 'start' })" /><q-btn flat dense no-caps icon="mdi-pencil-outline" label="Editar cena" :disable="!selectedScene" @click="sceneEditor?.scrollIntoView({ block: 'start' })" /></div>
           <div v-show="masterOverviewOpen" id="video-master-overview-content" class="video-studio__master-content">
             <div v-grab-scroll class="video-studio__actions video-studio__master-actions">
               <input ref="importInput" type="file" accept="video/*" hidden @change="fileFrom($event, importClip)" />
@@ -3757,9 +3787,9 @@ onBeforeUnmount(() => {
               @download-source="scene => renderCodeScene(scene, true)" @improve="improveCodeScene" />
           </div>
 
-          <div v-if="tab === 'scenes'" class="video-studio__section" :class="{ 'video-studio__scene-edit': selectedScene }">
+          <div v-if="tab === 'scenes'" ref="sceneEditor" class="video-studio__section" :class="{ 'video-studio__scene-edit': selectedScene }">
             <template v-if="selectedScene">
-              <h2 class="video-studio__scene-edit-title">Editar cena {{ scenes.findIndex(scene => scene.id === sceneId) + 1 }}</h2>
+              <h2 class="video-studio__scene-edit-title"><img v-if="selectedScene.media?.poster || (selectedScene.media && !selectedScene.media.isVideo)" :src="selectedScene.media.poster || selectedScene.media.url" alt="" /><span>Editar cena {{ scenes.findIndex(scene => scene.id === sceneId) + 1 }}<small v-if="selectedScene.heading">{{ selectedScene.heading }}</small></span></h2>
               <input ref="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,video/*" hidden @change="fileFrom($event, attach)" />
               <button class="video-studio__drop" type="button" :disabled="!mayEdit" @dragover.prevent @drop.prevent="attach($event.dataTransfer.files[0])" @click="imageInput?.click()"><q-icon name="mdi-image-plus-outline" size="24px" /><span><strong>{{ selectedScene.media?.file.name || 'Adicionar imagem ou vídeo' }}</strong><small>{{ busy === 'media' ? 'Abrindo arquivo…' : 'Clique, arraste ou cole uma imagem.' }}</small></span></button>
               <p v-if="selectedScene.attribution" class="video-studio__hint">Fonte: <a :href="selectedScene.attribution.href" target="_blank" rel="noopener noreferrer">GIPHY · {{ selectedScene.attribution.creator }} <q-icon name="mdi-arrow-top-right" aria-hidden="true" /></a><template v-if="selectedScene.attribution.id && selectedScene.missingMedia"> · Mídia indisponível na origem. Reabra o projeto para consultar novamente ou substitua o arquivo.</template></p>
@@ -4074,9 +4104,9 @@ onBeforeUnmount(() => {
         </q-card-section>
         <q-card-section class="video-studio__dialog-list">
           <div class="video-studio__transition-boundaries">
-            <span><strong>Quadro final</strong>{{ timelineTransition.before.heading || `Cena ${timelineTransition.index + 1}` }}</span>
+            <span><strong>Quadro final</strong>{{ timelineTransition.before.heading || `Cena ${timelineTransition.index + 1}` }}<img v-if="transitionThumbnails.end" :src="transitionThumbnails.end" alt="Quadro final da cena" /><small v-else>{{ transitionThumbnails.end === null ? 'Prévia indisponível' : 'Carregando quadro…' }}</small></span>
             <q-icon name="mdi-arrow-right" size="21px" />
-            <span><strong>Quadro inicial</strong>{{ timelineTransition.after.heading || `Cena ${timelineTransition.index + 2}` }}</span>
+            <span><strong>Quadro inicial</strong>{{ timelineTransition.after.heading || `Cena ${timelineTransition.index + 2}` }}<img v-if="transitionThumbnails.start" :src="transitionThumbnails.start" alt="Quadro inicial da cena" /><small v-else>{{ transitionThumbnails.start === null ? 'Prévia indisponível' : 'Carregando quadro…' }}</small></span>
           </div>
           <AitoVideoModelSelect v-if="transitionDialogModels.length" :model-value="transitionDialogModel?.id" :models="transitionDialogModels"
             :disable="Boolean(busy)"
@@ -4631,4 +4661,16 @@ html[data-aito-ia-theme='light'] .video-studio__delete-clip:hover:not(:disabled)
   .video-studio__create-video-tab { width:100%; min-height:38px; }
 }
 .video-studio__preview { scroll-margin-top: calc(var(--video-header-height, 104px) + 72px); }
+.video-studio__mobile-jumps { display:none; }
+.video-studio__scene-edit-title { display:flex; align-items:center; gap:.75rem; }
+.video-studio__scene-edit-title img { width:84px; height:54px; object-fit:contain; background:#132420; border-radius:6px; }
+.video-studio__scene-edit-title small { display:block; font-size:.85rem; overflow-wrap:anywhere; }
+.video-studio__transition-boundaries img { display:block; width:100%; height:75px; object-fit:contain; margin-top:.25rem; }
+@media (max-width:760px) {
+  .video-studio__master-overview { position:static; max-height:none; overflow:visible; }
+  .video-studio__mobile-jumps { display:flex; gap:.5rem; }
+  .video-studio__grid--master :is(.video-studio__preview,.video-studio__scene-edit) { scroll-margin-top:calc(var(--video-header-height) + var(--video-tabs-height, 90px) + 12px); }
+  .video-studio__master-actions { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; touch-action:auto; cursor:auto; }
+  .video-studio__master-actions > button { min-height:44px; white-space:normal; }
+}
 </style>

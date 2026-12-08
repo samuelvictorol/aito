@@ -45,13 +45,14 @@ async function loadCoupon() {
   couponDraft.value = ''
   couponSaved.value = ''
   if (!props.modelValue || adminMode.value || !props.state.signedIn.value) return
+  const linkedCoupon = typeof route.query.cupom === 'string' ? route.query.cupom.trim().slice(0, 32) : ''
+  couponDraft.value = linkedCoupon
   const access = props.state.access()
   const revision = couponRevision
   try {
     const response = await access.get('/aitoia/recharge-coupon', { timeout: 8000 })
     if (!access.current() || revision !== couponRevision) return
     couponSaved.value = response.data.data?.couponCode || response.data.data?.unavailableCouponCode || ''
-    const linkedCoupon = typeof route.query.cupom === 'string' ? route.query.cupom.trim().slice(0, 32) : ''
     couponDraft.value = linkedCoupon || response.data.data?.couponCode || ''
     if (!linkedCoupon && response.data.data?.unavailableCouponCode) couponMessage.value = 'Seu cupom salvo não está mais disponível. Você pode removê-lo ou escolher outro.'
     if (couponDraft.value && selected.value) void validateCoupon()

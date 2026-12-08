@@ -25,10 +25,12 @@ const requestedPackage = ref(null)
 const packAmounts = [500, 1000, 1500, 2500, 5000, 10000]
 const packs = computed(() => (offers.value?.plans || packAmounts.map(usdCents => ({ usdCents })))
   .map(pack => ({ ...pack, ...aitoTokenPackagePresentation(pack) })))
+const checkoutPack = computed(() => packs.value.find(pack => pack.usdCents === requestedPackage.value) || packs.value[0])
+const linkedCoupon = computed(() => typeof route.query.cupom === 'string' ? route.query.cupom.trim().slice(0, 32) : '')
 const returnPath = computed(() => {
   const query = new URLSearchParams()
   if (requestedPackage.value) query.set('pacote', requestedPackage.value)
-  if (typeof route.query.cupom === 'string' && route.query.cupom.trim()) query.set('cupom', route.query.cupom.trim().slice(0, 32))
+  if (linkedCoupon.value) query.set('cupom', linkedCoupon.value)
   return '/aitotokens' + (query.size ? '?' + query : '')
 })
 
@@ -111,11 +113,12 @@ const questions = publicPages['/aitotokens'].faq
     <section id="pacotes" class="tokens-landing__section tokens-landing__packs" aria-labelledby="tokens-pack-title">
       <div>
         <h2 id="tokens-pack-title">Pacotes de recarga</h2>
+        <p><strong>Primeira recarga?</strong> Receba 25.000 AitoTokens extras na primeira recarga elegível confirmada, além do bônus indicado no pacote.</p>
         <p v-if="offerError" role="status">Não foi possível consultar a cotação. <button class="tokens-landing__retry" type="button" @click="loadOffers">Tentar novamente</button></p>
         <p v-else-if="offers?.checkoutConfigured === false" role="status">O checkout de recargas está temporariamente indisponível.</p>
       </div>
       <ul class="tokens-landing__pack-grid" aria-describedby="tokens-pack-title">
-        <li v-for="pack in packs" :key="pack.usdCents" :class="`tokens-landing__pack--${pack.tone}`">
+        <li v-for="pack in packs" :key="pack.usdCents" :class="[`tokens-landing__pack--${pack.tone}`, { 'is-selected': checkoutPack?.usdCents === pack.usdCents }]">
           <span class="tokens-landing__usage">{{ pack.usage }}</span>
           <template v-if="pack.totalTokens">
             <p class="tokens-landing__amount"><strong>{{ aitoTokens(pack.totalTokens) }}</strong> AitoTokens no total</p>
@@ -124,7 +127,7 @@ const questions = publicPages['/aitotokens'].faq
           <p v-else class="tokens-landing__total">{{ offerError ? 'Total de créditos indisponível' : 'Consultando total de créditos…' }}</p>
           <p v-if="Number.isFinite(pack.brlCents)" class="tokens-landing__price"><small>Total a pagar</small>{{ brl(pack.brlCents) }}</p>
           <small class="tokens-landing__dollar">{{ usd(pack.usdCents) }} de recarga</small>
-          <button type="button" class="tokens-landing__buy" @click="buy(pack)">Recarregar <q-icon name="mdi-arrow-top-right" /></button>
+          <button type="button" class="tokens-landing__buy" :aria-pressed="checkoutPack?.usdCents === pack.usdCents" @click="requestedPackage = pack.usdCents">{{ checkoutPack?.usdCents === pack.usdCents ? 'Selecionado' : 'Selecionar pacote' }} <q-icon :name="checkoutPack?.usdCents === pack.usdCents ? 'mdi-check-circle' : 'mdi-circle-outline'" /></button>
         </li>
       </ul>
     </section>
@@ -155,6 +158,10 @@ const questions = publicPages['/aitotokens'].faq
       <router-link to="/politica-privacidade">Privacidade</router-link>
       <router-link to="/termos-servico">Termos de serviço</router-link>
     </footer>
+    <aside v-if="checkoutPack && !authOpen && !walletOpen" class="tokens-landing__checkout" aria-label="Checkout da recarga">
+      <div aria-live="polite"><strong>{{ checkoutPack.usage }} <template v-if="Number.isFinite(checkoutPack.brlCents)">· {{ brl(checkoutPack.brlCents) }}</template></strong><small v-if="linkedCoupon">Cupom no checkout: {{ linkedCoupon }}</small></div>
+      <button type="button" :disabled="offers?.checkoutConfigured === false" @click="buy(checkoutPack)"><q-icon name="mdi-credit-card-outline" /> Ir ao checkout</button>
+    </aside>
     <AuthDialog v-if="authOpen" v-model="authOpen" initial-mode="login" :return-path="returnPath" :show-project-login="false" @authenticated="authenticated" />
     <AitoIAWallet v-if="walletOpen" v-model="walletOpen" :state="wallet" :initial-package="requestedPackage" />
   </main>
@@ -250,4 +257,15 @@ const questions = publicPages['/aitotokens'].faq
   .tokens-landing__nav, .tokens-landing__hero, .tokens-landing__section, .tokens-landing__footer { width: calc(100% - 1.8rem); }
   .tokens-landing__nav { gap: .55rem; font-size: .8rem; }
 }
+.tokens-landing { padding-bottom:calc(90px + env(safe-area-inset-bottom, 0px)); }
+.tokens-landing__pack-grid > li.is-selected { outline:2px solid var(--gold); }
+.tokens-landing__faq > div { display:grid; gap:.65rem; }
+.tokens-landing__faq details { padding:0 1rem; border:1px solid var(--line); border-radius:14px; background:#ffffffbf; }
+.tokens-landing__faq summary { padding:1rem 0; }
+.tokens-landing__faq details p { max-width:68ch; margin:0 0 1.1rem; }
+.tokens-landing__checkout { position:fixed; z-index:20; bottom:calc(.55rem + env(safe-area-inset-bottom, 0px)); left:50%; transform:translateX(-50%); width:min(680px,calc(100% - 1.2rem)); display:flex; align-items:center; justify-content:space-between; gap:.6rem; padding:.55rem .75rem; border:1px solid #a4d8c9; border-radius:18px; background:#effbf6f5; box-shadow:0 5px 24px #153e3638; }
+.tokens-landing__checkout div { display:grid; min-width:0; }
+.tokens-landing__checkout small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tokens-landing__checkout button { flex:none; display:flex; gap:.45rem; align-items:center; min-height:44px; border:0; border-radius:12px; padding:.65rem .9rem; background:#125b4c; color:white; cursor:pointer; font-weight:700; }
+.tokens-landing__checkout button:disabled { opacity:.55; }
 </style>
