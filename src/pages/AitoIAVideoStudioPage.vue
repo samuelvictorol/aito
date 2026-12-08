@@ -3723,7 +3723,8 @@ onBeforeUnmount(() => {
             </button></div>
             <AitoVideoModelCarousel v-if="modelCards.length" :cards="modelCards" :selected-id="videoModel" :active="modelListOpen"
               :disabled="!mayEdit || Boolean(busy)" @select="useExplorationModel" />
-            <p v-else class="video-studio__catalog-empty">{{ optionsLoading ? 'Carregando modelos de vídeo…' : optionsError || 'Nenhum modelo disponível para criar por texto.' }}</p>
+            <p v-else-if="optionsLoading" class="video-studio__catalog-empty" role="status"><q-spinner-ball size="24px" aria-hidden="true" /> Carregando modelos de vídeo…</p>
+            <p v-else class="video-studio__catalog-empty">{{ optionsError || 'Nenhum modelo disponível para criar por texto.' }}</p>
           </q-expansion-item>
           <div v-if="cartoonMode" class="video-studio__cartoon-info">
             <article v-for="model in upcomingVideoModels" :key="model.id"><img :src="model.cover" alt="Ilustração de referência" loading="lazy" /><div><strong>{{ model.name }}</strong><small>Em breve</small><p>{{ model.description }}</p></div></article>

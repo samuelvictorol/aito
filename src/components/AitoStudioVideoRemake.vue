@@ -109,7 +109,7 @@ const modelFor = scene => {
   const models = modelsFor(scene)
   return models.find(model => model.id === scene.modelId) || models[0]
 }
-const audioDisabled = scene => modelFor(scene)?.generateAudio === true && scene.generateAudio === false
+const audioDisabled = scene => modelFor(scene)?.minImageReferences > 0 || modelFor(scene)?.generateAudio === true && scene.generateAudio === false
 const resolutionFor = scene => {
   const options = modelFor(scene)?.options || []
   const preferred = scene.resolution || resolution.value
@@ -416,6 +416,7 @@ async function quoteScene(scene) {
     const model = chosenModel.id
     const outputResolution = resolutionFor(scene)
     const { references, entries, prompt } = sceneReferences(scene)
+    if (entries.length < (chosenModel.minImageReferences || 0)) throw new Error('Adicione uma referência visual para usar Genjutsu.')
     const intent = remakeSceneIntent(scene, references)
     const files = []
     for (const entry of entries) files.push(await visualComponentFile(entry.file, { post, signal }))
@@ -713,7 +714,7 @@ onBeforeUnmount(() => {
       <div class="aito-remake__direction">
         <AitoComponentPrompt ref="masterPromptInput" v-model="master" v-model:component-ids="referenceIds" :components="references"
           input-id="remake-master" label="Prompt master" rows="3" maxlength="20000" :disabled="locked"
-          placeholder="Ex.: Traduza as falas para português do Brasil, use a personagem Ana e mantenha os cortes." />
+          placeholder="Descreva as alterações para as cenas." />
         <div class="aito-remake__defaults">
           <q-select :model-value="referenceIds" :options="references" option-value="id" option-label="title" outlined :dark="isDark" dense
             multiple emit-value map-options use-chips :disable="locked" label="Componentes do projeto"
@@ -849,7 +850,7 @@ onBeforeUnmount(() => {
           <q-linear-progress rounded :value="progress" :color="isDark ? 'grey-4' : 'teal-8'" aria-label="Finalização da cena" />
           <span>Finalizando a cena · {{ Math.round(progress * 100) }}%</span>
         </div>
-        <div class="aito-remake__actions">
+        <div class="aito-remake__actions aito-remake__scene-checkout">
           <q-btn v-if="scene.quote || scene.job || scene.submitted" no-caps unelevated :color="isDark ? 'grey-3' : 'teal-8'" :text-color="isDark ? 'black' : 'white'" icon="mdi-movie-open-play-outline"
             :label="videoReleasePending(scene.job) ? 'Verificar estorno' : scene.job || scene.submitted ? 'Verificar cena' : scene.quote?.estimated ? 'Confirmar reserva e refazer' : 'Confirmar e refazer'"
             :disable="locked" @click="renderScene(scene)" />
@@ -983,4 +984,5 @@ html[data-aito-ia-theme='light'] .aito-remake__scene video { background: var(--a
   .aito-remake, .aito-remake__upload, .aito-remake__defaults { grid-template-columns: 1fr; }
 }
 .aito-remake__result { scroll-margin-top: calc(var(--video-header-height, 104px) + 72px); }
+.aito-remake__scene-checkout { position:sticky; bottom:calc(.5rem + env(safe-area-inset-bottom,0px)); z-index:2; width:fit-content; max-width:100%; margin-left:auto; padding:.3rem; border-radius:12px; background:var(--aito-ai-panel); box-shadow:0 3px 14px #0003; }
 </style>
