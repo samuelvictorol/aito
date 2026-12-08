@@ -3648,9 +3648,10 @@ onBeforeUnmount(() => {
 
         <Teleport :to="auxiliaryTarget || 'body'" :disabled="!auxiliaryComposerActive || !auxiliaryTarget" v-if="tab === 'ai' && factoryMode">
         <section class="video-studio__panel video-studio__section video-studio__factory" aria-label="Aito Content Factory">
-          <div class="video-studio__factory-intro"><div class="video-studio__scene-heading"><h2><q-icon name="mdi-movie-open-star-outline" size="24px" /> Content Factory Aito</h2><span class="video-studio__factory-badge"><q-icon name="mdi-auto-fix" size="16px" /> Fluxo automático</span></div>
-            <p class="video-studio__hint">Transforme uma ideia ou copy em três cenas verticais editáveis. GPT-6.2 prepara o roteiro e a Aito seleciona automaticamente a renderização compatível pela API Higgsfield. Os custos das cenas são cotados antes da confirmação.</p>
-            <p class="video-studio__factory-integration">Este é o fluxo próprio da Aito. O Content Factory oficial (Claude + Higgsfield MCP) exige uma conexão separada e ainda não está integrado.</p></div>
+          <div class="video-studio__scene-heading video-studio__factory-intro">
+            <h2><q-icon name="mdi-movie-open-star-outline" size="24px" /> Content Factory Aito</h2>
+            <span class="video-studio__factory-badge"><q-icon name="mdi-auto-fix" size="16px" /> Fluxo automático</span>
+          </div>
           <label>Tema, storytelling ou copy<textarea v-model="factoryTopic" rows="3" maxlength="2000" placeholder="Ex.: explique como nosso serviço resolve um problema do cliente, com um gancho inicial e uma chamada para ação." :disabled="Boolean(busy)" /></label>
           <label>Estilo narrativo<select v-model="factoryStyle" :disabled="Boolean(busy)"><option v-for="style in factoryStyles" :key="style">{{ style }}</option></select></label>
           <q-checkbox v-model="factoryAudio" :disable="Boolean(busy)" :label="`Gerar com áudio? ${factoryAudio ? 'Sim' : 'Não'}`" />
@@ -4343,10 +4344,8 @@ onBeforeUnmount(() => {
 .video-studio__auxiliary-content { display:grid; gap:14px; min-width:0; }
 .video-studio__auxiliary-content > * { grid-column:auto !important; grid-row:auto !important; min-width:0; }
 .video-studio__fullscreen-models { display:grid; gap:12px; min-width:0; }
-.video-studio__factory-intro { display:grid; gap:8px; min-width:0; }
-.video-studio__factory-intro .video-studio__scene-heading { flex-wrap:wrap; }
+.video-studio__factory-intro { flex-wrap:wrap; }
 .video-studio__factory-badge { display:inline-flex; align-items:center; gap:5px; color:var(--aito-ai-purple); background:var(--aito-ai-purple-soft); border:1px solid var(--aito-ai-purple-line); border-radius:999px; padding:4px 9px; font-size:.75rem; font-weight:700; }
-.video-studio__factory-integration { color:var(--aito-ai-muted); font-size:.76rem; line-height:1.45; border-left:2px solid var(--aito-ai-purple-line); padding-left:9px; }
 .video-studio__fullscreen-models .video-studio__scene-heading { flex-wrap:wrap; }
 .video-studio__fullscreen-models .video-studio__scene-heading label { min-width:min(230px,100%); }
 .video-studio__notice-close { margin-left:auto; flex:none; }

@@ -22,7 +22,6 @@ test('the Aito factory automatically selects a compatible offer without a manual
   const page = await readFile(new URL('../src/pages/AitoIAVideoStudioPage.vue', import.meta.url), 'utf8')
   assert.match(page, /const factoryChoice = computed\(\(\) => factoryChoices.value\[0\]\)/)
   assert.doesNotMatch(page, /factoryModel|factoryPickerModels/)
-  assert.match(page, /Content Factory oficial \(Claude \+ Higgsfield MCP\) exige uma conexão separada/)
   assert.match(page, /Fluxo automático/)
 })
 
