@@ -60,3 +60,12 @@ test('marketing ZIP preserves populated builtin groups, font names, multiple ima
   assert.equal(copy.projectKit[1].text, 'Montserrat e Inter')
   assert.deepEqual(copy.selectedKit, copy.projectKit.slice(0, 2).map(item => item.id))
 })
+
+test('custom groups survive ZIP import, including empty groups, without shadowing built-in types', async () => {
+  const project = { title: 'Campanha', formatId: 'feed', customTypes: [' Figurinos ', 'FIGURINOS', 'Locações', 'logo', 'Sons'], selectedKit: ['one'] }
+  const zip = await exportMarketingProject(project, [{ id: 'one', label: 'Jaqueta', type: 'Figurinos', text: 'Jeans azul' }])
+  const copy = await readStudioProject(zip, 'marketing')
+  assert.deepEqual(copy.customTypes, ['Figurinos', 'Locações'])
+  assert.equal(copy.projectKit[0].type, 'Figurinos')
+  assert.deepEqual(copy.selectedKit, [copy.projectKit[0].id])
+})

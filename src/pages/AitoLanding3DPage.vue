@@ -189,14 +189,10 @@
         <span>{{ String(activeSection + 1).padStart(2, '0') }}</span><i></i><span>{{ String(landing3dSections.length).padStart(2, '0') }}</span>
       </p>
       <div v-if="introTextVisible" class="landing-3d__studio-links">
-        <router-link class="landing-3d__aitoia-fixed" :to="{ name: 'aito-ia', query: accountPath ? {} : { auth: 'register' } }">
+        <router-link class="landing-3d__aitoia-fixed" to="/">
           <img src="/ia.gif" alt="" width="23" height="23" />
-          <span>Chat Aito IA</span>
+          <span>Aito IA</span>
           <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
-        </router-link>
-        <router-link class="landing-3d__video-fixed" :to="{ name: 'aito-ia-video-studio' }">
-          <q-icon name="mdi-movie-open-outline" size="18px" aria-hidden="true" />
-          Estúdio de Vídeo Aito IA
         </router-link>
       </div>
       <router-link class="landing-3d__whatsapp-fixed" :to="landing3dSections[0].secondaryCta.to">
@@ -470,9 +466,6 @@ onBeforeUnmount(() => {
 .landing-3d__aitoia-fixed small { font-size: .69rem; font-weight: 700; }
 .landing-3d__aitoia-fixed:hover { transform: translateY(-2px); box-shadow: 0 12px 40px #dca14b80; }
 .landing-3d__aitoia-fixed:focus-visible { outline: 3px solid #fff7e2; outline-offset: 4px; }
-.landing-3d__video-fixed { display: inline-flex; align-items: center; gap: .4rem; min-height: 42px; padding: .35rem .65rem; border: 1px solid #426868; border-radius: 11px; color: #d8efec; background: #132b2e; font: 700 .72rem/1.3 'Montserrat', sans-serif; text-decoration: none; }
-.landing-3d__video-fixed:hover { background: #1c3b3e; }
-.landing-3d__video-fixed:focus-visible { outline: 2px solid #8fffee; outline-offset: 3px; }
 @media (max-width:767px) {
   .landing-3d__floating-links { left: 1rem; right: 1rem; bottom: calc(.8rem + env(safe-area-inset-bottom)); }
   .landing-3d__studio-links { max-width: calc(100% - 4.5rem); }

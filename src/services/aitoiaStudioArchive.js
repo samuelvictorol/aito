@@ -1,6 +1,6 @@
 import { readAitoProjectZip, zipAitoIAFiles } from './aitoiaArchive.js'
 import { marketingFormats } from './aitoiaMarketingLocal.js'
-import { marketingComponentType } from './aitoiaMarketingComponents.js'
+import { marketingComponentType, marketingCustomTypes } from './aitoiaMarketingComponents.js'
 import { maxStudioScenes, videoFormats } from './aitoiaVideo.js'
 import { cleanSceneScript, normalizeVoiceReference, voiceComponentType } from './aitoiaVideoPlan.js'
 import { maxRemakeSceneSeconds, remakeSplitDurations } from './aitoiaVideoRemakeSplit.js'
@@ -107,11 +107,12 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     }))
     if ([...references, ...images].some(item => !item.blob)) throw invalid()
     const palette = rows(manifest.palette, 10).filter(color => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))
+    const customTypes = marketingCustomTypes(manifest.customTypes)
     const projectKit = await Promise.all(rows(manifest.components, manifest.version >= 2 ? 200 : 12).map(async item => {
       const names = manifest.version >= 2 && Array.isArray(item.media) ? rows(item.media, MAX_COMPONENT_FILES) : item.media == null ? [] : [item.media]
       const assets = (await Promise.all(names.map(name => file(name, manifest.version >= 2 ? artworkTypes : imageTypes)))).filter(Boolean)
       const normalized = normalizeComponent({ title: text(item.label, 60), files: assets })
-      const type = marketingComponentType(item.type)
+      const type = marketingComponentType(item.type, customTypes)
       return { id: uuid(), ...(type !== 'Marca' && type !== soundComponentType ? { type } : {}), label: text(item.label, 60), text: text(item.text, 2000), files: normalized.files,
         blob: normalized.file || undefined, selected: item.selected === true }
     }))
@@ -124,7 +125,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
         files: normalized.files, blob: normalized.file, selected: false }
     })) : []
     if (manifest.version === 1 && (projectKit.filter(item => item.selected).length > 6 || references.length + projectKit.filter(item => item.selected && item.blob).length > 6)) throw invalid()
-    return { title, formatId: format.id, prompt: text(manifest.prompt, 24000), palette, references, images,
+    return { title, customTypes, formatId: format.id, prompt: text(manifest.prompt, 24000), palette, references, images,
       imageModelId: text(manifest.imageModelId, 180), modelResolution: text(manifest.modelResolution, 32),
       imageQuantity: Number.isInteger(manifest.imageQuantity) && manifest.imageQuantity >= 1 && manifest.imageQuantity <= 10 ? manifest.imageQuantity : 1,
       projectKit: [...projectKit, ...sounds].map(({ selected: _selected, ...item }) => item),
@@ -246,14 +247,15 @@ export function exportMarketingProject(project, components = []) {
   const exportMedia = (items, prefix) => items.map(({ blob, label, format }, index) => {
     return { label, media: add(blob, `midias/${prefix}-${index + 1}`), formatId: format?.id }
   })
+  const customTypes = marketingCustomTypes(project.customTypes)
   const sounds = components.filter(component => component.type === soundComponentType)
-  const manifest = { format: 'aitoia-marketing', version: sounds.length ? 3 : 2, title: project.title, formatId: project.formatId, prompt: project.prompt,
+  const manifest = { format: 'aitoia-marketing', customTypes, version: sounds.length ? 3 : 2, title: project.title, formatId: project.formatId, prompt: project.prompt,
     imageModelId: project.imageModelId, modelResolution: project.modelResolution, imageQuantity: project.imageQuantity,
     palette: project.palette, references: exportMedia(project.references || [], 'referencia'),
     images: exportMedia(project.images || [], 'imagem'), selectedImage: project.images?.findIndex(item => item.id === project.imageId),
     components: components.filter(component => component.type !== soundComponentType).map((component, index) => {
       const files = normalizeComponent({ title: component.label, files: filesForComponent({ files: component.files, file: component.blob }) }).files
-      const type = marketingComponentType(component.type)
+      const type = marketingComponentType(component.type, customTypes)
       return { label: component.label, text: component.text, ...(type !== 'Marca' && { type }), media: files.map((blob, fileIndex) => add(blob, `midias/componente-${index + 1}-${fileIndex + 1}`)),
         mediaTypes: files.map(file => file.type), selected: project.selectedKit?.includes(component.id) || false }
     }),
