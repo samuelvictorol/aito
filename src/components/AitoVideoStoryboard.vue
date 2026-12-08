@@ -291,7 +291,7 @@ async function prepareQuote() {
         }
         Object.assign(body, { model: model.id, resolution: editor.value.resolution, count: 1, imageReferenceTokens })
       }
-      const { data } = await access.post('/aitoia/marketing/quote', model.openai ? input : body, { signal })
+      const { data } = await access.post('/aitoia/marketing/quote', model.openai ? { ...input, prompt: body.prompt } : body, { signal })
       signal.throwIfAborted()
       if (!access.current()) return
       if (!Number.isFinite(data.data?.maxBilledUsdCents)) throw Error('Preço indisponível. Atualize o catálogo.')

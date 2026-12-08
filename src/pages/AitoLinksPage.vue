@@ -196,6 +196,9 @@ function leaveCard(event, id) {
         </article>
       </nav>
 
+    <a class="links-contact" href="https://wa.me/5561982637685" target="_blank" rel="noopener noreferrer" aria-label="Fale conosco pelo WhatsApp">
+      <img src="/brands/whatsapp.svg" width="23" height="23" alt="" /> Fale conosco
+    </a>
     <footer class="links-footer">
       <slot name="install-aitoia" />
     </footer>
@@ -361,4 +364,6 @@ function leaveCard(event, id) {
 @media (pointer: coarse) {
   .link-cell__help button::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
 }
+.links-contact { position:fixed; bottom:max(18px,env(safe-area-inset-bottom)); left:max(12px,env(safe-area-inset-left)); z-index:5; display:flex; align-items:center; gap:7px; border-radius:24px; border:1px solid #89e7be; min-height:46px; padding:8px 13px; color:#fff; background:#0f483a; text-decoration:none; font-weight:700; box-shadow:0 5px 18px #0005; }
+.links-contact:focus-visible { outline:3px solid white; outline-offset:2px; }
 </style>

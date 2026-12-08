@@ -115,6 +115,7 @@ const toolsBusy = ref(false)
 const tabs = [
   { id: 'ai', label: 'Explorar', icon: 'mdi-compass-outline' },
   { id: 'scenes', label: 'Vídeo Master', icon: 'mdi-filmstrip' },
+  { id: 'storyboard', label: 'Storyboard', icon: 'mdi-view-dashboard-edit-outline' },
   { id: 'ferramentas', label: 'Ferramentas', icon: 'mdi-tools' },
   { id: 'voice', label: 'Vozes e Locução', icon: 'mdi-waveform' },
 ]
@@ -129,7 +130,6 @@ const projectColor = ref(defaultProjectColor)
 const projectColorOpen = ref(false)
 const startingTab = () => {
   if (route.query.recortarReel || ['reels', 'gifs'].includes(route.query.tab)) return 'ferramentas'
-  if (route.query.tab === 'storyboard') return 'storyboard'
   if ([...tabs, ...productionTools].some(item => item.id === route.query.tab)) return route.query.tab
   return testerMode.value ? 'code' : 'ai'
 }
@@ -772,7 +772,7 @@ function chooseTool(id) {
   chooseEditorTab('ai')
 }
 function selectEditorTab(value) {
-  if (value !== 'storyboard' && !tabs.some(item => item.id === value)) return
+  if (!tabs.some(item => item.id === value)) return
   chooseEditorTab(value)
   composerFullscreen.value = false
   composerOpen.value = false
@@ -2233,11 +2233,12 @@ function quoteCodeArtwork() {
     const references = await Promise.all(files.map(prepareMotionReference))
     const format = { landscape: 'banner', portrait: 'story', square: 'feed' }[formatId.value]
     const id = walletId.value
-    const { data } = await access.post('/aitoia/marketing/quote', { walletId: id, format, referenceCount: references.length }, { signal })
+    const description = artworkPrompt.value.trim()
+    const { data } = await access.post('/aitoia/marketing/quote', { walletId: id, format, referenceCount: references.length, prompt: description }, { signal })
     if (!access.current()) return
     if (!Number.isFinite(data.data?.maxBilledUsdCents)) throw new Error('Não foi possível calcular o valor da arte.')
     artworkQuote.value = { format, walletId: id, references, maxBilledUsdCents: data.data.maxBilledUsdCents,
-      prompt: artworkPrompt.value.trim(), output: artworkOutput.value, motion: artworkMotion.value }
+      prompt: description, output: artworkOutput.value, motion: artworkMotion.value }
   })
 }
 
@@ -3650,7 +3651,7 @@ onBeforeUnmount(() => {
           <header><button type="button" class="video-studio__master-collapse" :aria-expanded="masterOverviewOpen" aria-controls="video-master-overview-content" @click="masterOverviewOpen = !masterOverviewOpen"><q-icon name="mdi-filmstrip" size="23px" /><h2>Vídeo Master</h2><span>{{ scenes.length }} {{ scenes.length === 1 ? 'cena' : 'cenas' }} · {{ durationLabel(timeline.duration) }}</span><q-icon :name="masterOverviewOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="24px" class="video-studio__master-chevron" /></button></header>
           <div class="video-studio__mobile-jumps"><q-btn flat dense no-caps icon="mdi-play-box-outline" label="Ver prévia" @click="masterPreview?.scrollIntoView({ block: 'start' })" /><q-btn flat dense no-caps icon="mdi-pencil-outline" label="Editar cena" :disable="!selectedScene" @click="sceneEditor?.scrollIntoView({ block: 'start' })" /></div>
           <div v-show="masterOverviewOpen" id="video-master-overview-content" class="video-studio__master-content">
-            <div v-grab-scroll class="video-studio__actions video-studio__master-actions">
+            <div v-grab-scroll class="video-studio__actions video-studio__master-actions" role="toolbar" aria-label="Ações do Vídeo Master">
               <input ref="importInput" type="file" accept="video/*" hidden @change="fileFrom($event, importClip)" />
               <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="importInput?.click()"><q-icon name="mdi-upload-outline" size="18px" /> Importar vídeo</button>
               <button class="video-studio__primary" type="button" :disabled="!canRecord || !mayEdit || Boolean(busy) || !timeline.duration" @click="exportMaster"><q-icon name="mdi-movie-open-outline" size="18px" /> {{ busy === 'render' ? 'Exportando…' : 'Exportar vídeo final' }}</button>
@@ -3759,7 +3760,7 @@ onBeforeUnmount(() => {
           @login="showAuth('login')" @balance="wallet.refreshStatus({ silent: true })"
           @use-video="useStoryboardForVideo" @master="useStoryboardOnMaster">
           <template #project>
-            <AitoStudioComponentsPanel :groups="toolComponentGroups" label="Projetos" :title="projectTitle" :dark="isDark" allow-downloads
+            <AitoStudioComponentsPanel :groups="toolComponentGroups" label="Projeto" :title="projectTitle" :dark="isDark" dark-banner allow-downloads
               :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy)" @login="showAuth('login')"
               @create="toolCreateComponent" @open="openComponents" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="toolUseComponent" @download="downloadComponent">
               <template #actions>
@@ -4671,7 +4672,6 @@ html[data-aito-ia-theme='light'] .video-studio__delete-clip:hover:not(:disabled)
   .video-studio__master-overview { position:static; max-height:none; overflow:visible; }
   .video-studio__mobile-jumps { display:flex; gap:.5rem; }
   .video-studio__grid--master :is(.video-studio__preview,.video-studio__scene-edit) { scroll-margin-top:calc(var(--video-header-height) + var(--video-tabs-height, 90px) + 12px); }
-  .video-studio__master-actions { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; touch-action:auto; cursor:auto; }
-  .video-studio__master-actions > button { min-height:44px; white-space:normal; }
+  .video-studio__master-actions > button { min-height:44px; scroll-snap-align:start; }
 }
 </style>

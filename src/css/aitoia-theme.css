@@ -147,9 +147,70 @@
   --aito-ai-muted: #425e58;
 }
 
+/* Keep light/dark semantics for native controls and use the chosen palette
+   for tinted materials, including dialogs mounted outside the workspace. */
+:root[data-aito-palette='light'] {
+  --aito-texture: repeating-linear-gradient(115deg, transparent 0 19px, #ffffff30 19px 20px);
+}
+:root[data-aito-palette='dark'] {
+  --aito-texture: repeating-linear-gradient(45deg, transparent 0 8px, #ffffff04 8px 9px);
+}
+:root[data-aito-palette='blue'] {
+  --aito-palette-accent: #15558a;
+  --aito-palette-strong: #2774b0;
+  --aito-palette-tint: #b5daf5;
+  --aito-palette-mist: #eef7fe;
+  --aito-palette-text: #162e48;
+  --aito-palette-muted: #48637b;
+  --aito-texture: repeating-linear-gradient(0deg, #456f9a0b 0 1px, transparent 1px 20px), repeating-linear-gradient(90deg, #456f9a0b 0 1px, transparent 1px 20px);
+}
+:root[data-aito-palette='pink'] {
+  --aito-palette-accent: #86335e;
+  --aito-palette-strong: #ad4e79;
+  --aito-palette-tint: #efc4d6;
+  --aito-palette-mist: #fff4f8;
+  --aito-palette-text: #442437;
+  --aito-palette-muted: #745967;
+  --aito-texture: radial-gradient(circle at 2px 2px, #a756781c 1px, transparent 1.5px) 0 0 / 16px 16px;
+}
+:root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink']),
+:root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink']) .aito-ai-theme {
+  --aito-ai-bg: var(--aito-palette-mist);
+  --aito-ai-text: var(--aito-palette-text);
+  --aito-ai-muted: var(--aito-palette-muted);
+  --aito-ai-ink: var(--aito-palette-text);
+  --aito-ai-on-accent: var(--aito-palette-text);
+  --aito-ai-accent: var(--aito-palette-accent);
+  --aito-ai-accent-strong: var(--aito-palette-strong);
+  --aito-ai-accent-soft: color-mix(in srgb, var(--aito-palette-tint) 50%, white);
+  --aito-ai-line: color-mix(in srgb, var(--aito-palette-tint) 80%, var(--aito-palette-muted));
+  --aito-ai-surface: color-mix(in srgb, var(--aito-palette-mist) 50%, white);
+  --aito-ai-raised: var(--aito-ai-accent-soft);
+  --aito-ai-header: var(--aito-palette-mist);
+  --aito-ai-chip: var(--aito-ai-accent-soft);
+  --aito-ai-canvas: var(--aito-ai-accent-soft);
+  --aito-ai-media-bg: var(--aito-palette-mist);
+  --aito-ai-gradient: linear-gradient(145deg, var(--aito-palette-mist), var(--aito-palette-tint));
+  --aito-glass-canvas: radial-gradient(ellipse at 98% 1%, var(--aito-palette-tint), transparent 53%), linear-gradient(140deg, var(--aito-palette-mist) 28%, #fff 76%, var(--aito-ai-accent-soft));
+  --aito-glass-sidebar: linear-gradient(155deg, #ffffffeb, var(--aito-ai-accent-soft));
+  --aito-glass-surface: linear-gradient(145deg, #ffffffeb, var(--aito-palette-mist));
+  --aito-glass-card: var(--aito-glass-surface);
+  --aito-glass-control: linear-gradient(160deg, white, var(--aito-palette-mist) 70%, var(--aito-ai-accent-soft));
+  --aito-glass-input: linear-gradient(140deg, var(--aito-palette-mist), var(--aito-ai-accent-soft));
+  --aito-glass-accent: var(--aito-ai-gradient);
+  --aito-glass-selected: var(--aito-ai-gradient);
+  --aito-glass-float: linear-gradient(130deg, #fffffff0, color-mix(in srgb, var(--aito-ai-accent-soft) 90%, transparent));
+  --aito-glass-footer: var(--aito-glass-float);
+  --aito-glass-sheet: var(--aito-glass-surface);
+  --aito-glass-stroke: var(--aito-ai-line);
+  --glass-accent: var(--aito-ai-accent);
+  --glass-float: var(--aito-glass-float);
+  --glass-ink: var(--aito-ai-text);
+}
+
 /* Space and hierarchy. Keep the media viewports and their dimensions intact. */
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio,.video-studio,.marketing) {
-  background: var(--aito-glass-canvas);
+  background: var(--aito-texture, linear-gradient(transparent, transparent)), var(--aito-glass-canvas);
 }
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__main,.marketing__main) { background: none; }
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__header,.video-studio__header,.marketing__header) {
@@ -176,7 +237,7 @@
 }
 
 /* Segmented controls and native-feeling tactile buttons. */
-:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-mode,.video-studio__tabs,.marketing__tabs,.video-studio__composer-navigation,.aito-theme-toggle .q-btn-toggle) {
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-mode,.video-studio__tabs,.marketing__tabs,.video-studio__composer-navigation) {
   border: 1px solid var(--aito-glass-stroke);
   border-radius: 999px;
   background: var(--aito-glass-float);
@@ -192,14 +253,12 @@
   color: var(--aito-ai-text);
 }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-mode :is(a:hover,.is-current),
-:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.marketing__tabs,.video-studio__tabs) .q-tab--active,
-:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-theme-toggle .q-btn[aria-pressed='true'] {
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.marketing__tabs,.video-studio__tabs) .q-tab--active {
   background: var(--aito-glass-selected) !important;
   color: var(--aito-ai-accent) !important;
   box-shadow: var(--aito-glass-control-shadow);
 }
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__tabs--ai,.video-studio__tabs--scenes) .q-tab--active { background: var(--aito-glass-purple) !important; color: var(--aito-ai-purple) !important; }
-:root[data-aito-glass='studio'][data-aito-ia-theme] .aito-theme-toggle .q-btn { border-radius: 999px !important; }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .storyboard .q-btn-toggle { border: 1px solid var(--aito-glass-stroke); border-radius: 999px; background: var(--aito-glass-control); box-shadow: var(--aito-glass-rim); }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .storyboard .q-btn-toggle .q-btn { border-radius: 999px !important; }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .storyboard .q-btn-toggle .q-btn[aria-pressed='true'] { color: var(--aito-ai-accent) !important; background: var(--aito-glass-selected) !important; box-shadow: var(--aito-glass-control-shadow); }

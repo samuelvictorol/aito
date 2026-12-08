@@ -48,7 +48,7 @@ function useReference(item) {
       <q-icon class="marketing-refs__chevron" name="mdi-chevron-down" size="22px" />
     </summary>
     <div v-if="expanded" class="marketing-refs__body">
-      <q-input v-model="query" :dark="dark" outlined dense clearable label="Buscar referências de marketing" placeholder="Ex.: dentista, oficina, festa eletrônica" class="marketing-refs__search">
+      <q-input v-model="query" :dark="dark" outlined dense clearable label="Buscar referências de marketing" placeholder="Ex.: skincare, vlog, carros, imóveis" class="marketing-refs__search">
         <template #prepend><q-icon name="mdi-magnify" /></template>
       </q-input>
       <div class="marketing-refs__filters" aria-label="Filtrar por segmento">

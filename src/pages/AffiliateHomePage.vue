@@ -6,7 +6,7 @@ import { api } from 'boot/axios'
 import SupportTicketsPanel from 'components/SupportTicketsPanel.vue'
 import AffiliateRechargeDashboard from 'components/AffiliateRechargeDashboard.vue'
 import AffiliateLegacyHistory from 'components/AffiliateLegacyHistory.vue'
-import { formatDate, reais } from 'src/services/affiliatePresentation'
+import { formatDate, reais, brl, integer } from 'src/services/affiliatePresentation'
 import { isAffiliatePhone } from 'src/services/affiliateIdentity'
 
 const $q=useQuasar(), router=useRouter(), active=ref('overview'), loading=ref(false), saving=ref(false), notices=ref(false)
@@ -72,6 +72,17 @@ async function requestWithdrawal(){
   try{await api.post('/affiliate/withdrawals',{...withdrawal,amount:Math.round(Number(withdrawal.amount)*100)/100},headers());Object.assign(withdrawal,{amount:null,description:''});await load();$q.notify({type:'positive',message:'Solicitação enviada. Acompanhe o status em Saques.'})}
   catch(e){error(e)}finally{saving.value=false}
 }
+const simulation = ref(null)
+const simulating = ref(false)
+async function previewCoupon(coupon) {
+  if (simulating.value) return
+  simulating.value = true
+  try {
+    const { data } = await api.get('/affiliate/coupon-simulation', { ...headers(), params: { couponCode: coupon.title } })
+    simulation.value = { title: coupon.title, plans: data.data }
+  } catch (e) { error(e) }
+  finally { simulating.value = false }
+}
 async function copy(coupon,link=false){
   const value=link?window.location.origin+'/aitotokens?cupom='+encodeURIComponent(coupon.title):coupon.title
   try{await copyToClipboard(value);$q.notify({type:'positive',message:link?'Link de recarga copiado.':'Código do cupom copiado.'})}
@@ -105,14 +116,14 @@ onMounted(load)
           <AffiliateRechargeDashboard @loaded="applyBalance" />
         </section>
         <section v-else-if="active==='coupons'" class="partner-section">
-          <header><small>SEUS CÓDIGOS</small><h2>Compartilhe. Indique. Ganhe.</h2><p>Envie seu cupom ou link de recarga. O cliente pode usar o código novamente enquanto estiver ativo e a recarga for elegível. Sua comissão especial é válida uma única vez por cliente, dentro da campanha disponível.</p></header>
+          <header><small>SEUS CÓDIGOS</small><h2>Compartilhe. Indique. Ganhe.</h2><p>Envie seu cupom ou link de recarga. O cliente pode usar o código novamente enquanto estiver ativo e a recarga for elegível. Sua comissão especial é válida uma única vez por cliente, dentro da campanha disponível. Para testar seu próprio código, use a simulação abaixo. Compras na sua conta pessoal são consideradas autoindicação e o checkout bloqueia o cupom.</p></header>
           <q-linear-progress v-if="loading" indeterminate color="teal-7" rounded/>
           <div class="partner-coupons">
             <article v-for="coupon in coupons" :key="coupon._id">
               <div class="row justify-between items-center q-gutter-sm"><strong>{{coupon.title}}</strong><q-badge :color="coupon.active?'teal-8':'grey-7'">{{coupon.active?'Ativo':'Pausado'}}</q-badge></div>
               <p v-if="coupon.description">{{coupon.description}}</p>
               <dl><div><dt>Desconto do cliente</dt><dd>5%</dd></div><div><dt>Comissão inicial elegível</dt><dd>Até 30%</dd></div><div><dt>Comissão recorrente elegível</dt><dd>Até 1%</dd></div><div><dt>Recargas confirmadas</dt><dd>{{coupon.usageCount||0}}</dd></div></dl>
-              <div class="partner-coupon-actions"><q-btn outline no-caps icon="mdi-content-copy" label="Copiar código" :disable="!coupon.active" @click="copy(coupon)"/><q-btn unelevated color="teal-8" no-caps icon="mdi-link" label="Copiar link" :disable="!coupon.active" @click="copy(coupon,true)"/></div>
+              <div class="partner-coupon-actions"><q-btn outline no-caps icon="mdi-calculator" label="Simular recarga" :disable="!coupon.active || simulating" @click="previewCoupon(coupon)"/><q-btn outline no-caps icon="mdi-content-copy" label="Copiar código" :disable="!coupon.active" @click="copy(coupon)"/><q-btn unelevated color="teal-8" no-caps icon="mdi-link" label="Copiar link" :disable="!coupon.active" @click="copy(coupon,true)"/></div>
             </article>
             <p v-if="!loading&&!coupons.length">A equipe ainda não vinculou um cupom ao seu perfil. Abra um chamado para conversar com a gente.</p>
           </div>
@@ -159,10 +170,27 @@ onMounted(load)
         </section>
       </q-page>
     </q-page-container>
+    <q-dialog :model-value="Boolean(simulation)" @update:model-value="open => { if (!open) simulation = null }">
+      <q-card v-if="simulation" class="partner-simulation">
+        <q-card-section class="row items-center justify-between"><strong>Simulação · {{ simulation.title }}</strong><q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar simulação"/></q-card-section>
+        <q-card-section class="q-pt-none">
+          <p>Estimativas para um cliente indicado com as condições de hoje. A primeira recarga considera o bônus de 25.000 AitoTokens. O valor definitivo depende das condições no pagamento. Simular não cria pedido nem comissão.</p>
+          <q-list bordered separator>
+            <q-item v-for="plan in simulation.plans" :key="plan.approximateTokens"><q-item-section>
+              <q-item-label><strong>{{ integer(plan.approximateTokens) }} AitoTokens</strong></q-item-label>
+              <template v-if="plan.eligible"><q-item-label>Cliente paga {{ brl(plan.amountCents) }} · desconto {{ brl(plan.discountCents) }}</q-item-label>
+                <q-item-label>Comissão inicial {{ brl(plan.firstCents) }} · recorrente {{ brl(plan.recurringCents) }}</q-item-label></template>
+              <q-item-label v-else>Pacote inelegível ao desconto pela margem atual.</q-item-label>
+            </q-item-section></q-item>
+          </q-list>
+        </q-card-section>
+      </q-card>
+    </q-dialog>
     <q-dialog v-model="notices"><q-card class="partner-notices"><q-card-section class="row items-center justify-between"><strong>Notificações</strong><q-btn flat round icon="mdi-close" v-close-popup/></q-card-section><q-card-section><button v-for="n in notifications" :key="n._id" type="button" @click="read(n)"><strong>{{n.title}}</strong><span>{{n.message}}</span><small>{{n.read?'Lida':'Nova'}}</small></button><p v-if="!notifications.length">Nenhuma notificação.</p></q-card-section></q-card></q-dialog>
   </q-layout>
 </template>
 
 <style scoped>
 .partner-app{background:#edf8f2;color:#214b39}.partner-header{background:#fffffff2;border-bottom:1px solid #d4e9dd;color:#214b39}.partner-header .q-toolbar{max-width:1280px;margin:auto;min-height:70px;gap:15px;padding:10px 24px}.partner-header .q-toolbar>span{font-size:.8rem}.partner-brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}.partner-brand img{width:38px;height:38px;object-fit:contain}.partner-brand strong{font-size:17px;display:grid;line-height:1.1}.partner-brand small{font-size:.65rem;font-weight:500;color:#67917d;margin-top:3px}.partner-page{width:min(1210px,100%);margin:auto;padding:22px clamp(14px,3vw,28px);min-width:0}.partner-page nav{display:flex;gap:8px;flex-wrap:wrap}.partner-page nav button{display:flex;gap:8px;align-items:center;padding:10px 15px;border:1px solid #cce3d5;border-radius:12px;background:#fff;color:#4c705f;font:inherit;font-size:.78rem;font-weight:650;cursor:pointer}.partner-page nav button.selected{background:#caefdc;color:#166940;border-color:#a4ddc0}.partner-overview{padding:24px 0 36px;display:grid;gap:21px;min-width:0}.partner-hero{display:grid;grid-template-columns:1.35fr .65fr;gap:24px;align-items:center;padding:clamp(20px,3vw,32px);border:1px solid #cae7d5;border-radius:24px;background:radial-gradient(ellipse at 100% 10%,#d5f8e9,transparent 55%),#f8fff9c9;box-shadow:0 12px 30px #155c3610}.partner-hero small,.partner-section header>small{font-size:.66rem;letter-spacing:.12em;font-weight:800;color:#19876a}.partner-overview h1{font-size:clamp(29px,4.5vw,48px);line-height:1.1;font-weight:800;margin:13px 0;color:#18472e;letter-spacing:-.035em}.partner-overview p{max-width:700px;line-height:1.65;color:#4b7564;font-size:.86rem}.partner-hero__rates{display:grid;gap:9px}.partner-hero__rates article{display:flex;align-items:center;gap:15px;border-radius:15px;border:1px solid #cce7d8;background:#f8fffbad;padding:10px 14px}.partner-hero__rates article strong{font-size:30px;min-width:65px;font-weight:850;color:#16896c}.partner-hero__rates article:nth-child(2) strong{color:#8562b6}.partner-hero__rates article small{letter-spacing:0;font-weight:600;color:#486a5b;line-height:1.4;font-size:.8rem}.partner-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}.partner-stats article{display:grid;gap:9px;border-radius:19px;background:#fff;border:1px solid #d1e8db;padding:20px;min-width:0}.partner-stats article>.q-icon{color:#19876a}.partner-stats article>span{font-size:.78rem;color:#527967}.partner-stats strong{font-size:clamp(21px,3vw,30px);color:#167e4f;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}.partner-stats small{font-size:.7rem;color:#5f8270}.partner-stats .partner-rank{background:#f8f0d5;border-color:#e5d6a3}.partner-rank strong{color:#9a7a2a}.partner-tip{display:flex;gap:15px;padding:17px;background:#e3f5e9;border-radius:17px;align-items:center}.partner-tip .q-icon{color:#3a9a68}.partner-tip p{margin:4px 0 0;font-size:.78rem}.partner-tip>.q-btn{margin-left:auto}.partner-section{padding:27px 0;display:grid;gap:16px;min-width:0}.partner-section h2{font-size:clamp(25px,3vw,34px);line-height:1.2;font-weight:780;letter-spacing:-.025em;margin:8px 0}.partner-section h3{font-size:1.15rem;font-weight:750;margin:8px 0}.partner-section p{font-size:.85rem;line-height:1.65;color:#537b69;margin:5px 0}.partner-coupons{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr));gap:15px}.partner-coupons article{background:#fff;border:1px solid #d5e8dc;padding:22px;border-radius:19px;min-width:0}.partner-coupons article>div>strong{font-size:23px;color:#187046;letter-spacing:.05em;overflow-wrap:anywhere}.partner-coupons dl div{display:flex;justify-content:space-between;font-size:.82rem;padding:11px 0;gap:10px;border-bottom:1px solid #e5eee9}.partner-coupons dt{color:#587a67}.partner-coupons dd{margin:0;font-weight:750;white-space:nowrap}.partner-coupon-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:16px}.partner-form{max-width:620px;display:grid;gap:15px;padding:18px;border:1px solid #d1e8db;background:#f7fff9b5;border-radius:18px}.partner-form>.q-btn{justify-self:start}.partner-withdrawal{display:flex;align-items:center;justify-content:space-between;gap:15px;background:#fff;border:1px solid #d4e8dc;border-radius:12px;padding:15px}.partner-withdrawal>div{display:grid;gap:4px}.partner-withdrawal small{color:#5b846c;font-size:.7rem}.partner-section :deep(.q-field__control){background:#fff;color:#31523d;border-radius:12px}.partner-section :deep(.q-field__native),.partner-section :deep(.q-field__label){color:#31523d}.partner-section :deep(.portal-module),.partner-section :deep(.portal-module__table td),.partner-section :deep(.portal-module__table th){color:#355c43}.partner-section :deep(.portal-module__eyebrow){color:#3c9562}.partner-notices{width:min(500px,95vw);background:#f5fcf8;color:#244b36;border-radius:20px}.partner-notices button{display:grid;gap:10px;width:100%;padding:16px;text-align:left;color:#355b42;background:#fff;border:1px solid #d2e7d9;margin-bottom:10px;border-radius:10px}.partner-notices span{font-size:13px}.partner-notices small{color:#5a8e6b}@media(max-width:750px){.partner-hero{grid-template-columns:1fr}.partner-hero__rates{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.partner-hero__rates article{min-width:0;display:grid;padding:9px;gap:4px}.partner-hero__rates article strong{font-size:25px;min-width:0}.partner-hero__rates article small{font-size:.66rem}.partner-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.partner-stats article{padding:13px}.partner-stats strong{font-size:clamp(17px,4.7vw,23px);overflow-wrap:anywhere}.partner-header .q-toolbar{padding-inline:13px;gap:6px}.partner-header .q-toolbar>span{display:none}.partner-brand strong{font-size:15px}.partner-page nav{gap:5px}.partner-page nav button{padding:10px 11px;font-size:.7rem}.partner-tip{flex-wrap:wrap}.partner-tip>.q-btn{margin-left:0}.partner-withdrawal{gap:10px}}
+.partner-simulation{width:min(520px,95vw);border-radius:18px}.partner-simulation p{line-height:1.55}
 </style>

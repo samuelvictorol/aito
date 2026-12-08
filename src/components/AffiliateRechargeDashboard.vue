@@ -45,7 +45,7 @@ const reasonLabels = { self_referral:'Autoindicação bloqueada', affiliate_unav
 const columns = computed(() => [
   { name: 'date', label: 'Pagamento', field: r => formatDate(r.paidAt), align: 'left' },
   ...(props.admin ? [{ name: 'customer', label: 'Cliente', field: r => r.customer?.name || r.customerId || '—', align: 'left' },
-    { name: 'affiliate', label: 'Afiliado', field: r => affiliateName(r.affiliate), align: 'left' }] : []),
+    { name: 'affiliate', label: 'Afiliado', field: r => affiliateName(r.affiliate), align: 'left' }] : [{ name: 'customer', label: 'Cliente (código)', field: r => r.customerReference || '—', align: 'left' }]),
   { name: 'coupon', label: 'Cupom', field: 'couponCode', align: 'left' },
   { name: 'kind', label: 'Tipo', field: r => affiliateKind(r.kind), align: 'left' },
   { name: 'tokens', label: 'AitoTokens', field: r => integer(r.aitoTokens) },

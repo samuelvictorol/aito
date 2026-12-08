@@ -7,6 +7,7 @@ const props = defineProps({
   signedIn: Boolean,
   disabled: Boolean,
   dark: Boolean,
+  darkBanner: Boolean,
   allowDownloads: Boolean,
   label: { type: String, default: 'Projeto' },
   initialOpen: Boolean,
@@ -24,7 +25,7 @@ function act(event, value) {
 </script>
 
 <template>
-  <q-expansion-item v-model="expanded" :dark="dark" class="project-library" :aria-label="label">
+  <q-expansion-item v-model="expanded" :dark="dark || darkBanner" class="project-library" :class="{ 'project-library--night': darkBanner }" :aria-label="label">
     <template #header>
       <q-item-section avatar><q-icon name="mdi-folder-multiple-outline" size="26px" /></q-item-section>
       <q-item-section><q-item-label class="project-library__title">{{ label }}</q-item-label>
@@ -37,7 +38,7 @@ function act(event, value) {
         <q-icon name="mdi-folder-lock-outline" size="20px" /> Entre para criar e organizar os componentes do seu projeto.
         <q-btn flat dense no-caps label="Entrar" @click="emit('login')" />
       </div>
-      <q-expansion-item v-for="group in groups" :key="group.name" default-opened :dark="dark" class="project-library__group">
+      <q-expansion-item v-for="group in groups" :key="group.name" default-opened :dark="dark || darkBanner" class="project-library__group">
         <template #header>
           <q-item-section avatar><q-icon :name="group.icon || 'mdi-folder-outline'" size="23px" /></q-item-section>
           <q-item-section><q-item-label>{{ group.name }}</q-item-label></q-item-section>
@@ -133,4 +134,11 @@ function act(event, value) {
 .project-library__detail-body audio { width: 100%; }
 .project-library__detail-body figcaption { font-size: .78rem; color: var(--aito-ai-muted); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .project-library__cards { grid-template-columns: repeat(2,minmax(0,1fr)); }.project-library__copy strong{font-size:.88rem}.project-library__count{font-size:.7rem} }
+html[data-aito-glass='studio'][data-aito-ia-theme] .project-library.project-library--night {
+  --aito-ai-text:#f1f7f6; --aito-ai-muted:#b7c8c8; --aito-ai-panel:#18252b; --aito-ai-surface:#223138;
+  --aito-ai-line:#47606a; --aito-ai-accent:#92e4ca; --aito-ai-accent-strong:#a5edd7; --aito-ai-accent-soft:#28443e;
+  --aito-glass-card:#223138; --aito-glass-stroke:#47606a;
+  color:var(--aito-ai-text); background:linear-gradient(115deg,#19272e,#20232e);
+}
+.project-library--night :deep(.q-item__label--caption), .project-library--night :deep(.q-expansion-item__toggle-icon) { color:#bdcecf; }
 </style>

@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { useRoute, useRouter } from 'vue-router'
 import AitoGenerationIndicator from 'components/AitoGenerationIndicator.vue'
 import AitoAboutLink from 'components/AitoAboutLink.vue'
-import { useQuasar } from 'quasar'
+import { QDialog, useQuasar } from 'quasar'
 import { api as publicApi } from 'boot/axios'
 import AitoIAModeSwitch from 'components/AitoIAModeSwitch.vue'
 import AitoStudioProjectPicker from 'components/AitoStudioProjectPicker.vue'
@@ -58,7 +58,19 @@ const catalogLoading = ref(false)
 const catalogError = ref(false)
 const formatId = ref('feed')
 const openaiModel = 'openai'
-const imageModelId = ref(openaiModel)
+const defaultImageModel = 'higgsfield/ads-studio/v1.0'
+const imageModelId = ref(defaultImageModel)
+const mobileComposer = computed(() => $q.screen.width > 0 && $q.screen.width <= 760)
+const composerOpen = ref(false)
+const composerMaximized = ref(false)
+const previewExpanded = ref(true)
+const mobileHeaderHeight = ref(96)
+watch([mobileComposer, toolsActive], () => { composerOpen.value = false })
+function openComposer() {
+  clearTimeout(drawerAutoOpenTimer)
+  drawerOpen.value = false
+  composerOpen.value = true
+}
 const modelResolution = ref('')
 const imageQuantity = ref(1)
 const pendingImageJob = shallowRef(null)
@@ -277,7 +289,7 @@ const project = useAitoStudioProjects({
     clearProjectMedia()
     projectTitle.value = saved?.title || ''
     formatId.value = saved?.formatId || 'feed'
-    imageModelId.value = saved?.imageModelId || (catalog.value?.openaiAvailable === false ? imageModels.value[0]?.id : null) || openaiModel
+    imageModelId.value = saved?.imageModelId || defaultImageModel
     modelResolution.value = saved?.modelResolution || ''
     imageQuantity.value = saved?.imageQuantity || 1
     pendingImageJob.value = /^[a-f\d-]{36}$/i.test(saved?.pendingImageJob?.requestId || '') ? saved.pendingImageJob : null
@@ -357,6 +369,7 @@ function savePaletteColor() {
 
 function showWorkspace() {
   if (drawerOpen.value) { closeWorkspace(); return }
+  composerOpen.value = false
   drawerOpen.value = true
   nextTick(() => drawerCloseButton.value?.$el?.focus())
 }
@@ -610,7 +623,7 @@ async function quoteGeneration() {
   const access = wallet.access()
   const controller = new AbortController()
   operation = controller
-  const input = { walletId: walletId.value, format: format.value.id, referenceCount: referenceCount.value }
+  const input = { walletId: walletId.value, format: format.value.id, referenceCount: referenceCount.value, prompt: prompt.value.trim() }
   try {
     if (selectedModel.value) {
       const tokens = []
@@ -621,7 +634,7 @@ async function quoteGeneration() {
         tokens.push(await putImageReference(blob, data.data, controller.signal))
       }
       Object.assign(input, { model: imageModelId.value, resolution: modelResolution.value, count: imageQuantity.value, imageReferenceTokens: tokens,
-        prompt: prompt.value.trim(), components: activeKit.value.map(item => item.text || item.label), palette: [...palette.value] })
+        components: activeKit.value.map(item => item.text || item.label), palette: [...palette.value] })
     }
     const { data } = await access.post('/aitoia/marketing/quote', input, { signal: controller.signal })
     if (access.current() && !controller.signal.aborted) quote.value = { ...input, ...data.data, requestId: crypto.randomUUID() }
@@ -649,6 +662,7 @@ async function generate() {
       await saveProject()
       if (storageError.value) { pendingImageJob.value = null; throw Error(storageError.value) }
       await access.post('/aitoia/marketing/generations', body, { signal: controller.signal, headers: { 'X-Aito-Request-Id': requestId } })
+      if (access.current()) composerOpen.value = false
       return
     }
     if (selectedReferences.length !== confirmed.referenceCount || selectedReferences.length > maxReferences.value) throw Error('As referências mudaram. Confira a seleção antes de gerar.')
@@ -656,15 +670,16 @@ async function generate() {
       await prepareMarketingReference(await visualComponentFile(file), maxReferenceBytes.value))))
     const { data } = await access.post('/aitoia/marketing/generations', {
       walletId: confirmed.walletId, format: confirmed.format, maxBilledUsdCents: confirmed.maxBilledUsdCents,
-      prompt: prompt.value.trim(), references: encoded, components, palette: palette.value,
+      prompt: confirmed.prompt, references: encoded, components, palette: palette.value,
     }, { signal: controller.signal, headers: { 'X-Aito-Request-Id': confirmed.requestId } })
     const blob = await exportMarketingImage(data.data.image, imageFormat)
     if (!access.current() || controller.signal.aborted) return
     const id = crypto.randomUUID()
-    const label = prompt.value.trim().replace(/\s+/g, ' ').slice(0, 60)
+    const label = confirmed.prompt.replace(/\s+/g, ' ').slice(0, 60)
     if (!projectTitle.value || projectTitle.value === 'Projeto de marketing') projectTitle.value = label
     images.value = [localAsset({ id, blob, label, format: { ...imageFormat }, billed: data.data.billedUsdCents }), ...images.value]
     imageId.value = id
+    composerOpen.value = false
     await saveProject()
   } catch (cause) {
     const statusCode = cause.response?.status
@@ -760,6 +775,7 @@ onBeforeUnmount(() => {
 <template>
   <q-layout view="hHh Lpr fFf" class="aito-ai-theme marketing">
     <q-header class="marketing__header" :inert="mobileDrawer && drawerOpen">
+      <q-resize-observer @resize="mobileHeaderHeight = $event.height" />
       <div class="marketing__bar">
         <div class="marketing__navigation">
           <q-btn ref="drawerButton" flat round icon="mdi-menu" aria-controls="marketing-workspace" :aria-expanded="drawerOpen"
@@ -869,9 +885,18 @@ onBeforeUnmount(() => {
             @login="showAuth('login')" @crop="addCroppedImage" /></template>
         </AitoStudioTools>
         <div v-show="!toolsActive" class="marketing__grid">
-          <q-form class="marketing__panel marketing__form" @submit.prevent="quoteGeneration">
+          <component :is="mobileComposer ? QDialog : 'div'" v-bind="mobileComposer ? { modelValue: composerOpen, maximized: composerMaximized, position: 'bottom', 'aria-label': 'Gerar imagem' } : { class: 'marketing__desktop-form' }"
+            @update:model-value="composerOpen = $event">
+          <div class="marketing__composer-surface">
+          <q-form class="aito-ai-theme marketing__panel marketing__form" :class="{ 'marketing__form--maximized': mobileComposer && composerMaximized }" @submit.prevent="quoteGeneration">
+            <header v-if="mobileComposer" class="marketing__composer-heading">
+              <h2>Gerar imagem</h2>
+              <q-btn flat round :icon="composerMaximized ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'" :aria-label="composerMaximized ? 'Restaurar tamanho' : 'Tela cheia'" @click="composerMaximized = !composerMaximized" />
+              <q-btn flat round icon="mdi-chevron-down" aria-label="Minimizar gerador" @click="composerOpen = false" />
+            </header>
+            <p v-if="mobileComposer && error" role="alert" class="marketing__notice marketing__notice--error">{{ error }}</p>
             <fieldset :disabled="locked">
-              <legend>Formato</legend>
+              <legend>Quero Criar...</legend>
               <div class="marketing__formats">
                 <label v-for="item in formats" :key="item.id">
                   <input v-model="formatId" type="radio" name="format" :value="item.id" />
@@ -923,9 +948,14 @@ onBeforeUnmount(() => {
             <q-btn v-if="!drawerOpen" flat no-caps icon="mdi-palette-outline" class="marketing__brand-link" label="Paleta e kit de marca" @click="showWorkspace" />
             <q-btn unelevated no-caps class="marketing__primary" type="submit" icon="mdi-auto-fix" :label="selectedModel && imageQuantity > 1 ? 'Gerar ' + imageQuantity + ' imagens' : 'Gerar imagem'" :loading="busy" :disable="locked || !!pendingImageJob || projectLoading || catalogLoading || !!selectionHint || activeKit.length > maxComponents || (signedIn && (!modelAvailable || !prompt.trim()))" />
           </q-form>
-
-          <section class="marketing__panel marketing__preview" aria-labelledby="marketing-preview" :aria-busy="busy">
-            <div class="marketing__section-title"><h2 id="marketing-preview">Prévia</h2><span>{{ (output?.format || format).width }} × {{ (output?.format || format).height }}</span></div>
+          </div>
+          </component>
+          <q-btn v-if="mobileComposer && !toolsActive && !composerOpen && !drawerOpen" class="marketing__compose-fab" unelevated rounded no-caps icon="mdi-image-plus-outline" label="Gerar imagem" aria-haspopup="dialog" @click="openComposer" />
+          <section class="marketing__panel marketing__preview" :style="{ '--marketing-header-height': mobileHeaderHeight + 'px' }" aria-labelledby="marketing-preview" :aria-busy="busy">
+            <div class="marketing__section-title"><h2 id="marketing-preview">Prévia</h2><span>{{ (output?.format || format).width }} × {{ (output?.format || format).height }}</span>
+              <q-btn v-if="mobileComposer" dense flat round :icon="previewExpanded ? 'mdi-chevron-up' : 'mdi-chevron-down'" :aria-label="previewExpanded ? 'Minimizar prévia' : 'Expandir prévia'" :aria-expanded="previewExpanded" aria-controls="marketing-preview-content" @click="previewExpanded = !previewExpanded" />
+            </div>
+            <div v-show="!mobileComposer || previewExpanded" id="marketing-preview-content" class="marketing__preview-content">
             <div v-if="pendingImageJob" class="marketing__notice" role="status">
               {{ jobMessage || 'Enviando a geração…' }}
               <template v-if="jobMissing"><q-btn flat dense no-caps label="Consultar novamente" @click="jobCheck++" />
@@ -943,6 +973,7 @@ onBeforeUnmount(() => {
                 </li>
               </ul>
             </section>
+            </div>
           </section>
         </div>
         <AitoMarketingReferences v-show="!toolsActive" :dark="isDark" :disabled="locked || projectLoading" :saving="libraryReferenceSaving" @use-reference="saveLibraryReference" />
@@ -1144,5 +1175,23 @@ html[data-aito-ia-theme='light'] .marketing__formats label:nth-child(2n):has(:ch
   .marketing__navigation, .marketing__brand { gap: 3px; }
   .marketing__brand img { width: 30px; height: 30px; }
   .marketing__balance { font-size: .74rem; }
+}
+.marketing__desktop-form { min-width:0; }
+.marketing__preview-content { display:grid; gap:12px; }
+.marketing__composer-heading { display:flex; align-items:center; justify-content:space-between; }
+.marketing__composer-heading h2 { flex:1; }
+.marketing__compose-fab { position:fixed; bottom:calc(16px + env(safe-area-inset-bottom)); right:16px; z-index:12; color:var(--aito-ai-on-accent); background:var(--aito-ai-accent-strong); min-height:48px; }
+@media (max-width:760px) {
+  .marketing__grid { display:contents; }
+  .marketing__preview { position:sticky; top:calc(var(--marketing-header-height) + 4px); z-index:6; margin:10px 0; padding:.65rem .85rem; }
+  .marketing__preview-content { max-height:32dvh; overflow:auto; }
+  .marketing__preview .marketing__canvas > div { height:clamp(76px,17dvh,155px); }
+  .marketing__composer-surface { width:100%; }
+  .marketing__form { width:100%; padding-bottom:calc(16px + env(safe-area-inset-bottom)); }
+  .marketing__form--maximized { min-height:100%; align-content:start; padding-top:calc(16px + env(safe-area-inset-top)); }
+  .marketing__form fieldset { border:0; min-width:0; margin:0; padding:0; }
+  .marketing__form legend { margin-bottom:.5rem; font-weight:700; }
+  .marketing__form h2 { font-size:1.05rem; margin:0; line-height:1.35; }
+  .marketing__main { padding-bottom:calc(85px + env(safe-area-inset-bottom)); }
 }
 </style>

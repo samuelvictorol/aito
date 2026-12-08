@@ -563,7 +563,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
           billedUsdCents: (item.billedUsdCents || 0) + (data.data.billedUsdCents || 0),
         }) })
       } else {
-        const { data } = await owner.post('/aitoia/marketing/quote', { walletId: wallet, format, referenceCount: references.length }, options)
+        const { data } = await owner.post('/aitoia/marketing/quote', { walletId: wallet, format, prompt, referenceCount: references.length }, options)
         if (!Number.isFinite(data.data?.maxBilledUsdCents)) throw new Error('Não foi possível calcular o valor da imagem.')
         if (sameChat()) imageQuote.value = { chatId: chat.id, messageId: message.id, walletId: wallet, maxBilledUsdCents: data.data.maxBilledUsdCents }
       }

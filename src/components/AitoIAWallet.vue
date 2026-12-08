@@ -24,6 +24,8 @@ const promotionDismissed = ref(false)
 const couponSaved = ref('')
 const couponQuote = ref(null)
 const couponBusy = ref(false)
+const loadingCouponPreference = ref(false)
+let preferenceRequest = 0
 const couponError = ref('')
 const couponMessage = ref('')
 const pendingPanel = ref(null)
@@ -41,10 +43,13 @@ function editCoupon() {
   couponBusy.value = false
 }
 async function loadCoupon() {
+  const request = ++preferenceRequest
+  loadingCouponPreference.value = false
   editCoupon()
   couponDraft.value = ''
   couponSaved.value = ''
   if (!props.modelValue || adminMode.value || !props.state.signedIn.value) return
+  loadingCouponPreference.value = true
   const linkedCoupon = typeof route.query.cupom === 'string' ? route.query.cupom.trim().slice(0, 32) : ''
   couponDraft.value = linkedCoupon
   const access = props.state.access()
@@ -57,10 +62,12 @@ async function loadCoupon() {
     if (!linkedCoupon && response.data.data?.unavailableCouponCode) couponMessage.value = 'Seu cupom salvo não está mais disponível. Você pode removê-lo ou escolher outro.'
     if (couponDraft.value && selected.value) void validateCoupon()
   } catch {
-    if (access.current() && revision === couponRevision && typeof route.query.cupom === 'string') {
-      couponDraft.value = route.query.cupom.trim().slice(0, 32)
-      if (couponDraft.value && selected.value) void validateCoupon()
+    if (access.current() && revision === couponRevision) {
+      if (linkedCoupon && selected.value) void validateCoupon()
+      else couponMessage.value = 'Não foi possível consultar o cupom salvo. Confira o código e o total antes de pagar.'
     }
+  } finally {
+    if (request === preferenceRequest) loadingCouponPreference.value = false
   }
 }
 async function validateCoupon() {
@@ -110,7 +117,7 @@ async function removeCoupon() {
   if (couponSaved.value) await saveCoupon('')
 }
 async function createCheckout() {
-  if (!selected.value || couponNeedsValidation.value || checkoutBusy.value) return
+  if (!selected.value || loadingCouponPreference.value || couponBusy.value || couponNeedsValidation.value || checkoutBusy.value) return
   const usedQuote = effectiveQuote.value
   // Reserve the tab during the user's click, before the asynchronous checkout.
   // If a browser blocks it, use the current tab once the verified URL arrives.
@@ -127,7 +134,7 @@ async function createCheckout() {
     }
   } finally { if (!success && paymentWindow && !paymentWindow.closed) paymentWindow.close() }
 }
-watch([() => props.modelValue, props.state.accountId], loadCoupon, { immediate: true, flush: 'post' })
+watch([() => props.modelValue, props.state.accountId, () => route.query.cupom], loadCoupon, { immediate: true, flush: 'post' })
 watch([selectedAmount, walletId], () => {
   if (!normalizedCoupon.value) return
   editCoupon()
@@ -205,7 +212,7 @@ const wallets = computed(() => status.value?.wallets || [])
       </div>
       <footer v-if="!adminMode && selected" class="aito-wallet__checkout">
         <div class="aito-wallet__total" aria-live="polite"><span>Total <q-badge v-if="effectiveQuote?.discountCents > 0" class="aito-wallet__discount">5% off</q-badge></span><div><s v-if="effectiveQuote?.discountCents > 0">{{ brl(effectiveQuote.originalBrlCents) }}</s> <strong>{{ brl(checkoutTotal) }}</strong></div></div>
-        <button type="button" class="aito-wallet__action" :aria-busy="checkoutBusy" :disabled="checkoutBusy || couponBusy || couponNeedsValidation || walletLoading || status?.checkoutConfigured === false" @click="createCheckout"><q-spinner v-if="checkoutBusy" size="18px" /><q-icon v-else name="mdi-credit-card-outline" size="19px" />{{ checkoutBusy ? 'Preparando…' : 'Gerar pagamento' }}</button>
+        <button type="button" class="aito-wallet__action" :aria-busy="checkoutBusy || loadingCouponPreference" :disabled="checkoutBusy || loadingCouponPreference || couponBusy || couponNeedsValidation || walletLoading || status?.checkoutConfigured === false" @click="createCheckout"><q-spinner v-if="checkoutBusy || loadingCouponPreference" size="18px" /><q-icon v-else name="mdi-credit-card-outline" size="19px" />{{ checkoutBusy ? 'Preparando…' : loadingCouponPreference ? 'Verificando cupom…' : 'Gerar pagamento' }}</button>
       </footer>
     </q-card>
   </q-dialog>

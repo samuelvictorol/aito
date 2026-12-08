@@ -7,7 +7,13 @@ const prefix = 'aitoia:theme:'
 const theme = ref('light')
 const active = ref(false)
 const isDark = computed(() => !active.value || theme.value === 'dark')
-const validTheme = value => value === 'light' || value === 'dark'
+export const themeOptions = [
+  { value: 'light', label: 'Verde', color: '#54bb92' },
+  { value: 'blue', label: 'Azul', color: '#4a9bdb' },
+  { value: 'pink', label: 'Rosa', color: '#df83aa' },
+  { value: 'dark', label: 'Preto', color: '#25272a' },
+]
+const validTheme = value => themeOptions.some(option => option.value === value)
 let session
 let saved = 'light'
 let revision = 0
@@ -114,8 +120,14 @@ export function installAitoIATheme(route) {
     if (value) void sync()
   }, { immediate: true, flush: 'sync' })
   watch([active, theme], ([enabled, value]) => {
-    if (enabled) document.documentElement.dataset.aitoIaTheme = value
-    else delete document.documentElement.dataset.aitoIaTheme
+    const { dataset } = document.documentElement
+    if (enabled) {
+      dataset.aitoIaTheme = value === 'dark' ? 'dark' : 'light'
+      dataset.aitoPalette = value
+    } else {
+      delete dataset.aitoIaTheme
+      delete dataset.aitoPalette
+    }
   }, { immediate: true, flush: 'sync' })
   onMounted(() => {
     window.addEventListener('storage', onStorage)
@@ -129,5 +141,6 @@ export function installAitoIATheme(route) {
     window.removeEventListener('aito:session-expired', onSession)
     document.removeEventListener('visibilitychange', onVisibility)
     delete document.documentElement.dataset.aitoIaTheme
+    delete document.documentElement.dataset.aitoPalette
   })
 }

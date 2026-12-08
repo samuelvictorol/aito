@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { marketingReferences, filterMarketingReferences, marketingReferencePrompt } from '../src/data/marketingReferences.js'
 
-test('marketing references cover all 36 attachments with unique existing images and searchable metadata', () => {
-  assert.equal(marketingReferences.length, 36)
-  assert.equal(new Set(marketingReferences.map(item => item.id)).size, 36)
+test('campaign references lead the gallery and every reference has unique artwork and searchable metadata', () => {
+  assert.deepEqual(marketingReferences.slice(0, 5).map(item => item.id), ['pele-de-manha', 'make-em-camadas', 'vlog-de-sabado', 'test-drive-cobre', 'apto-varanda'])
+  assert.equal(marketingReferences.length, 41)
+  assert.equal(new Set(marketingReferences.map(item => item.id)).size, marketingReferences.length)
   for (const item of marketingReferences) {
     assert.ok(item.description && item.tags.length >= 3)
     assert.ok(existsSync(new URL('../public/marketing-referencias/' + item.id + '.webp', import.meta.url)))
@@ -14,7 +15,7 @@ test('marketing references cover all 36 attachments with unique existing images 
 })
 
 test('search combines accent-insensitive keywords and segment filters', () => {
-  assert.equal(filterMarketingReferences(null).length, 36)
+  assert.equal(filterMarketingReferences(null).length, marketingReferences.length)
   assert.ok(filterMarketingReferences('festa eletronica').length >= 4)
   assert.ok(filterMarketingReferences('dentista', 'Saúde').length >= 3)
   assert.equal(filterMarketingReferences('dentista', 'Automotivo').length, 0)
