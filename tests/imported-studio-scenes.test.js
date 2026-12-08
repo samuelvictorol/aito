@@ -19,13 +19,13 @@ test('linked GIPHY component discards only its temporary provider file and prese
   assert.equal(snapshotLinkedComponent({ ...component, files: [downloaded] }).file, null)
 })
 
-test('imports preserve library and component relationships, and tools slot is immediately before GIPHY', async () => {
+test('imports preserve library and component relationships and media galleries stay in Explore', async () => {
   const page = await readFile(new URL('../src/pages/AitoIAVideoStudioPage.vue', import.meta.url), 'utf8')
   const tools = await readFile(new URL('../src/components/AitoStudioTools.vue', import.meta.url), 'utf8')
   const workshop = await readFile(new URL('../src/components/AitoStickerWorkshop.vue', import.meta.url), 'utf8')
-  assert.match(page, /<template #before-giphy>\s*<AitoTrendingVideos/)
-  assert.match(tools, /<template #before-giphy><slot name="before-giphy"/)
-  assert.match(workshop, /<slot name="before-giphy" \/>\s*<div ref="gallerySection"/)
+  assert.match(page, /v-if="referenceGalleriesVisible"[\s\S]*?<AitoTrendingVideos[\s\S]*?<AitoGiphyReferences/)
+  assert.doesNotMatch(tools, /before-giphy/)
+  assert.doesNotMatch(workshop, /gallerySection/)
   assert.match(page, /components: projectComponents.value.map\(snapshotLinkedComponent\)/)
   assert.match(page, /clips: clipLibrary.value.map\([\s\S]*?linkedGiphyScene\(clip\) && \{ file: undefined, remoteUrl: undefined \}/)
   assert.match(page, /restorePreviouslyImportedScenes\(project.expiresAt\)/)

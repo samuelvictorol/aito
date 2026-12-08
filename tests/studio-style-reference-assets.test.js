@@ -15,14 +15,15 @@ test('every studio style reference has a local WebP thumbnail and reusable image
   assert.ok(studioStyles.some(style => style.id === 'ukiyo-e'))
 })
 
-test('Trending Aito is above the styles and both references can save a scene in the video project', async () => {
+test('Explore shows the styles before the media galleries and both galleries can save a scene', async () => {
   const page = await readFile(new URL('../src/pages/AitoIAVideoStudioPage.vue', import.meta.url), 'utf8')
   const trending = page.indexOf('<AitoTrendingVideos')
+  const giphy = page.indexOf('<AitoGiphyReferences')
   const styles = page.indexOf('<AitoMarketingStyles')
-  assert.ok(trending > 0 && styles > trending)
-  assert.match(page, /<AitoTrendingVideos[\s\S]*?@recreate="addTrendingScene"/)
+  assert.ok(styles > 0 && trending > styles && giphy > trending)
+  assert.equal(page.match(/<AitoTrendingVideos/g)?.length, 1)
   assert.match(page, /async function addTrendingScene[\s\S]*?downloadTrendingVideo\(id, AbortSignal\.any\(\[signal, AbortSignal\.timeout\(90000\)\]\)\)[\s\S]*?await storeImportedScene\(file, signal,[\s\S]*?await saveProject\(\)/)
-  assert.match(page, /<AitoGiphyReferences[\s\S]*?@scene="addStickerScene" @open="chooseEditorTab\('ferramentas', 'giphy'\)"/)
+  assert.match(page, /<AitoGiphyReferences[\s\S]*?@scene="addStickerScene"/)
   assert.match(page, /async function addStickerScene[\s\S]*?await storeImportedScene\(file, signal,[\s\S]*?await saveProject\(\)/)
   assert.match(page, /async function storeImportedScene[\s\S]*?await insertClip\(file, signal, asset\)[\s\S]*?storeClip\([\s\S]*?addClipComponent\(clip\)/)
   assert.match(page, /file: linkedGiphyScene\(scene\) \? undefined : media\?\.file/)
@@ -49,5 +50,5 @@ test('remake mode shows Trending and GIPHY and can select a source without runni
   assert.match(page, /remakeEditor.value\?\.chooseFile\(remakeFile\)/)
   assert.match(page, /remakeEditor.value\?\.chooseFile\(file\)/)
   assert.match(remake, /defineExpose\(\{ addProjectReference, chooseFile, sourceLocked \}\)/)
-  assert.match(giphy, /if \(scene \|\| props.preserveAnimation\)[\s\S]*?prepareGiphyScene\(file/)
+  assert.match(giphy, /if \(scene \|\| \(!sticker && props.preserveAnimation\)\)[\s\S]*?prepareGiphyScene\(file/)
 })

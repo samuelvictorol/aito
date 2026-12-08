@@ -58,7 +58,7 @@ function toggleFields() {
           </div>
         </div>
       </div>
-      <div v-if="fullscreen && $slots.navigation" class="video-studio__composer-navigation aito-ai-theme-inverse">
+      <div v-if="fullscreen && $slots.navigation" class="video-studio__composer-navigation">
         <slot name="navigation" />
       </div>
       <div v-show="open" :id="fieldsId" class="video-studio__composer-fields">
@@ -91,7 +91,7 @@ function toggleFields() {
 .video-studio__composer--full { --composer-content-width: 1024px; top: var(--video-header-height, 64px); visibility: visible; }
 .video-studio__composer--full .video-studio__composer-inner { display: flex; flex-direction: column; height: 100%; }
 .video-studio__composer--full .video-studio__composer-bar { flex: none; padding-block: clamp(10px, 2vh, 22px); }
-.video-studio__composer-navigation { flex: none; width: min(var(--composer-content-width), calc(100% - 20px)); min-width: 0; margin: 8px auto 0; padding: 5px; border: 1px solid var(--aito-glass-stroke, var(--aito-ai-line)); border-radius: 999px; overflow: hidden; background: var(--aito-glass-footer, var(--aito-ai-surface)); box-shadow: var(--aito-glass-control-shadow); }
+.video-studio__composer-navigation { flex: none; width: min(var(--composer-content-width), calc(100% - 20px)); min-width: 0; margin: 8px auto 0; padding: 4px; border: 1px solid var(--aito-glass-stroke, var(--aito-ai-line)); border-radius: 999px; overflow: hidden; background: var(--aito-glass-float, var(--aito-ai-surface)); box-shadow: var(--aito-glass-shadow); }
 .video-studio__composer--full .video-studio__composer-fields { flex: 1; align-content: start; min-height: 0; max-height: none; padding-block: 18px 30px; gap: 16px; }
 .video-studio__composer-shortcuts { display:flex; flex:none; justify-content:center; align-items:center; gap:10px; width:100%; padding:10px max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); border-top:1px solid var(--aito-ai-line); background:var(--composer-body); }
 .video-studio__composer-shortcuts :deep(.q-btn) { flex:1 1 0; max-width:270px; min-height:42px; border-radius:999px; }
@@ -180,7 +180,24 @@ function toggleFields() {
 .video-studio__composer:not(.video-studio__composer--full):not(.video-studio__composer--closed) .video-studio__composer-fields { width:100%; border-radius:0 0 12px 12px; box-shadow:var(--aito-glass-elevation); }
 @media (max-width:600px) { .video-studio__composer-size span { font-size:.68rem; } .video-studio__composer-size { gap:3px; padding-inline:6px; } .video-studio__composer:not(.video-studio__composer--full) .video-studio__composer-inner { padding-inline:6px; } .video-studio__composer-action { min-width:0; } .video-studio__composer-toggle small { display:none; } }
 .video-studio__composer-picker { flex:1 1 240px; max-width:340px; min-width:0; color:#fff; }
-:global(html[data-aito-ia-theme='dark'] .video-studio__composer) { --composer-toolbar:linear-gradient(135deg,#4e2c83,#302047); --composer-toolbar-control:linear-gradient(145deg,#402960,#2e1c48); --composer-toolbar-line:#b695db80; }
+:global(html[data-aito-ia-theme='dark'] .video-studio__composer) {
+  --composer-toolbar: radial-gradient(ellipse at 14% 0%, #bb91fa35, transparent 66%), linear-gradient(125deg, #33224de8, #1c1429eb 68%, #34264be8);
+  --composer-toolbar-control: linear-gradient(145deg, #3f2e53, #281e38);
+  --composer-toolbar-line: #cfb4ef33;
+}
+:global(html[data-aito-ia-theme='dark'] .video-studio__composer .video-studio__composer-header) {
+  border-color: transparent;
+  background-clip: padding-box !important;
+  box-shadow: inset 0 1px 0 #e8d4ff2b, 0 6px 22px #120a1c55;
+}
+:global(html[data-aito-ia-theme='dark'] .video-studio__composer-header .video-studio__composer-picker .q-field__control) {
+  background: var(--composer-toolbar-control) !important;
+  border-radius: 999px !important;
+  box-shadow: inset 0 1px 1px #e5d0ff26;
+}
+:global(html[data-aito-ia-theme='dark'] .video-studio__composer-header .video-studio__composer-picker .q-field__control::before) {
+  border-color: #c9b2f040;
+}
 .video-studio__composer--full .video-studio__composer-inner { animation:composer-reveal .36s cubic-bezier(.2,.85,.25,1) both; }
 @keyframes composer-reveal { from { opacity:.25; transform:translateY(32px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
 @media (prefers-reduced-motion:reduce) { .video-studio__composer--full .video-studio__composer-inner { animation:none; } }

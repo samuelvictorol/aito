@@ -433,6 +433,14 @@ const remakeBusy = ref(false)
 const studioOffers = model => (model?.options || []).filter(item => model.sourceDuration || studioAiSeconds.includes(item.seconds))
 const maxClipSeconds = computed(() => options.value?.maxStudioSeconds || studioAiSeconds.at(-1))
 const textModels = computed(() => studioVideoModels(options.value, { mode: 'text', maxSeconds: maxClipSeconds.value }))
+const explorationModelCaption = computed(() => {
+  const model = textModels.value.find(item => item.id === videoModel.value)
+  if (!model) return ''
+  const familyId = model.familyId || model.id
+  const maker = options.value?.modelPricing?.find(item => item.id === familyId)?.maker ||
+    videoCatalog.find(item => item.id === familyId)?.maker || model.maker
+  return [model.label.replace(/ · Higgsfield$/, ''), maker].filter(Boolean).join(' · ')
+})
 const factoryChoices = computed(() => factoryOffers(textModels.value, '9:16', factoryAudio.value))
 // The Aito workflow chooses a compatible renderer automatically. Old drafts
 // may contain a model id; it is never used to override automatic selection.
@@ -1002,6 +1010,13 @@ async function useStickerReference(file) {
   openGenerationComposer()
 }
 const preparingGif = ref(false)
+const stickerSource = shallowRef(null)
+watch([accountId, activeId], () => { stickerSource.value = null })
+function useGiphySticker(item) {
+  if (!signedIn.value || !mayEdit.value || !activeId.value || !item?.file) return
+  selectEditorTab('ferramentas')
+  if (tab.value === 'ferramentas') stickerSource.value = item
+}
 const gifSlot = computed(() => auxiliaryComposerVisible.value && textModels.value.length ? { type: 'image' } : gifReferenceSlot(true))
 const remakeSourceLocked = computed(() => Boolean(remakeEditor.value?.sourceLocked))
 function useRemakeGiphy({ file }) {
@@ -3577,15 +3592,10 @@ onBeforeUnmount(() => {
         <AitoStudioTools v-if="toolsVisited" v-show="tab === 'ferramentas'" :key="accountId + ':' + activeId"
           studio="video" :active="tab === 'ferramentas'" :dark="isDark" :section="toolsSection"
           :access="wallet.access" :signed-in="signedIn" :admin-mode="adminMode" :account-id="accountId" :wallet-id="adminMode ? 'platform' : walletId"
-          :sources="stickerProjectSources" :audio-sources="audioProjectSources" :save-audio="saveExtractedSound"
+          :sources="stickerProjectSources" :sticker-source="stickerSource" :audio-sources="audioProjectSources" :save-audio="saveExtractedSound"
           :audio-disabled="Boolean(busy) || projectLoading" :scene-disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId" @login="showAuth('login')" @wallet="showWallet"
           @balance="wallet.refreshStatus({ silent: true })" @busy="toolsBusy = $event"
           @edit-reel="openReelCutter" @scene="addStickerScene" @reference="useStickerReference">
-          <template #before-giphy>
-            <AitoTrendingVideos v-if="tab === 'ferramentas'" :key="'tools-trending:' + accountId + ':' + activeId"
-              :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
-              :importing-id="importingTrendingId" @login="showAuth('login')" @recreate="addTrendingScene" />
-          </template>
           <template #adjust>
             <div class="video-studio__reel-picker">
               <p class="video-studio__reel-hint">Reenquadre os frames do vídeo sem alterar a duração.</p>
@@ -3677,7 +3687,7 @@ onBeforeUnmount(() => {
         </Teleport>
 
         <section v-if="exploreVisible" class="video-studio__catalog" aria-label="Explorar modelos de vídeo">
-          <q-expansion-item v-model="modelListOpen" class="video-studio__catalog-models" icon="mdi-movie-open-outline" label="Modelos de vídeo" :caption="textModels.find(model => model.id === videoModel)?.label">
+          <q-expansion-item v-model="modelListOpen" class="video-studio__catalog-models" icon="mdi-movie-open-outline" label="Modelos de vídeo" :caption="explorationModelCaption">
             <div class="video-studio__catalog-browse"><button class="video-studio__secondary" type="button" @click="modelGalleryOpen = true">
               <q-icon name="mdi-view-grid-outline" size="18px" /> Ver todos os modelos
             </button></div>
@@ -3894,16 +3904,16 @@ onBeforeUnmount(() => {
         </section>
         </Teleport>
       <div v-if="referenceGalleriesVisible" class="video-studio__reference-galleries">
+      <AitoMarketingStyles medium="scene" :disabled="!mayEdit || Boolean(busy)" :saving="libraryReferenceSaving" @use-reference="saveLibraryReference" />
       <AitoTrendingVideos :key="'aito-trending:' + accountId + ':' + activeId + ':' + remakeMode"
         :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId || (remakeMode && remakeSourceLocked)"
         :remake="remakeMode" :importing-id="importingTrendingId" @login="showAuth('login')" @recreate="id => addTrendingScene(id, remakeMode)" />
-      <AitoMarketingStyles medium="scene" :disabled="!mayEdit || Boolean(busy)" :saving="libraryReferenceSaving" @use-reference="saveLibraryReference" />
-      <AitoGiphyReferences :key="'giphy-refs:' + accountId + ':' + activeId + ':' + remakeMode"
+      <AitoGiphyReferences :key="'giphy-refs:' + accountId + ':' + activeId + ':' + remakeMode" :account-id="accountId" :admin-mode="adminMode" :dark="isDark"
         :format="!remakeMode && gifSlot?.type === 'image' ? 'image' : 'video'" :preserve-animation="remakeMode" :access="wallet.access" :signed-in="signedIn"
         :disabled="!mayEdit || Boolean(busy) || (remakeMode ? remakeSourceLocked || !activeId : preparingGif || optionsLoading || !gifSlot)"
         :scene-disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
         :disabled-reason="remakeMode ? (remakeSourceLocked ? 'Aguarde antes de escolher outro vídeo-base.' : '') : (!gifSlot && !optionsLoading ? 'Escolha um modelo com espaço para mais uma referência.' : '')"
-        @login="showAuth('login')" @source="remakeMode ? useRemakeGiphy($event) : useGiphyReference($event)" @scene="addStickerScene" @open="chooseEditorTab('ferramentas', 'giphy')" />
+        @login="showAuth('login')" @source="remakeMode ? useRemakeGiphy($event) : useGiphyReference($event)" @scene="addStickerScene" @sticker="useGiphySticker" />
       </div>
       </div>
     </main>

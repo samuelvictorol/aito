@@ -1,39 +1,22 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import AitoGiphyGallery from './AitoGiphyGallery.vue'
-import { api } from 'boot/axios'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { stickerRequestId } from 'src/services/aitoStickerIntent'
 
 const props = defineProps({ access: { type: Function, required: true }, signedIn: Boolean, accountId: String,
   walletId: { type: String, default: 'web' }, studio: { type: String, default: 'video' },
   sources: { type: Array, default: () => [] }, initial: Object, adminMode: Boolean, dark: Boolean,
-  section: String, active: { type: Boolean, default: true }, sceneDisabled: Boolean })
+  sceneDisabled: Boolean })
 const emit = defineEmits(['login', 'scene', 'reference', 'charged', 'busy', 'wallet'])
 const stickerFee = 1000
 const feeLabel = stickerFee.toLocaleString('pt-BR') + ' AitoTokens'
-const confirmFee = ref(false), insufficient = ref(false), galleryOpen = ref(true)
-const galleryVisited = ref(true), stickerOpen = ref(false), editorSection = ref(null)
-const galleryView = ref('discover')
-const gallerySection = ref(null)
-const galleryTabs = [{ label: 'Explorar', value: 'discover', icon: 'mdi-compass-outline' }, { label: 'Publicações', value: 'posts', icon: 'mdi-image-multiple-outline' }]
-watch(galleryOpen, open => { if (open) galleryVisited.value = true })
-watch([() => props.active, () => props.section], async ([active, section]) => {
-  if (!active || section !== 'giphy') return
-  galleryOpen.value = true
-  galleryView.value = 'discover'
-  await nextTick()
-  if (props.active && props.section === 'giphy') gallerySection.value?.scrollIntoView({ block: 'start',
-    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-}, { immediate: true, flush: 'post' })
+const confirmFee = ref(false), insufficient = ref(false), stickerOpen = ref(false)
 const source = shallowRef(null), soundtrack = shallowRef(null), result = shallowRef(null), staticResult = ref(false)
 const url = ref(''), resultUrl = ref(''), clipPreviewUrl = ref(''), input = ref(null), preview = ref(null)
 const mode = ref('sticker'), start = ref(0), length = ref(5), audioStart = ref(0), knownLength = ref(0)
 const label = ref(''), lettering = ref(''), color = ref('#4933a1'), templateOpen = ref(false)
 const status = ref(''), error = ref(''), busy = ref(''), sourceId = ref(null)
-const posts = shallowRef([]), nextPage = ref(0), morePosts = ref(true), postsLoading = ref(false), feed = ref('gallery')
-const postStatus = { sending: 'Enviando', published: 'Publicado', failed: 'Envio recusado', review: 'Em conferência' }
 const publicationId = ref(''), pendingId = ref('')
-let controller, postRequest, version = 0
+let controller
 const sound = ref(''), audioEl = ref(null), trackLength = ref(0)
 const isVideo = computed(() => source.value?.type?.startsWith('video/'))
 const staticImage = computed(() => /image\/(jpeg|png)/.test(source.value?.type || ''))
@@ -57,7 +40,7 @@ function clearSource() {
   source.value = null; soundtrack.value = null; knownLength.value = 0; trackLength.value = 0
   sourceId.value = null; label.value = ''; audioStart.value = 0
 }
-function setSource(item, focusEditor = false) {
+function setSource(item) {
   if (!props.signedIn) { emit('login'); return }
   if (!item?.file || busy.value) return
   if (!/^(image\/(gif|webp|jpeg|png)|video\/)/.test(item.file.type) || item.file.size > 35*1024*1024) { error.value = 'Escolha um vídeo, GIF, WebP, JPEG ou PNG de até 35 MB.'; return }
@@ -68,7 +51,6 @@ function setSource(item, focusEditor = false) {
   start.value = validNumber(from, 0, 600) && !staticImage.value ? from : 0
   length.value = duration >= .1 && Number.isFinite(duration) ? Math.min(maxLength.value, duration) : 5
   stickerOpen.value = true
-  if (focusEditor) nextTick(() => editorSection.value?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
 }
 watch([() => props.signedIn, () => props.accountId], ([active, account], [wasActive, previous]) => {
   if (wasActive && (!active || (previous && previous !== account))) clearSource()
@@ -241,38 +223,17 @@ async function publish() {
   }
   finally { if (controller===req) busy.value='' }
 }
-async function loadPosts() {
-  const ownPosts = feed.value === 'mine'
-  if ((ownPosts && (!props.signedIn || !props.adminMode)) || postRequest || !morePosts.value) return
-  const auth = ownPosts ? props.access() : null
-  const req = new AbortController(), attempt = version
-  const current = () => attempt === version && !req.signal.aborted && (!auth || auth.current())
-  postRequest=req; postsLoading.value=true; error.value=''
-  try {
-    const options = { params: { page: nextPage.value }, signal: req.signal }
-    const { data } = auth ? await auth.get('/giphy/publications', options) :
-      await api.get('/giphy/gallery', { ...options, withCredentials: false })
-    if (current()) {posts.value=[...posts.value,...data.data.items];nextPage.value++;morePosts.value=data.data.hasMore}
-  } catch(e) {if (current()) error.value=await friendly(e)}
-  finally { if (postRequest===req) {postRequest=null;postsLoading.value=false} }
-}
-watch([galleryView,feed,()=>props.signedIn,()=>props.accountId],()=>{version++;postRequest?.abort();postRequest=null;posts.value=[];postsLoading.value=false;nextPage.value=0;morePosts.value=true;error.value='';if (galleryOpen.value && galleryView.value==='posts') void loadPosts()},{immediate:true})
-watch(galleryOpen, open => { if (open && galleryView.value === 'posts' && !posts.value.length) void loadPosts() })
-watch(() => props.adminMode, admin => {
-  if (admin) return
-  if (feed.value === 'mine') feed.value = 'gallery'
-  if (mode.value === 'gif') mode.value = 'sticker'
-})
+watch(() => props.adminMode, admin => { if (!admin && mode.value === 'gif') mode.value = 'sticker' })
 watch([start,length,mode,soundtrack,audioStart,() => props.walletId],resetResult)
 watch([start,length,label],resetPublication)
 watch(start,seek)
 watch(mode,()=>{length.value=Math.min(maxLength.value,length.value)})
 watch(busy, value => emit('busy', value === 'create' || value === 'publish'), { flush: 'sync' })
-onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
+onBeforeUnmount(clearSource)
 </script>
 <template>
 <section class="sticker-workshop" aria-label="Ferramentas de figurinhas e GIFs">
-  <div ref="editorSection" class="sticker-panel-wrap">
+  <div class="sticker-panel-wrap">
   <q-expansion-item v-model="stickerOpen" :dark="dark" class="sticker-panel sticker-panel--whatsapp">
     <template #header>
       <q-item-section avatar><span class="sticker-brand" role="img" aria-label="WhatsApp"><span class="sticker-brand__symbol" /></span></q-item-section>
@@ -307,31 +268,10 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
         <div class="sticker-actions"><a :href="resultUrl" :download="result.name">{{ fileType==='image/webp' ? 'Salvar figurinha' : 'Salvar arquivo' }}</a><q-btn v-if="nativeShare" flat no-caps icon="mdi-share-variant-outline" label="Compartilhar" @click="share"/><a v-else href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer">Abrir WhatsApp Web ↗</a><q-btn v-if="copyImage || copySupported" flat no-caps :label="copyImage ? 'Copiar imagem' : 'Copiar arquivo'" @click="copy"/></div></div>
     </div>
   </div>
-  </q-expansion-item>
-  </div>
-  <slot name="before-giphy" />
-  <div ref="gallerySection" class="sticker-giphy-section">
-  <q-expansion-item v-model="galleryOpen" :dark="dark" class="sticker-panel sticker-panel--giphy">
-    <template #header>
-      <q-item-section avatar><img class="sticker-giphy-brand" src="/giphy-attribution-horizontal.png" alt="Powered by GIPHY" width="132" height="28" /></q-item-section>
-      <q-item-section><q-item-label class="sticker-banner-title">Biblioteca GIPHY</q-item-label><q-item-label caption>GIFs, clipes e referências do projeto</q-item-label></q-item-section>
-    </template>
-    <div v-if="galleryVisited" class="sticker-giphy-content">
-      <q-btn-toggle v-model="galleryView" no-caps unelevated :options="galleryTabs" :disable="!!busy" toggle-color="teal-8" :color="dark ? 'grey-9' : 'grey-2'" :text-color="dark ? 'white' : 'grey-9'" />
-      <AitoGiphyGallery v-show="galleryView === 'discover'" :access="access" :signed-in="signedIn" :disabled="!!busy"
-        :active="active && galleryOpen && galleryView === 'discover'" :save-scenes="studio === 'video'" :scene-disabled="!!busy || sceneDisabled"
-        @login="emit('login')" @source="item => setSource(item, true)" @scene="emit('scene', $event)" />
-      <section v-if="galleryView === 'posts'" class="sticker-posts">
-        <label v-if="adminMode">Exibir<select v-model="feed"><option value="gallery">Galeria AitoSoftwares</option><option value="mine">Minhas publicações</option></select></label>
-        <p v-if="!posts.length && !morePosts">Nenhuma publicação por aqui ainda.</p>
-        <ul v-if="posts.length"><li v-for="post in posts" :key="post.id"><strong>{{ post.title }}</strong><a v-if="post.url" :href="post.url" target="_blank" rel="noopener noreferrer">Ver no GIPHY ↗</a><span v-else>{{ postStatus[post.status] || 'Em análise' }}</span></li></ul>
-        <q-btn v-if="morePosts" flat no-caps label="Carregar publicações" :loading="postsLoading" @click="loadPosts" />
-      </section>
       <section v-if="adminMode && signedIn" class="sticker-publish">
-        <div><h3>Publicar um GIF oficial</h3><p>{{ source ? 'Mídia selecionada: ' + label + ' · o GIF terá a marca AitoSoftwares.' : 'Escolha uma mídia no criador acima ou na biblioteca.' }}</p></div>
+        <div><h3>Publicar um GIF oficial</h3><p>{{ source ? 'Mídia selecionada: ' + label + ' · o GIF terá a marca AitoSoftwares.' : 'Escolha uma mídia no criador.' }}</p></div>
         <q-btn outline no-caps icon="mdi-cloud-upload-outline" label="Publicar no GIPHY" :loading="busy==='publish'" :disable="!source || !!busy || !!publicationId || !label.trim() || !validCut" @click="publish"/>
       </section>
-    </div>
   </q-expansion-item>
   </div>
   <p v-if="error || status" class="sticker-status" role="status">{{ error || status }}</p>
@@ -346,25 +286,17 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
 </template>
 <style scoped>
 .sticker-workshop,.sticker-art{color:var(--aito-ai-text);font-family:var(--aito-ai-font)}
-.sticker-workshop{display:grid;gap:1rem;min-width:0}
+.sticker-workshop{display:grid;gap:1rem;min-width:0;container-type:inline-size}
 .sticker-panel{border:1px solid var(--aito-ai-line);border-radius:1rem;overflow:hidden;background:var(--aito-ai-panel)}
 .sticker-panel-wrap{scroll-margin-top:100px}
 .sticker-panel--whatsapp :deep(.q-expansion-item__container > .q-item){min-height:98px;background:linear-gradient(112deg,#07564b 0%,#0a795a 62%,#138367 100%);color:#fff;padding:1rem clamp(.7rem,2vw,1.5rem)}
 .sticker-panel--whatsapp :deep(.q-item__section--side){color:#fff}
-.sticker-panel--giphy :deep(.q-expansion-item__container > .q-item){min-height:86px;padding:1rem clamp(.7rem,2vw,1.5rem);background:#050505;color:#fff}
-.sticker-panel--giphy :deep(.q-item__section--avatar){min-width:0}
-.sticker-panel--giphy :deep(.q-item__section--side){color:#fff}
-.sticker-panel--giphy :deep(.q-item__label--caption){margin-top:.3rem;color:#ddd;font-size:.84rem}
 .sticker-brand{display:grid;place-items:center;width:55px;height:55px;border-radius:15px;background:#fff;box-shadow:0 4px 18px #003d324d}
 .sticker-brand__symbol{display:block;width:38px;height:38px;background:#25d366;mask:url('/brands/whatsapp.svg') center/contain no-repeat;-webkit-mask:url('/brands/whatsapp.svg') center/contain no-repeat}
 .sticker-banner-title{font-size:clamp(1.05rem,2.3vw,1.42rem);font-weight:800;letter-spacing:-.025em}
 .sticker-banner-subtitle{margin-top:.3rem;color:#d1fae5;font-size:.84rem}
 .sticker-audio-badge{display:flex;align-items:center;gap:.4rem;border:1px solid #ffffff73;background:#ffffff20;border-radius:999px;padding:.4rem .7rem;font-weight:650;white-space:nowrap}
-.sticker-giphy-brand{display:block;width:clamp(100px,16vw,145px);height:auto;object-fit:contain}
-.sticker-giphy-section{min-width:0;scroll-margin-top:calc(var(--video-header-height,58px) + var(--video-tabs-height,0px) + 12px)}
-.sticker-giphy-content{display:grid;gap:1rem;padding:1rem clamp(.85rem,2vw,1.35rem) 1.15rem;min-width:0}
-.sticker-giphy-content>.q-btn-group{justify-self:start;max-width:100%}
-.sticker-actions,.sticker-publish,.sticker-posts li{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.sticker-actions,.sticker-publish{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .sticker-workshop h3,.sticker-art h3{font:750 1.15rem/1.16 var(--aito-ai-font);letter-spacing:-.035em;margin:0}
 .sticker-workshop small,.sticker-publish p{margin:.35rem 0 0;color:var(--aito-ai-muted);line-height:1.45}
 .sticker-art p{margin:0}
@@ -373,6 +305,6 @@ onBeforeUnmount(()=>{ clearSource();postRequest?.abort() })
 .sticker-times{display:flex;gap:.65rem}.sticker-times>*{flex:1;min-width:0}.sticker-primary{background:var(--aito-ai-accent);color:var(--aito-ai-on-accent)}
 .sticker-screen{display:grid;place-items:center;min-height:12rem;aspect-ratio:16/10;background:repeating-conic-gradient(#fafafa 0% 25%,#e2e7e5 0% 50%) 50% / 26px 26px;border-radius:.75rem;overflow:hidden}.sticker-screen>img,.sticker-screen>video{width:100%;height:100%;object-fit:contain;min-height:0}.sticker-empty{display:grid;justify-items:center;gap:.5rem;color:#43504c}
 .sticker-output{padding:.75rem;border:1px solid var(--aito-ai-line);border-radius:.65rem}.sticker-output img,.sticker-output video{width:100%;max-height:13rem;object-fit:contain}.sticker-workshop a{color:var(--aito-ai-accent-strong)}
-.sticker-publish{grid-column:1/-1;border-top:1px solid var(--aito-ai-line);padding-top:1rem}.sticker-publish>div:first-child{flex:1 1 18rem}.sticker-posts label{max-width:22rem}.sticker-posts ul{padding:0}.sticker-posts li{justify-content:space-between;padding:.65rem 0;border-bottom:1px solid var(--aito-ai-line)}.sticker-art{background:var(--aito-ai-surface);width:min(26rem,95vw);padding:1.3rem}.sticker-status{margin:0;font-weight:600}
-@media(max-width:730px){.sticker-editor{grid-template-columns:1fr}.sticker-stage{order:1}.sticker-publish{order:2}.sticker-audio-badge{display:none}.sticker-brand{width:46px;height:46px}.sticker-brand__symbol{width:33px;height:33px}}
+.sticker-publish{border-top:1px solid var(--aito-ai-line);padding:1rem clamp(.7rem,2vw,1.5rem)}.sticker-publish>div:first-child{flex:1 1 18rem}.sticker-art{background:var(--aito-ai-surface);width:min(26rem,95vw);padding:1.3rem}.sticker-status{margin:0;font-weight:600}
+@container(max-width:560px){.sticker-editor{grid-template-columns:1fr}.sticker-stage{order:1}.sticker-audio-badge{display:none}.sticker-brand{width:46px;height:46px}.sticker-brand__symbol{width:33px;height:33px}}
 </style>

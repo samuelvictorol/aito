@@ -176,22 +176,15 @@
 }
 
 /* Segmented controls and native-feeling tactile buttons. */
-:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-mode,.video-studio__tabs,.marketing__tabs,.aito-theme-toggle .q-btn-toggle) {
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-mode,.video-studio__tabs,.marketing__tabs,.video-studio__composer-navigation,.aito-theme-toggle .q-btn-toggle) {
   border: 1px solid var(--aito-glass-stroke);
   border-radius: 999px;
   background: var(--aito-glass-float);
   box-shadow: var(--aito-glass-shadow);
 }
-:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__tabs,.marketing__tabs) {
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__tabs,.marketing__tabs,.video-studio__composer-navigation) {
   -webkit-backdrop-filter: blur(11px) saturate(125%);
   backdrop-filter: blur(11px) saturate(125%);
-}
-:root[data-aito-glass='studio'][data-aito-ia-theme='dark'] .video-studio__composer-navigation {
-  --aito-glass-float: #24272a;
-  --aito-glass-footer: #24272a;
-  background: #24272a !important;
-  border-color: #51575b;
-  color: #f4f5f5;
 }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-mode :is(a,span),
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__tabs,.marketing__tabs) .q-tab {
@@ -237,7 +230,7 @@
   color: #092d25;
   box-shadow: var(--aito-glass-control-shadow);
 }
-:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__actions,.video-studio__generation-modes,.video-studio__clip-list) [aria-pressed=true],
+:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__actions,.video-studio__clip-list) [aria-pressed=true],
 :root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__scenes button[aria-pressed=true],
 :root[data-aito-glass='studio'][data-aito-ia-theme] .marketing__formats label:has(:checked) {
   background: var(--aito-glass-selected);
@@ -245,7 +238,7 @@
   color: var(--aito-ai-accent);
   box-shadow: var(--aito-glass-control-shadow);
 }
-:root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__script-btn,.video-studio__generation-modes .video-studio__remake-button[aria-pressed=true]) {
+:root[data-aito-glass='studio'][data-aito-ia-theme] .video-studio__script-btn {
   background: var(--aito-glass-purple);
   color: var(--aito-ai-purple);
   box-shadow: var(--aito-glass-control-shadow);

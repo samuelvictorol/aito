@@ -1,47 +1,137 @@
 <script setup>
-import { ref } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { api } from 'boot/axios'
 import AitoGiphyGallery from './AitoGiphyGallery.vue'
 
-defineProps({
+const props = defineProps({
   access: { type: Function, required: true },
   signedIn: Boolean,
+  accountId: String,
+  adminMode: Boolean,
+  dark: Boolean,
   disabled: Boolean,
   disabledReason: String,
   sceneDisabled: Boolean,
   preserveAnimation: Boolean,
   format: { type: String, default: 'image', validator: value => ['image', 'video'].includes(value) },
 })
-const emit = defineEmits(['login', 'source', 'open', 'scene'])
-const galleryActive = ref(true)
+const emit = defineEmits(['login', 'source', 'scene', 'sticker'])
+const open = ref(true)
+const view = ref('discover')
+const feed = ref('gallery')
+const posts = ref([])
+const page = ref(0)
+const more = ref(true)
+const loading = ref(false)
+const error = ref('')
+let request
+
+const views = [
+  { label: 'Explorar', value: 'discover', icon: 'mdi-compass-outline' },
+  { label: 'Publicações', value: 'posts', icon: 'mdi-image-multiple-outline' },
+]
+const statusLabels = { sending: 'Enviando', published: 'Publicado', failed: 'Envio recusado', review: 'Em conferência' }
+
+async function loadPosts() {
+  if (request || !more.value) return
+  const own = feed.value === 'mine'
+  if (own && (!props.adminMode || !props.signedIn)) return
+  const access = own ? props.access() : null
+  const controller = new AbortController()
+  request = controller
+  loading.value = true
+  error.value = ''
+  const current = () => request === controller && !controller.signal.aborted && (!access || access.current())
+  try {
+    const options = { params: { page: page.value }, signal: controller.signal }
+    const { data } = access ? await access.get('/giphy/publications', options)
+      : await api.get('/giphy/gallery', { ...options, withCredentials: false })
+    if (!current()) return
+    posts.value.push(...data.data.items)
+    page.value++
+    more.value = data.data.hasMore
+  } catch {
+    if (current()) error.value = 'Não foi possível carregar as publicações.'
+  } finally {
+    if (request === controller) {
+      request = null
+      loading.value = false
+    }
+  }
+}
+
+watch([view, feed, () => props.accountId, () => props.signedIn, () => props.adminMode], () => {
+  request?.abort()
+  request = null
+  posts.value = []
+  page.value = 0
+  more.value = true
+  loading.value = false
+  error.value = ''
+  if (feed.value === 'mine' && (!props.adminMode || !props.signedIn)) {
+    feed.value = 'gallery'
+    return
+  }
+  if (open.value && view.value === 'posts') void loadPosts()
+})
+watch(open, expanded => {
+  if (expanded && view.value === 'posts' && !posts.value.length) void loadPosts()
+})
+onBeforeUnmount(() => request?.abort())
 </script>
 
 <template>
-  <details class="giphy-references" open @toggle="galleryActive = $event.currentTarget.open">
-    <summary>
-      <q-icon name="mdi-file-gif-box" size="25px" aria-hidden="true" />
-      <span>GIFs de referência</span>
-      <img class="giphy-references__brand" src="/giphy-attribution-horizontal.png" alt="Powered by GIPHY" width="76" height="16" />
-      <button class="giphy-references__explore" type="button" @click.stop.prevent="emit('open')">Ver Tudo <q-icon name="mdi-arrow-top-right" size="16px" aria-hidden="true" /></button>
-      <q-icon class="giphy-references__chevron" name="mdi-chevron-down" size="22px" aria-hidden="true" />
-    </summary>
-    <AitoGiphyGallery :access="access" :signed-in="signedIn" :reference-format="format" :preserve-animation="preserveAnimation"
-      :disabled="disabled" :disabled-reason="disabledReason" :active="galleryActive" save-scenes :scene-disabled="sceneDisabled"
-      @login="emit('login')" @source="emit('source', $event)" @scene="emit('scene', $event)" />
-  </details>
+  <q-expansion-item v-model="open" :dark="dark" class="sticker-panel giphy-library">
+    <template #header>
+      <q-item-section avatar>
+        <img class="giphy-library__brand" src="/giphy-attribution-horizontal.png" alt="Powered by GIPHY" width="132" height="28" />
+      </q-item-section>
+      <q-item-section>
+        <q-item-label class="giphy-library__title">Biblioteca GIPHY</q-item-label>
+        <q-item-label caption>GIFs, clipes e referências do projeto</q-item-label>
+      </q-item-section>
+    </template>
+    <div class="giphy-library__body">
+      <q-btn-toggle v-model="view" no-caps unelevated :options="views" toggle-color="teal-8"
+        :color="dark ? 'grey-9' : 'grey-2'" :text-color="dark ? 'white' : 'grey-9'" />
+      <AitoGiphyGallery v-show="view === 'discover'" :access="access" :signed-in="signedIn" :source-format="format"
+        :source-label="preserveAnimation ? 'Usar como base' : 'Usar como referência'" :preserve-animation="preserveAnimation"
+        :active="open && view === 'discover'" :disabled="disabled" :disabled-reason="disabledReason" save-scenes :scene-disabled="sceneDisabled"
+        @login="emit('login')" @source="emit('source', $event)" @scene="emit('scene', $event)" @sticker="emit('sticker', $event)" />
+      <section v-if="view === 'posts'" class="giphy-library__posts">
+        <label v-if="adminMode && signedIn">Exibir
+          <select v-model="feed">
+            <option value="gallery">Galeria AitoSoftwares</option>
+            <option value="mine">Minhas publicações</option>
+          </select>
+        </label>
+        <p v-if="error" role="alert">{{ error }}</p>
+        <p v-else-if="!posts.length && !more">Nenhuma publicação por aqui ainda.</p>
+        <ul v-if="posts.length">
+          <li v-for="post in posts" :key="post.id">
+            <strong>{{ post.title }}</strong>
+            <a v-if="post.url" :href="post.url" target="_blank" rel="noopener noreferrer">Ver no GIPHY ↗</a>
+            <span v-else>{{ statusLabels[post.status] || 'Em análise' }}</span>
+          </li>
+        </ul>
+        <q-btn v-if="more" flat no-caps label="Carregar publicações" :loading="loading" @click="loadPosts" />
+      </section>
+    </div>
+  </q-expansion-item>
 </template>
 
 <style scoped>
-.giphy-references { grid-column: 1 / -1; min-width: 0; margin-block-start: 1rem; color: var(--aito-ai-text); background: var(--aito-ai-surface); border: 1px solid var(--aito-ai-line); border-radius: 14px; overflow: hidden; }
-.giphy-references summary { display: flex; align-items: center; gap: .65rem; min-height: 56px; padding: .9rem clamp(12px, 2.3vw, 22px); list-style: none; font-size: 1rem; font-weight: 730; cursor: pointer; background: #050505; color: #fff; }
-.giphy-references summary > span { flex: 1 1 0; min-width: 0; }
-.giphy-references summary::-webkit-details-marker { display: none; }
-.giphy-references summary:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: -4px; border-radius: 14px; }
-.giphy-references summary .q-icon { flex-shrink: 0; color: #fff; }
-.giphy-references__brand { flex: 0 1 auto; width: min(76px, 20vw); height: auto; object-fit: contain; }
-.giphy-references__explore { display: inline-flex; align-items: center; flex-shrink: 0; gap: .2rem; border: 1px solid #ffffff60; border-radius: 999px; background: #ffffff1c; color: #fff; padding: .42rem .64rem; cursor: pointer; font: 700 .8rem/1.2 var(--aito-ai-font); white-space: nowrap; }
-.giphy-references__explore:hover { background: #ffffff35; }
-.giphy-references__explore:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.giphy-references[open] .giphy-references__chevron { transform: rotate(180deg); }
-.giphy-gallery { padding: .85rem clamp(14px, 2.3vw, 22px) 1rem; }
-@media(max-width:440px) { .giphy-references summary { gap: .42rem; font-size: .91rem; } .giphy-references summary > .q-icon:first-child { display: none; } .giphy-references__brand { width: min(68px, 17vw); } .giphy-references__explore{padding:.42rem .45rem} }
+.giphy-library { min-width: 0; overflow: hidden; border-radius: 16px; border: 1px solid var(--aito-ai-line); background: var(--aito-ai-panel); color: var(--aito-ai-text); }
+.giphy-library :deep(.q-expansion-item__container > .q-item) { min-height: 86px; padding: 1rem clamp(.7rem, 2vw, 1.5rem); background: #050505; color: #fff; }
+.giphy-library :deep(.q-item__section--avatar) { min-width: 0; }
+.giphy-library :deep(.q-item__section--side) { color: #fff; }
+.giphy-library :deep(.q-item__label--caption) { margin-top: .3rem; color: #ddd; }
+.giphy-library__title { font-size: clamp(1rem, 2vw, 1.3rem); font-weight: 800; }
+.giphy-library__brand { width: clamp(85px, 16vw, 145px); height: auto; object-fit: contain; }
+.giphy-library__body { display: grid; gap: 1rem; min-width: 0; padding: 1rem clamp(.85rem, 2vw, 1.35rem); }
+.giphy-library__body > .q-btn-group { justify-self: start; max-width: 100%; }
+.giphy-library__posts ul { padding: 0; }
+.giphy-library__posts li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; padding: .65rem 0; border-bottom: 1px solid var(--aito-ai-line); }
+.giphy-library__posts a { color: var(--aito-ai-accent); }
+.giphy-library__posts select { margin-inline-start: .5rem; color: inherit; background: var(--aito-ai-panel); border: 1px solid var(--aito-ai-line); padding: .45rem; border-radius: .5rem; }
 </style>

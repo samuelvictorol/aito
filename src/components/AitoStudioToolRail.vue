@@ -27,24 +27,24 @@ watch(() => props.active, revealActive, { flush: 'post' })
 
 <template>
   <div ref="rail" v-grab-scroll class="video-studio__generation-modes" role="group" aria-label="Escolher ferramenta de vídeo">
-    <button v-for="item in items" :key="item.id" class="video-studio__secondary" :class="{ 'video-studio__remake-button': item.id === 'remake' }"
+    <button v-for="item in items" :key="item.id"
       type="button" :aria-pressed="active === item.id" :disabled="disabled" @click="emit('select', item.id)">
-      <q-icon :name="item.icon" size="19px" /> {{ item.label }}
+      <q-icon :name="item.icon" size="18px" /> {{ item.label }}
       <q-tooltip v-if="item.description" :delay="450" anchor="bottom middle" self="top middle">{{ item.description }}</q-tooltip>
     </button>
   </div>
 </template>
 
 <style scoped>
-.video-studio__generation-modes { display: flex; align-items: center; gap: 7px; min-width: 0; margin: 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--aito-scrollbar-thumb, var(--aito-ai-line)) transparent; padding: 3px 7px 5px; scroll-padding-inline: 7px; border-radius: 999px; }
-.video-studio__generation-modes > button { display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 5px; min-height: 36px; padding: 6px 9px; border: 1px solid var(--aito-ai-line); border-radius: 999px; background: var(--aito-ai-panel); color: var(--aito-ai-text); font: inherit; font-weight: 690; white-space: nowrap; cursor: pointer; }
+.video-studio__generation-modes { display: flex; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--aito-scrollbar-thumb, var(--aito-ai-line)) transparent; padding: 0 3px 3px; scroll-padding-inline: 7px; border-radius: 999px; }
+.video-studio__generation-modes > button { display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 6px; min-height: 42px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--aito-ai-text); font: inherit; font-size: .875rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
+.video-studio__generation-modes > button:not(:disabled):hover { background: color-mix(in srgb, var(--aito-ai-text) 8%, transparent); }
 .video-studio__generation-modes > button:disabled { opacity: .55; cursor: default; }
 .video-studio__generation-modes > button:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: -2px; }
-.video-studio__generation-modes [aria-pressed=true] { border-color: var(--aito-ai-accent-strong); background: var(--aito-ai-accent-soft); color: var(--aito-ai-accent); }
-.video-studio__generation-modes .video-studio__remake-button { border-color: var(--aito-ai-purple-line); color: var(--aito-ai-purple); }
-.video-studio__generation-modes .video-studio__remake-button[aria-pressed=true] { background: var(--aito-ai-purple-soft); }
-:global(html[data-aito-ia-theme='dark'] .video-studio__generation-modes > button) { background:#24282c !important; color:#f1f4f3 !important; border-color:#53585c !important; }
-:global(html[data-aito-ia-theme='dark'] .video-studio__generation-modes > button[aria-pressed=true]) { background:#283c3a !important; color:#bdf6e3 !important; border-color:#58b39a !important; }
+.video-studio__generation-modes > button[aria-pressed=true]:is(button, :hover) { background: var(--aito-glass-purple, var(--aito-ai-purple-soft)); color: var(--aito-ai-purple); }
+@media (max-width: 600px) {
+  .video-studio__generation-modes > button { padding-inline: 10px; font-size: .78rem; }
+}
 @media (pointer: fine) {
   .video-studio__generation-modes, .video-studio__generation-modes > button:not(:disabled) { cursor: grab; user-select: none; }
   .video-studio__generation-modes.is-grabbing, .video-studio__generation-modes.is-grabbing > button:not(:disabled) { cursor: grabbing; }
