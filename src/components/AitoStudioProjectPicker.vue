@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { AITOIA_STUDIO_LIMIT, canRenewStudio } from 'src/services/aitoiaLocal'
+import AitoProjectZipActions from './AitoProjectZipActions.vue'
 
 const props = defineProps({
   projects: { type: Array, default: () => [] },
@@ -12,8 +13,12 @@ const props = defineProps({
   cloudState: { type: String, default: 'local' },
   drawer: Boolean,
   colored: Boolean,
+  studio: { type: String, required: true },
+  signedIn: Boolean,
+  highlightExport: Boolean,
+  missingMedia: Number,
 })
-const emit = defineEmits(['create', 'open', 'remove', 'renew'])
+const emit = defineEmits(['create', 'open', 'remove', 'renew', 'import', 'export', 'login'])
 const { isDark } = useAitoIATheme()
 const deleting = ref(false)
 const now = ref(Date.now())
@@ -34,7 +39,7 @@ const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || 
 <template>
   <div class="aito-projects" :class="{ 'aito-projects--drawer': drawer }">
     <div class="aito-projects__controls">
-      <div class="aito-projects__selector">
+      <div v-if="signedIn" class="aito-projects__selector">
         <span id="aito-project-list-title"><q-icon name="mdi-folder-multiple-outline" size="18px" /> Projetos · {{ projects.length }}/{{ AITOIA_STUDIO_LIMIT }}</span>
         <q-select v-if="colored" class="aito-projects__color-select" :model-value="activeProject" :options="projects"
           option-label="title" option-value="id" behavior="menu" :dark="isDark" outlined dense aria-label="Escolher projeto"
@@ -48,7 +53,11 @@ const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || 
           <option v-for="project in projects" :key="project.id" :value="project.id">{{ project.title }}</option>
         </select>
       </div>
-      <button type="button" :disabled="disabled || loading || atLimit" @click="emit('create')"><q-icon name="mdi-plus" size="19px" /> Novo projeto</button>
+      <button v-if="signedIn" type="button" :disabled="disabled || loading || atLimit" @click="emit('create')"><q-icon name="mdi-plus" size="19px" /> Novo projeto</button>
+      <button v-else type="button" @click="emit('login')"><q-icon name="mdi-login" size="19px" /> Entrar para salvar projetos</button>
+      <AitoProjectZipActions :studio="studio" :signed-in="signedIn" :disable-import="disabled || loading || atLimit"
+        :disable-export="disabled || loading || (signedIn && studio === 'marketing' && !activeId)"
+        :highlight-export="highlightExport" :missing-media="missingMedia" @login="emit('login')" @import="emit('import', $event)" @export="emit('export')" />
       <button v-if="activeProject" type="button" aria-label="Excluir projeto" :disabled="disabled || loading" @click="deleting = true"><q-icon name="mdi-delete-outline" size="20px" /></button>
     </div>
     <small v-if="atLimit">Exclua um projeto para criar ou importar outro.</small>
@@ -83,7 +92,8 @@ const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || 
 .aito-projects__controls button:disabled { opacity: .54; cursor: not-allowed; }
 .aito-projects__controls button:focus-visible, .aito-projects__controls select:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: 2px; }
 .aito-projects--drawer { gap: 9px; }
-.aito-projects--drawer .aito-projects__controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+.aito-projects--drawer .aito-projects__controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.aito-projects--drawer .aito-projects__controls:has([aria-label="Excluir projeto"]) { grid-template-columns: minmax(0, 1fr) auto auto; }
 .aito-projects--drawer .aito-projects__selector { display: grid; grid-column: 1 / -1; align-items: stretch; gap: 8px; }
 .aito-projects--drawer .aito-projects__selector > span { font-size: .9rem; }
 .aito-projects--drawer .aito-projects__controls select { width: 100%; padding-inline: 11px; }

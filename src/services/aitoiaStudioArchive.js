@@ -10,6 +10,7 @@ import { importStoryboard } from './aitoiaStoryboard.js'
 import { normalizeFactoryDraft } from './aitoContentFactory.js'
 import { maxStudioAudioBytes, soundComponentType } from './aitoiaStudioAudio.js'
 import { giphyAttribution } from './aitoiaGiphyAttribution.js'
+import { sceneFileStem } from './aitoiaMasterEdit.js'
 
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
 const artworkTypes = [...imageTypes, 'image/gif']
@@ -130,7 +131,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
       selectedKit: projectKit.filter(item => item.selected).map(item => item.id), imageId: images[manifest.selectedImage]?.id }
   }
   const format = videoFormats.find(item => item.label === manifest.aspectRatio)
-  if (!format || !Array.isArray(manifest.scenes) || !manifest.scenes.length) throw invalid()
+  if (!format || !Array.isArray(manifest.scenes)) throw invalid()
   const clips = (await Promise.all(rows(manifest.clips, 200).map(async (item, index) => {
     const attribution = giphyAttribution(item.attribution)
     return { originalId: item.id, id: uuid(), number: index + 1, kind: text(item.kind, 40), title: text(item.title, 80), expiresAt,
@@ -150,7 +151,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     if (typeof scene.clipId === 'string' && scene.clipId && !clipIds.has(scene.clipId)) clipIds.set(scene.clipId, uuid())
     const attribution = giphyAttribution(scene.attribution)
     const asset = attribution?.id ? undefined : await file(scene.media, [...artworkTypes, ...videoTypes])
-    return { id, heading: text(scene.heading, 140), caption: text(scene.caption, 500), file: asset,
+    return { id, heading: text(scene.heading, 140), caption: text(scene.caption, 500), file: asset, fileStem: sceneFileStem(scene.fileStem),
       duration: Number.isFinite(scene.duration) ? Math.max(.01, scene.duration) : 5,
       offset: Number.isFinite(scene.offset) ? Math.max(0, scene.offset) : 0,
       cut: Boolean(scene.cut), kind: text(scene.kind, 40), clipId: clipIds.get(scene.clipId), scriptId: scriptIds.get(scene.scriptId),
@@ -218,7 +219,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
       })) }
   }
   const storyboard = manifest.version >= 7 ? await importStoryboard(manifest.storyboard, name => file(name, imageTypes), componentIds) : null
-  return { title, formatId: format.id, projectColor: text(manifest.projectColor, 7), scenes, sceneId: scenes[0].id, masterAudioTracks,
+  return { title, formatId: format.id, projectColor: text(manifest.projectColor, 7), scenes, sceneId: scenes[0]?.id || '', masterAudioTracks,
     clips: clips.map(({ originalId: _id, ...clip }) => clip), selectedClipId: clips[0]?.id, components, componentTypes, remake,
     masterScript: text(manifest.plan?.master, 20000), sceneScripts, storyboard,
     factory: normalizeFactoryDraft(manifest.configuration?.factory),
@@ -228,7 +229,8 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     generateAudio: manifest.configuration?.generateAudio !== false,
     referenceModelId: text(manifest.configuration?.referenceModel, 80),
     narrationText: text(manifest.narration?.text, 12000), narration: await file(manifest.narration?.media, audioTypes),
-    recording: await file(recordingName, videoTypes, true), reference: await file(manifest.references?.video, videoTypes, false, manifest.references?.videoType),
+    recording: await file(recordingName, videoTypes, true), recordingStem: sceneFileStem(manifest.recordingStem),
+    reference: await file(manifest.references?.video, videoTypes, false, manifest.references?.videoType),
     codeBackground: await file(manifest.references?.codeBackground, artworkTypes),
     transitionClips: await Promise.all(rows(manifest.references?.transition, 2).map((name, index) => file(name, videoTypes, false, manifest.references?.transitionTypes?.[index]))),
     referenceImages: (await frames(manifest.references?.images, 10)).filter(Boolean), sourceFrames: (await frames(manifest.references?.keyframes, 8)).filter(Boolean) }

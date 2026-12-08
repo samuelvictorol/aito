@@ -53,10 +53,17 @@ html[data-aito-glass='admin'] {
 }
 
 html[data-aito-glass='studio'][data-aito-ia-theme='dark'] {
-  --glass-canvas: radial-gradient(ellipse at 10% 2%, #263432 0, transparent 45%), radial-gradient(ellipse at 98% 85%, #1b2b28 0, transparent 50%), linear-gradient(125deg, #101212, #181a1a 56%, #111413);
-  --glass-surface: linear-gradient(145deg, #2a2e2ef5, #1d2020ee);
-  --glass-control: linear-gradient(150deg, #414746b0, #262b2bf2);
-  --glass-float: linear-gradient(145deg, #383f3eea, #1a2020df);
+  --glass-ink: #f2f2f4;
+  --glass-muted: #bfc0c4;
+  --glass-accent: #d4d4da;
+  --glass-stroke: #ffffff35;
+  --glass-highlight: #ffffff26;
+  --glass-solid: #242427;
+  --glass-canvas: radial-gradient(ellipse at 12% 0%, #323235, transparent 46%), linear-gradient(140deg, #141415, #101011 74%, #1c1c1e);
+  --glass-surface: linear-gradient(145deg, #303033f2, #1b1b1df5 78%);
+  --glass-control: linear-gradient(175deg, #424245, #303033 49%, #29292c 52%, #252527);
+  --glass-float: linear-gradient(170deg, #3a3a3de8, #212123ef 70%);
+  --glass-dialog-shadow: 0 24px 60px -14px #000c, inset 0 1px 0 #ffffff24;
 }
 
 html[data-aito-glass] body { font-family: var(--glass-font); }

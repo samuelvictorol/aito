@@ -19,7 +19,7 @@ html, body {
 }
 ::-webkit-scrollbar-thumb {
   cursor: grab;
-  background: var(--aito-scrollbar-thumb, linear-gradient(135deg, #22c55e, #20b4be));
+  background: var(--aito-scrollbar-gradient, linear-gradient(135deg, #22c55e, #20b4be));
   border-radius: 999px;
 }
 

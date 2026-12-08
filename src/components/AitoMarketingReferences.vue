@@ -124,4 +124,14 @@ function useReference(item) {
 .marketing-refs__more { display: flex; margin: 16px auto 0; color: var(--aito-ai-accent); }
 .marketing-refs__dialog { width: min(650px, 94vw); color: var(--aito-ai-text); background: var(--aito-ai-panel); }
 .marketing-refs__dialog img { display: block; width: 100%; max-height: 65vh; object-fit: contain; }
+@media (max-width: 760px), (pointer: coarse) and (orientation: landscape) and (max-width: 960px) and (max-height: 500px) {
+  .marketing-refs__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .marketing-refs__info { padding: 8px; gap: 6px; }
+  .marketing-refs__info strong { font-size: .85rem; line-height: 1.3; overflow-wrap: anywhere; }
+  .marketing-refs__info p { display: none; }
+  .marketing-refs__tags { gap: 4px; }
+  .marketing-refs__tags button { max-width: 100%; padding: 3px 6px; font-size: .69rem; overflow-wrap: anywhere; }
+  .marketing-refs__actions .q-btn { min-height: 36px; padding-inline: 3px; font-size: .75rem; line-height: 1.2; }
+  .marketing-refs__actions :deep(.q-icon) { font-size: 16px; margin-right: 4px; }
+}
 </style>

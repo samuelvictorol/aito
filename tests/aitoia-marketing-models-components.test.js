@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { marketingImageModelOptions } from '../src/services/aitoiaMarketingModels.js'
+import { marketingImageModelOptions, resolveMarketingModel } from '../src/services/aitoiaMarketingModels.js'
 import { marketingComponentGroups, marketingComponentType, isMarketingProjectComponent } from '../src/services/aitoiaMarketingComponents.js'
 import { exportMarketingProject, readStudioProject } from '../src/services/aitoiaStudioArchive.js'
 
@@ -30,6 +30,19 @@ test('predefined marketing project groups include logo, typography, product and 
     assert.ok(group.description.length > 10 && group.textPlaceholder.length > 10)
   }
   assert.equal(marketingComponentType('tipo inexistente'), 'Marca')
+})
+
+test('new marketing projects prefer available Ads Studio even after a partial catalog and preserve a saved choice', () => {
+  const ads = { id: 'higgsfield/ads-studio/v1.0', familyId: 'ads-studio', familyLabel: 'Ads Studio', label: 'Imagem', estimatedAitoTokensPerImage: 600 }
+  const options = marketingImageModelOptions({ imageModels: [ads], openaiEstimatedAitoTokensByFormat: { feed: 100 } }, 'feed')
+  assert.equal(resolveMarketingModel(marketingImageModelOptions(null, 'feed')), undefined)
+  assert.equal(resolveMarketingModel(options).id, ads.id)
+  assert.equal(resolveMarketingModel(options, 'modelo-antigo').id, ads.id)
+  assert.equal(resolveMarketingModel(options, 'openai').id, 'openai')
+  const partial = marketingImageModelOptions({ openaiAvailable: true }, 'feed')
+  assert.equal(resolveMarketingModel(partial, ads.id).id, 'openai')
+  assert.equal(resolveMarketingModel(options, ads.id).id, ads.id)
+  assert.equal(resolveMarketingModel(marketingImageModelOptions({ openaiAvailable: false }, 'feed')), undefined)
 })
 
 test('marketing ZIP preserves populated builtin groups, font names, multiple image references and selection state', async () => {

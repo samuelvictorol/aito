@@ -4,6 +4,13 @@ export function normalizeSceneVolume(value) {
 
 export const maxMasterAudioTracks = 12
 
+export function sceneFileStem(value) {
+  return typeof value === 'string'
+    ? value.replace(/\.(?:mp4|m4v|mov|webm|avi|mkv|3gp|png|jpe?g|gif|webp|avif)$/i, '')
+      .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '_').trim().slice(0, 110).replace(/^[. ]+|[. ]+$/g, '')
+    : ''
+}
+
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 

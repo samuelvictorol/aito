@@ -76,12 +76,6 @@
 :root[data-aito-ia-theme='light'] .q-menu:not(.q-menu--dark) { color: var(--aito-ai-text); background: var(--aito-ai-panel); }
 :root[data-aito-ia-theme='light'] .aito-ai-theme ::selection { background: #b4ead6; color: #12372c; }
 
-:root[data-aito-ia-theme='dark'] {
-  --aito-scrollbar-thumb: var(--aito-ai-accent-strong);
-  --aito-scrollbar-track: var(--aito-ai-surface);
-  scrollbar-color: var(--aito-scrollbar-thumb) var(--aito-scrollbar-track);
-}
-
 :root[data-aito-ia-theme='dark'] .aito-ai-theme :is(.text-primary, .text-teal-3, .text-teal-4, .text-teal-7, .text-teal-8) { color: var(--aito-ai-accent) !important; }
 :root[data-aito-ia-theme='dark'] .aito-ai-theme :is(.text-purple-3, .text-purple-4) { color: var(--aito-ai-purple) !important; }
 :root[data-aito-ia-theme='dark'] .aito-ai-theme .text-amber-4 { color: var(--aito-ai-gold) !important; }
@@ -97,28 +91,41 @@
 :root[data-aito-glass='studio'][data-aito-ia-theme] .aito-ai-theme,
 :root[data-aito-glass='studio'][data-aito-ia-theme='light'] .aito-ai-theme-inverse {
   --aito-ai-font: -apple-system, BlinkMacSystemFont, 'Inter', 'Geist', system-ui, sans-serif;
-  --aito-glass-canvas: radial-gradient(ellipse at 15% 7%, #28312f 0, transparent 44%), radial-gradient(ellipse at 83% 82%, #202925 0, transparent 48%), linear-gradient(135deg, #101212, #191b1c 52%, #101213);
-  --aito-glass-sidebar: radial-gradient(ellipse at 0 102%, #273d34 0, transparent 52%), linear-gradient(160deg, #303638ed, #1b2022f7 65%);
-  --aito-glass-surface: linear-gradient(145deg, #353a3de8, #222729ef 75%);
-  --aito-glass-card: linear-gradient(142deg, #363c3de8, #282c2fef);
-  --aito-glass-lavender: linear-gradient(142deg, #40374ae8, #282c2fef);
-  --aito-glass-control: linear-gradient(150deg, #41474b, #303637 74%);
-  --aito-glass-input: linear-gradient(150deg, #2b3133ed, #1f2526e8);
-  --aito-glass-accent: linear-gradient(160deg, #4ed9b3, #82e8c6 32%, #61d4b0);
-  --aito-glass-selected: linear-gradient(150deg, #285345, #204338 80%);
-  --aito-glass-purple: linear-gradient(150deg, #493a5a, #382d47 85%);
-  --aito-glass-gold: linear-gradient(160deg, #56482d, #392f20 80%);
-  --aito-glass-float: linear-gradient(135deg, #414d4de8, #252d2feb 75%);
-  --aito-glass-footer: linear-gradient(132deg, #204139d9, #252d2fe8 57%, #245144e5);
-  --aito-glass-sheet: linear-gradient(146deg, #343b3ef2, #22282ae8 80%);
-  --aito-glass-stroke: #aab9b338;
+  --aito-glass-canvas: var(--glass-canvas);
+  --aito-glass-sidebar: linear-gradient(155deg, #313134f5, #202022fc 52%, #18181a);
+  --aito-glass-surface: linear-gradient(145deg, #29292ce8, #1d1d1ff5 74%);
+  --aito-glass-card: linear-gradient(142deg, #333336ed, #262628f2);
+  --aito-glass-lavender: var(--aito-glass-card);
+  --aito-glass-control: linear-gradient(174deg, #424246, #343437 48%, #2c2c2e 52%, #29292c);
+  --aito-glass-input: linear-gradient(150deg, #242427, #19191bf2);
+  --aito-glass-accent: linear-gradient(150deg, #cbf3e3, #88dcbf 78%);
+  --aito-glass-selected: linear-gradient(160deg, #49494e, #323235 74%);
+  --aito-glass-purple: var(--aito-glass-selected);
+  --aito-glass-gold: var(--aito-glass-control);
+  --aito-glass-float: linear-gradient(165deg, #39393ce8, #212123ee 74%);
+  --aito-glass-footer: var(--aito-glass-float);
+  --aito-glass-sheet: linear-gradient(150deg, #303033f5, #1b1b1df9 80%);
+  --aito-glass-stroke: #ffffff28;
   --aito-glass-rim: inset 0 1px 1px #ffffff24, inset 0 -1px 1px #00000039;
   --aito-glass-shadow: 0 6px 18px #00000036, var(--aito-glass-rim);
   --aito-glass-control-shadow: 0 3px 7px #0003, var(--aito-glass-rim);
   --aito-glass-elevation: 0 12px 35px #0006, inset 0 1px 1px #ffffff3b, inset 0 0 0 1px #ffffff0b;
-  --aito-ai-line: #525b5c;
-  --aito-ai-muted: #c3cbca;
-  --aito-ai-text: #f2f5f4;
+  --aito-ai-line: #525256;
+  --aito-ai-muted: #bababe;
+  --aito-ai-text: #f2f2f4;
+}
+:root[data-aito-glass='studio'][data-aito-palette='dark'],
+:root[data-aito-glass='studio'][data-aito-palette='dark'] .aito-ai-theme {
+  --aito-ai-accent: #d2d2d6;
+  --aito-ai-accent-strong: #b6b6bb;
+  --aito-ai-accent-soft: #323235;
+  --aito-ai-purple: #dedee2;
+  --aito-ai-purple-soft: #2d2d30;
+  --aito-ai-purple-line: #555559;
+  --aito-ai-gold: #d8d8da;
+  --aito-ai-gold-soft: #303032;
+  --aito-ai-gold-line: #535356;
+  --aito-ai-gold-gradient: linear-gradient(145deg, #e4e4e7, #b7b7bc);
 }
 :root[data-aito-glass='studio'][data-aito-ia-theme='light'],
 :root[data-aito-glass='studio'][data-aito-ia-theme='light'] .aito-ai-theme,
@@ -150,12 +157,21 @@
 /* Keep light/dark semantics for native controls and use the chosen palette
    for tinted materials, including dialogs mounted outside the workspace. */
 :root[data-aito-palette='light'] {
+  --aito-scrollbar-highlight: #56ae94;
+  --aito-scrollbar-thumb: #387f71;
+  --aito-scrollbar-track: #dceee8;
   --aito-texture: repeating-linear-gradient(115deg, transparent 0 19px, #ffffff30 19px 20px);
 }
 :root[data-aito-palette='dark'] {
+  --aito-scrollbar-highlight: #88888e;
+  --aito-scrollbar-thumb: #626267;
+  --aito-scrollbar-track: #1c1c1e;
   --aito-texture: repeating-linear-gradient(45deg, transparent 0 8px, #ffffff04 8px 9px);
 }
 :root[data-aito-palette='blue'] {
+  --aito-scrollbar-highlight: #6b9ecb;
+  --aito-scrollbar-thumb: #476f99;
+  --aito-scrollbar-track: #e1eef9;
   --aito-palette-accent: #15558a;
   --aito-palette-strong: #2774b0;
   --aito-palette-tint: #b5daf5;
@@ -165,6 +181,9 @@
   --aito-texture: radial-gradient(circle at 2px 2px, #456f9a1c 1px, transparent 1.5px) 0 0 / 16px 16px;
 }
 :root[data-aito-palette='pink'] {
+  --aito-scrollbar-highlight: #c485a2;
+  --aito-scrollbar-thumb: #9b5275;
+  --aito-scrollbar-track: #f7e6ed;
   --aito-palette-accent: #86335e;
   --aito-palette-strong: #ad4e79;
   --aito-palette-tint: #efc4d6;
@@ -173,8 +192,20 @@
   --aito-palette-muted: #745967;
   --aito-texture: repeating-linear-gradient(0deg, #a756780b 0 1px, transparent 1px 20px), repeating-linear-gradient(90deg, #a756780b 0 1px, transparent 1px 20px);
 }
-:root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink']),
-:root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink']) .aito-ai-theme {
+:root[data-aito-palette='lilac'] {
+  --aito-palette-accent: #614389;
+  --aito-palette-strong: #7758a2;
+  --aito-palette-tint: #d8c9ef;
+  --aito-palette-mist: #f8f4fd;
+  --aito-palette-text: #342640;
+  --aito-palette-muted: #695c78;
+  --aito-texture: repeating-linear-gradient(135deg, transparent 0 23px, #8865ab10 23px 24px);
+  --aito-scrollbar-highlight: #a78cc6;
+  --aito-scrollbar-thumb: #765998;
+  --aito-scrollbar-track: #eee7f7;
+}
+:root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink'],[data-aito-palette='lilac']),
+:root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink'],[data-aito-palette='lilac']) .aito-ai-theme {
   --aito-ai-bg: var(--aito-palette-mist);
   --aito-ai-text: var(--aito-palette-text);
   --aito-ai-muted: var(--aito-palette-muted);
@@ -208,6 +239,24 @@
   --glass-ink: var(--aito-ai-text);
 }
 
+/* Native scrollbars also reach dialogs mounted directly under body. */
+:root[data-aito-palette] {
+  --aito-scrollbar-gradient: linear-gradient(135deg, var(--aito-scrollbar-highlight), var(--aito-scrollbar-thumb));
+  scrollbar-color: var(--aito-scrollbar-thumb) var(--aito-scrollbar-track);
+}
+:root[data-aito-palette] :is(.aito-trending__rail,.video-studio__composer-fields,.model-pricing__scroll) {
+  scrollbar-color: var(--aito-scrollbar-thumb) var(--aito-scrollbar-track);
+}
+:root[data-aito-palette] .q-scrollarea__thumb { background: var(--aito-scrollbar-gradient); }
+@supports selector(::-webkit-scrollbar) {
+  :root[data-aito-palette],
+  :root[data-aito-palette] :is(.studio-drawer-scroll,.aito-trending__rail,.video-studio__master-actions,.video-studio__generation-modes,.video-studio__composer-fields,.style-guide__grid,.storyboard__scene-strip,.storyboard__results-list,.storyboard__style-strip,.factory-references__gallery,.model-pricing__scroll) {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+  :root[data-aito-palette]::-webkit-scrollbar, :root[data-aito-palette] ::-webkit-scrollbar { height: 7px; width: 7px; }
+}
+
 /* Space and hierarchy. Keep the media viewports and their dimensions intact. */
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio,.video-studio,.marketing) {
   background: var(--aito-texture, linear-gradient(transparent, transparent)), var(--aito-glass-canvas);
@@ -229,13 +278,36 @@
 }
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__drawer-content,.marketing__drawer-content) {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-height: 0; overflow: hidden;
-  padding-inline: 14px; gap: 10px;
+  padding: max(10px,env(safe-area-inset-top)) 12px max(8px,env(safe-area-inset-bottom)); gap: 6px;
 }
 .studio-drawer-scroll {
-  display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto;
   overscroll-behavior-y: contain; padding: 2px 4px 6px 2px; scrollbar-width: thin;
 }
 .studio-drawer-scroll > * { flex: none; }
+@media (min-width: 901px) {
+  /* QDrawer puts the custom class on its inner scroller. The outer aside
+     must stay clear for the workspace texture to show through both corners. */
+  :root[data-aito-glass='studio'] :is(.video-studio,.marketing) .q-drawer--left {
+    background: transparent; border: 0;
+  }
+  :root[data-aito-glass='studio'] :is(.video-studio__drawer,.marketing__drawer).q-drawer__content {
+    overflow: hidden; border-radius: 0 24px 24px 0;
+  }
+}
+:root[data-aito-glass='studio'] :is(.video-studio__drawer-section,.marketing__drawer-section) { gap: 8px; padding-bottom: 10px; }
+:root[data-aito-glass='studio'] :is(.video-studio__drawer-footer,.marketing__drawer-footer) {
+  margin: 0; padding-top: 5px; gap: 2px; border-top: 1px solid var(--aito-ai-line);
+}
+:root[data-aito-glass='studio'] :is(.video-studio__drawer-footer,.marketing__drawer-footer) > .q-btn {
+  min-height: 34px; font-size: .8rem; padding-block: 2px;
+}
+:root[data-aito-glass='studio'] :is(.video-studio__drawer-footer,.marketing__drawer-footer) .aito-about-links {
+  grid-template-columns: auto auto; gap: 6px;
+}
+:root[data-aito-glass='studio'] :is(.video-studio__drawer-footer,.marketing__drawer-footer) .aito-about-link {
+  min-height: 34px; padding: 2px 4px; font-size: .78rem;
+}
 @media (max-width: 900px) {
   html:has(:is(.video-studio,.marketing)) { overscroll-behavior-x: contain; }
 }
@@ -243,10 +315,6 @@
   :root[data-aito-glass='studio'] :is(.video-studio__drawer-content,.marketing__drawer-content) {
     padding-block: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom)); gap: 4px;
   }
-  :root[data-aito-glass='studio'] :is(.video-studio__drawer-footer,.marketing__drawer-footer) {
-    grid-template-columns: 1fr 1fr; align-items: center; gap: 4px;
-  }
-  :root[data-aito-glass='studio'] :is(.video-studio__drawer-footer,.marketing__drawer-footer) .aito-about-links { display: contents; }
 }
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__main,.marketing__main) { padding-top: clamp(18px,2.1vw,32px); }
 :root[data-aito-glass='studio'][data-aito-ia-theme]:has(.aito-install-button--workspace) :is(.video-studio__main,.marketing__main) { padding-top: clamp(58px, 4.4vw, 70px); }
@@ -396,6 +464,14 @@
   border-radius: 17px;
   box-shadow: var(--aito-glass-elevation);
 }
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.q-menu.q-dark,.q-menu--dark,.video-studio-tool-menu) {
+  color: var(--aito-ai-text); background: var(--aito-glass-sheet); border-color: var(--aito-glass-stroke);
+}
+:root[data-aito-glass='studio'][data-aito-palette='dark'] .video-studio-tool-menu__item.q-item--active {
+  color: var(--aito-ai-text); background: var(--aito-glass-selected);
+}
+:root[data-aito-glass='studio'][data-aito-palette='dark'] .aito-trending { background: var(--aito-ai-bg); }
+:root[data-aito-glass='studio'][data-aito-palette='dark'] .aito-trending summary { background: var(--aito-glass-surface); }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .project-scenes { border-radius: 24px; background: var(--aito-glass-sheet); box-shadow: var(--aito-glass-elevation); }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .project-scenes__launcher { border-radius: 999px; border-color: var(--aito-glass-stroke); background: var(--aito-glass-control); box-shadow: var(--aito-glass-control-shadow); }
 

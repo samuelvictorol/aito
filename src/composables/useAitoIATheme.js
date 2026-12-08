@@ -11,6 +11,7 @@ export const themeOptions = [
   { value: 'light', label: 'Verde', color: '#54bb92' },
   { value: 'blue', label: 'Azul', color: '#4a9bdb' },
   { value: 'pink', label: 'Rosa', color: '#df83aa' },
+  { value: 'lilac', label: 'Lilás', color: '#b397dc' },
   { value: 'dark', label: 'Preto', color: '#25272a' },
 ]
 const validTheme = value => themeOptions.some(option => option.value === value)

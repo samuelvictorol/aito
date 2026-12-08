@@ -4,14 +4,16 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 const props = defineProps({
   modelValue: Boolean,
   showLauncher: { type: Boolean, default: true },
+  canEditScene: Boolean,
   clips: { type: Array, default: () => [] },
   disabled: Boolean,
   signedIn: Boolean,
 })
-const emit = defineEmits(['update:modelValue', 'select', 'use', 'add', 'save', 'variation', 'download', 'recover', 'remove', 'rename', 'cut-mp4', 'adjust-mp4'])
+const emit = defineEmits(['update:modelValue', 'select', 'use', 'add', 'save', 'variation', 'download', 'recover', 'remove', 'rename', 'cut-mp4', 'adjust-mp4', 'edit-scene'])
 const launcher = ref(null)
-const cutter = ref(null)
+const editor = ref(null)
 const adjuster = ref(null)
+const mp4ToolsOpen = ref(false)
 const panel = ref(null)
 const openRows = shallowRef(new Set())
 const editingId = ref('')
@@ -20,7 +22,7 @@ const posters = shallowRef(new Map())
 const playbackErrors = shallowRef(new Map())
 const posterLimit = ref(10)
 const launcherPosition = ref(null)
-const cutterPosition = ref(null)
+const editorPosition = ref(null)
 const adjusterPosition = ref(null)
 const panelPosition = ref(null)
 const dragging = ref('')
@@ -109,7 +111,7 @@ function moveDrag(event) {
   dragging.value = pointer.target
   const position = withinViewport(pointer.element, pointer.left + dx, pointer.top + dy)
   if (pointer.target === 'panel') panelPosition.value = position
-  else if (pointer.target === 'cutter') cutterPosition.value = position
+  else if (pointer.target === 'editor') editorPosition.value = position
   else if (pointer.target === 'adjuster') adjusterPosition.value = position
   else launcherPosition.value = position
 }
@@ -119,15 +121,19 @@ function finishDrag(event) {
   pointer = null
   dragging.value = ''
 }
-function activateLauncher(event, action = false) {
+function activateLauncher(event, action) {
   if (ignoreClick && event.detail > 0) { ignoreClick = false; return }
-  if (action === 'adjust') emit('adjust-mp4')
-  else if (action) emit('cut-mp4')
+  if (action === 'tools') mp4ToolsOpen.value = true
+  else if (action === 'edit') emit('edit-scene')
   else setOpen(!props.modelValue)
+}
+function chooseMp4(action) {
+  mp4ToolsOpen.value = false
+  emit(action)
 }
 function resize() {
   mobile.value = window.innerWidth <= 650
-  for (const [button, position] of [[launcher, launcherPosition], [cutter, cutterPosition], [adjuster, adjusterPosition]]) {
+  for (const [button, position] of [[launcher, launcherPosition], [editor, editorPosition], [adjuster, adjusterPosition]]) {
     if (!position.value || !button.value) continue
     const { left, top } = button.value.getBoundingClientRect()
     position.value = withinViewport(button.value, left, top)
@@ -248,16 +254,16 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <button v-if="showLauncher && !modelValue" ref="adjuster" type="button" class="project-scenes__launcher project-scenes__adjuster aito-ai-theme"
-      :class="{ 'is-dragging': dragging === 'adjuster' }" :style="adjusterPosition" :disabled="disabled" aria-label="Ajustar MP4. Arraste para mover o botão."
+      :class="{ 'is-dragging': dragging === 'adjuster' }" :style="adjusterPosition" :disabled="disabled" aria-label="Ajustar MP4" aria-haspopup="dialog"
       @pointerdown="beginDrag($event, 'adjuster')" @pointermove="moveDrag" @pointerup="finishDrag" @pointercancel="finishDrag"
-      @lostpointercapture="finishDrag" @click="activateLauncher($event, 'adjust')">
-      <q-icon name="mdi-crop" size="20px" /><span>Ajustar MP4</span>
+      @lostpointercapture="finishDrag" @click="activateLauncher($event, 'tools')">
+      <span class="project-scenes__tools-icon"><q-icon name="mdi-crop" size="19px" /><q-icon name="mdi-content-cut" size="12px" /></span><span>Ajustar MP4</span>
     </button>
-    <button v-if="showLauncher && !modelValue" ref="cutter" type="button" class="project-scenes__launcher project-scenes__cutter aito-ai-theme"
-      :class="{ 'is-dragging': dragging === 'cutter' }" :style="cutterPosition" :disabled="disabled" aria-label="Recortar MP4. Arraste para mover o botão."
-      @pointerdown="beginDrag($event, 'cutter')" @pointermove="moveDrag" @pointerup="finishDrag" @pointercancel="finishDrag"
-      @lostpointercapture="finishDrag" @click="activateLauncher($event, true)">
-      <q-icon name="mdi-content-cut" size="20px" /><span>Recortar MP4</span>
+    <button v-if="showLauncher && !modelValue && canEditScene" ref="editor" type="button" class="project-scenes__launcher project-scenes__editor aito-ai-theme"
+      :class="{ 'is-dragging': dragging === 'editor' }" :style="editorPosition" :disabled="disabled"
+      @pointerdown="beginDrag($event, 'editor')" @pointermove="moveDrag" @pointerup="finishDrag" @pointercancel="finishDrag"
+      @lostpointercapture="finishDrag" @click="activateLauncher($event, 'edit')">
+      <q-icon name="mdi-movie-edit-outline" size="20px" /><span>Editar cena</span>
     </button>
     <button v-if="showLauncher" ref="launcher" type="button" class="project-scenes__launcher aito-ai-theme" :class="{ 'is-dragging': dragging === 'launcher' }"
       :style="launcherPosition" :aria-expanded="modelValue" aria-controls="project-scenes-dialog" aria-haspopup="dialog" aria-label="Cenas do projeto. Arraste para mover o botão."
@@ -307,14 +313,28 @@ onBeforeUnmount(() => {
       </div>
     </section>
   </Teleport>
+  <q-dialog v-model="mp4ToolsOpen" aria-labelledby="master-mp4-tools-title">
+    <q-card class="project-scenes__tools-dialog aito-ai-theme">
+      <q-card-section class="row items-center justify-between"><h2 id="master-mp4-tools-title">Ajustar MP4</h2><q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar" /></q-card-section>
+      <q-list>
+        <q-item clickable :disable="disabled" @click="chooseMp4('adjust-mp4')"><q-item-section avatar><q-icon name="mdi-crop" /></q-item-section><q-item-section><q-item-label>Ajustar enquadramento</q-item-label><q-item-label caption>Alterar o zoom e a área visível do vídeo.</q-item-label></q-item-section></q-item>
+        <q-item clickable :disable="disabled" @click="chooseMp4('cut-mp4')"><q-item-section avatar><q-icon name="mdi-content-cut" /></q-item-section><q-item-section><q-item-label>Recortar MP4</q-item-label><q-item-label caption>Escolher o início e o fim do trecho.</q-item-label></q-item-section></q-item>
+      </q-list>
+    </q-card>
+  </q-dialog>
 </template>
 
 <style scoped>
 .project-scenes__launcher { position: fixed; z-index: 2300; right: 24px; bottom: max(14px, env(safe-area-inset-bottom)); display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; max-width: calc(100vw - 16px); padding: 11px 16px; border: 1px solid var(--aito-ai-line); border-radius: 16px; background: var(--aito-ai-surface); color: var(--aito-ai-text); box-shadow: 0 8px 30px var(--aito-ai-shadow); font: inherit; font-size: .85rem; font-weight: 700; cursor: grab; touch-action: none; user-select: none; }
 .project-scenes__launcher b { display: grid; place-items: center; min-width: 25px; height: 25px; padding: 0 5px; border: 1px solid var(--aito-ai-line); border-radius: 8px; color: var(--aito-ai-accent); background: var(--aito-ai-raised); font-size: .72rem; }
 .project-scenes__launcher.is-dragging,.project-scenes.is-dragging .project-scenes__header { cursor: grabbing; }
-.project-scenes__launcher.project-scenes__cutter { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px); color: var(--aito-ai-purple); border-color: var(--aito-ai-purple-line); }
-.project-scenes__launcher.project-scenes__adjuster { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 116px); color: var(--aito-ai-accent); border-color: var(--aito-ai-accent-strong); }
+.project-scenes__launcher.project-scenes__adjuster { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 56px); }
+.project-scenes__launcher.project-scenes__editor { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 112px); }
+.project-scenes__tools-icon { position:relative; display:inline-flex; width:25px; align-items:center; }
+.project-scenes__tools-icon .q-icon:last-child { position:absolute; right:0; bottom:-2px; border-radius:3px; background:var(--aito-ai-panel); }
+.project-scenes__tools-dialog { width:min(400px, 100%); padding-bottom:10px; color:var(--aito-ai-text); background:var(--aito-ai-panel); }
+.project-scenes__tools-dialog h2 { margin:0; font:inherit; font-size:1.1rem; font-weight:700; }
+.project-scenes__tools-dialog .q-item__label--caption { color:var(--aito-ai-muted); }
 .project-scenes { position: fixed; z-index: 2800; top: max(85px, 8dvh); right: 24px; display: flex; flex-direction: column; width: min(690px, calc(100vw - 32px)); max-height: calc(100dvh - 112px); overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 21px; outline: none; color: var(--aito-ai-text); background: var(--aito-ai-surface); box-shadow: 0 20px 70px var(--aito-ai-shadow); }
 .project-scenes__header { display: flex; flex: none; justify-content: space-between; align-items: center; gap: 15px; padding: 18px 20px; border-bottom: 1px solid var(--aito-ai-line); background: var(--aito-ai-panel); cursor: grab; touch-action: none; user-select: none; }
 .project-scenes__eyebrow { font-size: .58rem; letter-spacing: .13em; font-weight: 700; color: var(--aito-ai-muted); }

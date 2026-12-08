@@ -17,6 +17,25 @@ test('restores animated GIFs as components and as the code-scene background', as
 const png = new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+rLf0AAAAASUVORK5CYII=', 'base64')], { type: 'image/png' })
 const zip = (project, files = []) => zipAitoIAFiles([{ name: 'projeto.json', blob: new Blob([JSON.stringify(project)]) }, ...files])
 
+test('a video project can be exported and restored before adding its first scene', async () => {
+  const draft = { format: 'aitoia-video', version: 8, title: 'Meu rascunho', aspectRatio: '9:16', scenes: [] }
+  const restored = await readStudioProject(await zip(draft), 'video')
+  assert.deepEqual(restored.scenes, [])
+  assert.equal(restored.sceneId, '')
+  assert.equal(restored.title, draft.title)
+  await assert.rejects(readStudioProject(await zip({ ...draft, scenes: null }), 'video'), /ZIP precisa conter/)
+})
+
+test('two scenes sharing a source retain independent download names after restoring a ZIP', async () => {
+  const path = 'midias/original.png'
+  const manifest = { format: 'aitoia-video', version: 8, aspectRatio: '16:9', recordingStem: 'Prévia final.mp4',
+    scenes: [{ media: path, fileStem: 'Flor roxa.png' }, { media: path, fileStem: 'Pétalas/azuis' }, { media: path }] }
+  const project = await readStudioProject(await zip(manifest, [{ name: path, blob: png }]), 'video')
+  assert.deepEqual(project.scenes.map(scene => scene.fileStem), ['Flor roxa', 'Pétalas_azuis', ''])
+  assert.equal(project.recordingStem, 'Prévia final')
+  for (const scene of project.scenes) assert.deepEqual(await scene.file.arrayBuffer(), await png.arrayBuffer())
+})
+
 test('video archives v8 retain scene aspect, mute/gain and linked audio timing', async () => {
   const path = 'midias/audio.wav'
   const wav = new Blob(['RIFF0000WAVEfmt '], { type: 'audio/wav' })

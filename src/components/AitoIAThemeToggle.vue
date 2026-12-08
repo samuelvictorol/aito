@@ -22,8 +22,11 @@ const { theme, setTheme } = useAitoIATheme()
 .aito-theme-toggle__label { display:flex; align-items:center; gap:6px; font-size:.8rem; font-weight:650; }
 .aito-theme-toggle__label .q-icon { color:var(--aito-ai-accent); }
 .aito-theme-toggle__choices { display:flex; }
-.aito-theme-toggle__choices button { display:grid; place-items:center; width:40px; height:44px; background:none; border:0; padding:0; border-radius:50%; color:#101820; cursor:pointer; }
-.aito-theme-toggle__swatch { width:25px; height:25px; display:grid; place-items:center; background:var(--swatch); border:1px solid #80808080; border-radius:50%; }
+.aito-theme-toggle__choices button { display:grid; place-items:center; width:34px; height:34px; background:none; border:0; padding:0; border-radius:50%; color:#101820; cursor:pointer; }
+.aito-theme-toggle__swatch { width:21px; height:21px; display:grid; place-items:center; background:var(--swatch); border:1px solid #80808080; border-radius:50%; }
+@media (pointer: coarse) {
+  .aito-theme-toggle__choices button { width:36px; height:38px; }
+}
 button[aria-pressed='true'] .aito-theme-toggle__swatch { outline:2px solid var(--aito-ai-text); outline-offset:2px; }
 button:last-child .aito-theme-toggle__swatch { color:#fff; }
 button:focus-visible { outline:2px solid var(--aito-ai-accent); }

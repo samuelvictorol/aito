@@ -11,7 +11,14 @@ const familyUse = {
 
 const knownPrice = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
 
+export function resolveMarketingModel(options, preference) {
+  const available = options.filter(option => !option.disable)
+  return available.find(option => option.id === preference) ||
+    available.find(option => option.familyId === 'ads-studio') || available[0]
+}
+
 export function marketingImageModelOptions(catalog, formatId) {
+  if (!catalog) return []
   const openai = {
     id: 'openai', label: `OpenAI · ${catalog?.model || 'GPT Image'}`,
     description: 'Peças de marketing com instruções detalhadas, layout, textos e referências visuais.',
@@ -24,7 +31,7 @@ export function marketingImageModelOptions(catalog, formatId) {
       : 'Gere conceitos visuais a partir de uma descrição.')
     const references = model.minReferences > 0 ? `Requer ${model.minReferences} ou mais referências.`
       : model.maxReferences > 0 ? `Até ${model.maxReferences} referências.` : 'Geração a partir de texto.'
-    return { id: model.id, label: `${model.familyLabel} · ${model.label}`, description: `${use} ${references}`,
+    return { id: model.id, familyId: model.familyId, label: `${model.familyLabel} · ${model.label}`, description: `${use} ${references}`,
       estimatedAitoTokensPerImage: knownPrice(model.estimatedAitoTokensPerImage) }
   })
   return [openai, ...models].sort((a, b) => Number(Boolean(a.disable)) - Number(Boolean(b.disable)) ||
