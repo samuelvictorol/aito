@@ -48,7 +48,7 @@ watch(opened, value => {
 </script>
 
 <template>
-  <q-dialog v-model="opened" aria-labelledby="model-gallery-title">
+  <q-dialog v-model="opened" :maximized="$q.screen.lt.sm" aria-labelledby="model-gallery-title">
     <q-card class="model-gallery aito-ai-theme">
       <header class="model-gallery__header">
         <div>
@@ -57,54 +57,56 @@ watch(opened, value => {
         </div>
         <q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar catálogo" />
       </header>
-      <q-expansion-item label="Filtros" icon="mdi-filter-variant" class="model-gallery__filter-panel">
-      <div class="model-gallery__filters">
-        <label class="model-gallery__search"><q-icon name="mdi-magnify" size="21px" />
-          <input v-model="search" type="search" placeholder="Buscar modelo, fabricante ou recurso" aria-label="Buscar no catálogo de modelos" />
-        </label>
-        <label class="model-gallery__price-filter">Preço inicial máximo (AitoTokens/s)
-          <input v-model="maxPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="Sem limite" />
-        </label>
-        <label class="model-gallery__price-filter">Ordenar por
-          <select v-model="priceOrder">
-            <option value="asc">Menor preço</option><option value="desc">Maior preço</option>
-          </select>
-        </label>
-      </div>
-      <div class="model-gallery__tags" role="group" aria-label="Filtrar por especialidade">
-        <q-chip v-for="tag in videoModelTagOptions" :key="tag.id" clickable :selected="selectedTags.includes(tag.id)" :color="selectedTags.includes(tag.id) ? tag.color : undefined" :text-color="selectedTags.includes(tag.id) ? 'white' : undefined" :outline="!selectedTags.includes(tag.id)" :aria-pressed="selectedTags.includes(tag.id)" @click="toggleTag(tag.id)">{{ tag.label }}</q-chip>
-      </div>
-      </q-expansion-item>
-      <div ref="results" class="model-gallery__scroll">
-        <p v-if="loading && !cards.length" role="status">Carregando modelos…</p>
-        <div v-else-if="error && !cards.length" role="status">{{ error }} <q-btn flat no-caps label="Tentar novamente" @click="emit('retry')" /></div>
-        <p v-else-if="!visibleCards.length" role="status">Nenhum modelo encontrado.</p>
-        <div v-else class="model-gallery__grid">
-          <article v-for="card in visibleCards" :key="card.id" class="model-gallery__card">
-            <AitoVideoModelPreview :files="card.preview" :type="card.type" :fallback-position="card.poster" />
-            <div class="model-gallery__info">
-              <small>{{ card.maker }}</small><h3>{{ card.label }}</h3><p>{{ card.summary }}</p>
-              <div v-if="card.tags?.length" class="model-gallery__card-tags"><q-badge v-for="tag in card.tags" :key="tag.id" :color="tag.color" :label="tag.label" /></div>
-              <strong v-if="card.availability === 'coming_soon'">Em breve</strong>
-              <strong v-else-if="Number.isFinite(card.minimum)">A partir de ≈ {{ tokens.format(card.minimum) }} AitoTokens/s</strong>
-              <strong v-else>Preço por segundo sob consulta</strong>
-              <details v-if="card.modes.length">
-                <summary>{{ card.modes.length }} {{ card.modes.length === 1 ? 'modalidade' : 'modalidades' }}</summary>
-                <dl>
-                  <div v-for="mode in card.modes" :key="mode.id">
-                    <dt>{{ mode.label }}</dt>
-                    <dd v-if="mode.resolutions?.length || mode.durationLabel">{{ [...(mode.resolutions || []), mode.durationLabel].filter(Boolean).join(' · ') }}</dd>
-                    <dd>{{ modePrice(mode) }}</dd>
-                  </div>
-                </dl>
-              </details>
-              <button v-if="card.choice" type="button" :disabled="disabled" @click="emit('choose', card.choice); opened = false">
-                Usar modelo <q-icon name="mdi-arrow-top-right" size="17px" />
-              </button>
-              <span v-if="card.availability === 'contact_sales'">Disponibilidade sob consulta</span>
-              <span v-else-if="!card.choice && card.availability !== 'coming_soon'">Indisponível para a seleção atual</span>
-            </div>
-          </article>
+      <div class="model-gallery__body">
+        <q-expansion-item label="Filtros" icon="mdi-filter-variant" class="model-gallery__filter-panel">
+          <div class="model-gallery__filters">
+            <label class="model-gallery__search"><q-icon name="mdi-magnify" size="21px" />
+              <input v-model="search" type="search" placeholder="Buscar modelo, fabricante ou recurso" aria-label="Buscar no catálogo de modelos" />
+            </label>
+            <label class="model-gallery__price-filter">Preço inicial máximo (AitoTokens/s)
+              <input v-model="maxPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="Sem limite" />
+            </label>
+            <label class="model-gallery__price-filter">Ordenar por
+              <select v-model="priceOrder">
+                <option value="asc">Menor preço</option><option value="desc">Maior preço</option>
+              </select>
+            </label>
+          </div>
+          <div class="model-gallery__tags" role="group" aria-label="Filtrar por especialidade">
+            <q-chip v-for="tag in videoModelTagOptions" :key="tag.id" clickable :selected="selectedTags.includes(tag.id)" :color="selectedTags.includes(tag.id) ? tag.color : undefined" :text-color="selectedTags.includes(tag.id) ? 'white' : undefined" :outline="!selectedTags.includes(tag.id)" :aria-pressed="selectedTags.includes(tag.id)" @click="toggleTag(tag.id)">{{ tag.label }}</q-chip>
+          </div>
+        </q-expansion-item>
+        <div ref="results" class="model-gallery__scroll">
+          <p v-if="loading && !cards.length" role="status">Carregando modelos…</p>
+          <div v-else-if="error && !cards.length" role="status">{{ error }} <q-btn flat no-caps label="Tentar novamente" @click="emit('retry')" /></div>
+          <p v-else-if="!visibleCards.length" role="status">Nenhum modelo encontrado.</p>
+          <div v-else class="model-gallery__grid">
+            <article v-for="card in visibleCards" :key="card.id" class="model-gallery__card">
+              <AitoVideoModelPreview :files="card.preview" :type="card.type" :fallback-position="card.poster" />
+              <div class="model-gallery__info">
+                <small>{{ card.maker }}</small><h3>{{ card.label }}</h3><p>{{ card.summary }}</p>
+                <div v-if="card.tags?.length" class="model-gallery__card-tags"><q-badge v-for="tag in card.tags" :key="tag.id" :color="tag.color" :label="tag.label" /></div>
+                <strong v-if="card.availability === 'coming_soon'">Em breve</strong>
+                <strong v-else-if="Number.isFinite(card.minimum)">A partir de ≈ {{ tokens.format(card.minimum) }} AitoTokens/s</strong>
+                <strong v-else>Preço por segundo sob consulta</strong>
+                <details v-if="card.modes.length">
+                  <summary>{{ card.modes.length }} {{ card.modes.length === 1 ? 'modalidade' : 'modalidades' }}</summary>
+                  <dl>
+                    <div v-for="mode in card.modes" :key="mode.id">
+                      <dt>{{ mode.label }}</dt>
+                      <dd v-if="mode.resolutions?.length || mode.durationLabel">{{ [...(mode.resolutions || []), mode.durationLabel].filter(Boolean).join(' · ') }}</dd>
+                      <dd>{{ modePrice(mode) }}</dd>
+                    </div>
+                  </dl>
+                </details>
+                <button v-if="card.choice" type="button" :disabled="disabled" @click="emit('choose', card.choice); opened = false">
+                  Usar modelo <q-icon name="mdi-arrow-top-right" size="17px" />
+                </button>
+                <span v-if="card.availability === 'contact_sales'">Disponibilidade sob consulta</span>
+                <span v-else-if="!card.choice && card.availability !== 'coming_soon'">Indisponível para a seleção atual</span>
+              </div>
+            </article>
+          </div>
         </div>
       </div>
     </q-card>
@@ -113,6 +115,7 @@ watch(opened, value => {
 
 <style scoped>
 .model-gallery { width: min(1160px, 96vw); max-width: 96vw; max-height: 90dvh; display: flex; flex-direction: column; gap: 15px; padding: clamp(15px, 3vw, 30px); border: 1px solid var(--aito-ai-line); background: var(--aito-ai-bg); color: var(--aito-ai-text); border-radius: 19px; font-family: var(--aito-ai-font); }
+.model-gallery__body { display: contents; }
 .model-gallery__filter-panel { flex: 0 1 auto; max-height: 40dvh; overflow-y: auto; }
 .model-gallery__header { display: flex; align-items: flex-start; justify-content: space-between; }
 .model-gallery h2, .model-gallery h3, .model-gallery p { margin: 0; line-height: 1.3; }
@@ -150,5 +153,15 @@ watch(opened, value => {
   .model-gallery__filters { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
   .model-gallery__search { grid-column: 1 / -1; }
 }
-@media (max-width: 560px) { .model-gallery { max-width: 100vw; width: 100vw; max-height: 96dvh; } .model-gallery__grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 599.98px) {
+  .model-gallery { width: 100%; height: 100dvh; max-width: 100%; max-height: 100dvh; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); overflow: hidden; }
+  .model-gallery__header { flex: none; }
+  .model-gallery__body { display: block; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .model-gallery__filter-panel, .model-gallery__scroll { max-height: none; overflow: visible; }
+  .model-gallery__filter-panel { margin-bottom: 10px; }
+  .model-gallery__tags { padding-block: 8px; }
+  .model-gallery__filters :is(input, select) { font-size: 16px; }
+  .model-gallery__grid { gap: 8px; }
+  .model-gallery__info { padding: 9px; overflow-wrap: anywhere; }
+}
 </style>
