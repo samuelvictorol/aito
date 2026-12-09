@@ -48,7 +48,7 @@ import { fileFromImage } from 'src/services/aitoiaArtifacts'
 import { animateMotionArtwork, fitMotionImage, maxMotionArtwork, motionArtworkFile, motionArtworkTypes, prepareMotionReference, readMotionBackground } from 'src/services/aitoiaMotionArtwork'
 import { downloadAitoIAFile, zipAitoIAFiles } from 'src/services/aitoiaArchive'
 import { readStudioProject } from 'src/services/aitoiaStudioArchive'
-import { archiveStoryboard, normalizeStoryboard, storyboardType } from 'src/services/aitoiaStoryboard'
+import { archiveProjectStoryboards, newProjectStoryboard, normalizeProjectStoryboards, unlinkStoryboardComponent, storyboardType } from 'src/services/aitoiaStoryboard'
 import { isStudioAudioSource, maxStudioAudioBytes, soundComponentType } from 'src/services/aitoiaStudioAudio'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
 import { useAitoAvailability } from 'src/composables/useAitoAvailability'
@@ -231,7 +231,24 @@ const prompt = ref('')
 const scriptPrompt = ref('')
 const masterScript = ref('')
 const sceneScripts = shallowRef([])
-const storyboardDraft = shallowRef(normalizeStoryboard())
+const storyboards = shallowRef(normalizeProjectStoryboards())
+const activeBoard = computed(() => storyboards.value.boards.find(board => board.id === storyboards.value.activeId))
+const storyboardDraft = computed({
+  get: () => activeBoard.value.draft,
+  set: draft => {
+    storyboards.value = { ...storyboards.value, boards: storyboards.value.boards.map(board =>
+      board.id === storyboards.value.activeId ? { ...board, draft } : board) }
+  },
+})
+function chooseStoryboard(id) {
+  if (busy.value || storyboardDraft.value.pending || !mayEdit.value) return
+  storyboards.value = { ...storyboards.value, activeId: id }
+}
+function addStoryboard() {
+  if (busy.value || storyboardDraft.value.pending || !mayEdit.value) return
+  const board = newProjectStoryboard(`Storyboard ${storyboards.value.boards.length + 1}`)
+  storyboards.value = { activeId: board.id, boards: [...storyboards.value.boards, board] }
+}
 const scriptOpen = ref(false)
 const scriptTarget = shallowRef(null)
 const scriptError = ref('')
@@ -525,7 +542,11 @@ const createVariantCards = models => models.map(model => {
     pricePerSecond: rates.length ? Math.min(...rates) : -1 }
 }).sort((left, right) => right.pricePerSecond - left.pricePerSecond)
 const variantCards = computed(() => createVariantCards(clipModels.value))
+const previewCards = videoCatalog.filter(model => !model.type && !model.mode).map(model => ({
+  ...model, key: model.id, preview: videoModelPreview(model), tags: videoModelTags(model), pendingPrice: true,
+}))
 const modelCards = computed(() => {
+  if (!options.value && !optionsError.value) return previewCards
   const groups = new Map()
   for (const card of createVariantCards(textModels.value)) {
     const key = card.preview?.cover || card.id
@@ -658,7 +679,7 @@ const { projects, records, activeId, loading: projectLoading, storageError, clou
   watch: [title, projectColor, formatId, scenes, sceneId, narrationText, narration, masterAudioTracks, scriptPrompt, masterScript, sceneScripts, scriptTarget,
     voiceReferenceId, prompt, generationMode, videoModel, referenceModelId, generateAudio,
     reference, referenceImages, transitionClips, sourceFrames, insertionAfter, referenceAnalysis, clipLibrary, generated, recording,
-    trackedJobs, projectComponents, componentTypes, remakeDraft, storyboardDraft, removedGeneratedIds, codeBackgroundFile, promptComponentIds, masterComponentIds,
+    trackedJobs, projectComponents, componentTypes, remakeDraft, storyboards, removedGeneratedIds, codeBackgroundFile, promptComponentIds, masterComponentIds,
     factoryTopic, factoryStyle, factoryReferenceId, factoryAudio, factoryRows, factorySent],
 })
 watch(projectLoading, loading => { if (!loading && activeId.value) initialProjectPending = false })
@@ -1222,11 +1243,8 @@ function removeComponent(item) {
     promptComponentIds.value = promptComponentIds.value.filter(id => id !== item.id)
     masterComponentIds.value = masterComponentIds.value.filter(id => id !== item.id)
     sceneScripts.value = sceneScripts.value.map(scene => ({ ...scene, componentIds: scene.componentIds.filter(id => id !== item.id) }))
-    const board = storyboardDraft.value
-    storyboardDraft.value = { ...board, editor: { ...board.editor, componentIds: board.editor.componentIds.filter(id => id !== item.id) },
-      resultIds: board.resultIds.filter(id => id !== item.id), selectedResultId: board.selectedResultId === item.id ? '' : board.selectedResultId,
-      scripts: board.scripts.map(script => ({ ...script, scenes: script.scenes.map(scene => ({ ...scene,
-        componentIds: scene.componentIds.filter(id => id !== item.id), imageId: scene.imageId === item.id ? '' : scene.imageId })) })) }
+    storyboards.value = { ...storyboards.value, boards: storyboards.value.boards.map(board =>
+      ({ ...board, draft: unlinkStoryboardComponent(board.draft, item.id) })) }
   }
   confirmStudioRemoval('Remover componente?', `“${item.title}” sairá da biblioteca de componentes do projeto.`, remove)
 }
@@ -3205,8 +3223,8 @@ async function archiveProject() {
       return name
     }
     const remake = remakeDraft.value
-    const metadata = { format: 'aitoia-video', version: 8, title: projectTitle.value, projectColor: projectColor.value, aspectRatio: format.value.label,
-      storyboard: archiveStoryboard(storyboardDraft.value, add),
+    const metadata = { format: 'aitoia-video', version: 9, title: projectTitle.value, projectColor: projectColor.value, aspectRatio: format.value.label,
+      storyboards: archiveProjectStoryboards(storyboards.value, add),
       promptComponentIds: promptComponentIds.value, masterComponentIds: masterComponentIds.value,
       expiresAt: activeProject.value?.expiresAt,
       scenes: scenes.value.map(({ media, ...scene }, index) => ({
@@ -3291,7 +3309,7 @@ function resetProject() {
   scriptPrompt.value = ''
   masterScript.value = ''
   sceneScripts.value = []
-  storyboardDraft.value = normalizeStoryboard()
+  storyboards.value = normalizeProjectStoryboards()
   restoreFactoryDraft()
   scriptOpen.value = false
   scriptTarget.value = null
@@ -3321,7 +3339,7 @@ function snapshotProject() {
     narrationText: narrationText.value, narration: narration.value?.file, recording: recording.value?.blob, recordingStem: recording.value?.stem,
     masterAudioTracks: masterAudioTracks.value.filter(track => !track.sceneId || scenes.value.some(scene => scene.id === track.sceneId)),
     prompt: prompt.value, scriptPrompt: scriptPrompt.value, masterScript: masterScript.value, sceneScripts: sceneScripts.value,
-    storyboard: storyboardDraft.value, factory: snapshotFactoryDraft(),
+    storyboards: storyboards.value, factory: snapshotFactoryDraft(),
     scriptTarget: scriptTarget.value, voiceReferenceId: voiceReferenceId.value,
     generationMode: generationMode.value, videoModel: videoModel.value, referenceModelId: referenceModelId.value, generateAudio: generateAudio.value,
     reference: reference.value?.file, referenceImages: referenceImages.value.map(item => item.file), referenceAnalysis: referenceAnalysis.value,
@@ -3437,7 +3455,7 @@ async function restoreProject(project, signal) {
     scriptPrompt.value = project.scriptPrompt || ''
     masterScript.value = project.masterScript || ''
     sceneScripts.value = (project.sceneScripts || []).map(cleanSceneScript)
-    storyboardDraft.value = normalizeStoryboard(project.storyboard)
+    storyboards.value = normalizeProjectStoryboards(project.storyboards, project.storyboard)
     restoreFactoryDraft(project.factory)
     scriptTarget.value = project.scriptTarget || null
     voiceReferenceId.value = project.voiceReferenceId || ''
@@ -3600,7 +3618,7 @@ onBeforeUnmount(() => {
         <div class="video-studio__drawer-section">
           <h3>Componentes</h3>
           <q-list :dark="isDark" bordered separator class="video-studio__drawer-list">
-            <q-item v-for="type in sortedComponentTypes" :key="type" clickable :disable="!mayEdit" @click="openComponents(type)">
+            <q-item v-for="type in sortedComponentTypes.filter(type => type !== storyboardType)" :key="type" clickable :disable="!mayEdit" @click="openComponents(type)">
               <q-item-section avatar><q-icon :name="componentIcons[type] || 'mdi-folder-outline'" size="20px" /></q-item-section>
               <q-item-section>{{ type }}</q-item-section><q-item-section side><q-icon name="mdi-chevron-right" size="18px" /></q-item-section>
             </q-item>
@@ -3760,7 +3778,7 @@ onBeforeUnmount(() => {
               <q-icon name="mdi-view-grid-outline" size="18px" /> Ver todos os modelos
             </button></div>
             <AitoVideoModelCarousel v-if="modelCards.length" :cards="modelCards" :selected-id="videoModel" :active="modelListOpen"
-              :disabled="!mayEdit || Boolean(busy)" @select="useExplorationModel" />
+              :disabled="!options || !mayEdit || Boolean(busy)" @select="useExplorationModel" />
             <p v-else-if="optionsError && !optionsLoading" class="video-studio__catalog-empty" role="status">{{ optionsError }}</p>
             <p v-else class="video-studio__catalog-empty" role="status"><q-spinner-ball size="24px" aria-hidden="true" /> Carregando modelos de vídeo…</p>
           </q-expansion-item>
@@ -3788,7 +3806,7 @@ onBeforeUnmount(() => {
           <template #shortcuts><AitoStudioFooterShortcuts :disabled="!mayEdit" @history="openGenerationHistory" @master="showMasterPreview" @storyboard="selectEditorTab('storyboard')" @voice="selectEditorTab('voice')" /></template>
         </AitoStudioVideoRemake>
 
-        <AitoVideoStoryboard v-if="storyboardMode" class="video-studio__storyboard" :key="`storyboard:${accountId || 'guest'}:${activeId || ''}`"
+        <AitoVideoStoryboard v-if="storyboardMode" class="video-studio__storyboard" :key="`storyboard:${accountId || 'guest'}:${activeId || ''}:${storyboards.activeId}`"
           v-model="storyboardDraft" :components="projectComponents" :signed-in="signedIn" :admin-mode="adminMode"
           :account-id="accountId" :project-id="activeId" :wallet-id="walletId" :models="models"
           :tokens-per-usd="status?.aitoTokensPerUsd || options?.aitoTokensPerUsd" :storage-error="storageError"
@@ -3797,6 +3815,11 @@ onBeforeUnmount(() => {
           @login="showAuth('login')" @balance="wallet.refreshStatus({ silent: true })"
           @use-video="useStoryboardForVideo" @master="useStoryboardOnMaster">
           <template #project>
+            <div class="row items-center q-gutter-sm q-mb-md">
+              <q-select dense outlined class="col" label="Storyboard do projeto" :model-value="storyboards.activeId" :options="storyboards.boards"
+                option-value="id" option-label="title" emit-value map-options :disable="!mayEdit || Boolean(busy) || Boolean(storyboardDraft.pending)" @update:model-value="chooseStoryboard" />
+              <q-btn outline no-caps icon="mdi-plus" label="Novo storyboard" :disable="!mayEdit || Boolean(busy) || Boolean(storyboardDraft.pending)" @click="addStoryboard" />
+            </div>
             <AitoStudioComponentsPanel :groups="toolComponentGroups" label="Projeto" :title="projectTitle" :dark="isDark" dark-banner allow-downloads
               :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy)" @login="showAuth('login')"
               @create="toolCreateComponent" @open="openComponents" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="toolUseComponent" @download="downloadComponent">

@@ -32,7 +32,7 @@ test('public URLs and aliases have a robot social preview and consistent canonic
     titleSet.add(title)
     assert.equal(meta.description.content, page.description)
     assert.equal(meta.ogUrl.content, link.canonical.href)
-    assert.equal(meta.ogImage.content, 'https://aitosoftwares.com/icons/aitoia-512.png')
+    assert.equal(meta.ogImage.content, 'https://aitoia.app/icons/aitoia-512.png')
     assert.match(meta.ogImageAlt.content, /Robô/)
     assert.deepEqual(publicPageSeo(`${path}/`), publicPageSeo(path))
   }
@@ -67,8 +67,8 @@ test('static build publishes crawlable content, unique metadata, redirects and c
     await buildPublicPages(dist, '/comunicacao/app/* /comunicacao/app/index.html 200\r\n/* /index.html 200\r\n')
     const home = await readFile(new URL('index.html', dist), 'utf8')
     assert.ok(home.includes(`<title>${publicPages['/'].title}</title>`))
-    assert.match(home, /<link rel="canonical" href="https:\/\/aitosoftwares.com\/"/)
-    assert.match(home, /<meta property="og:image" content="https:\/\/aitosoftwares.com\/icons\/aitoia-512.png"/)
+    assert.match(home, /<link rel="canonical" href="https:\/\/aitoia.app\/"/)
+    assert.match(home, /<meta property="og:image" content="https:\/\/aitoia.app\/icons\/aitoia-512.png"/)
     assert.match(home, /<a href="\/whatsapp-solucoes">[^<]+<\/a>/)
     assert.equal((home.match(/name="description"/g) || []).length, 1)
     const siteSchema = JSON.parse(home.match(/<script type="application\/ld\+json" data-public-seo>([^<]+)<\/script>/)[1])
@@ -92,13 +92,13 @@ test('static build publishes crawlable content, unique metadata, redirects and c
     assert.match(desktop, /"@type":"SoftwareApplication"/)
     const sitemap = await readFile(new URL('sitemap.xml', dist), 'utf8')
     assert.deepEqual(Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]), Object.keys(publicPages).map(path => publicPageSeo(path).link.canonical.href))
-    assert.equal((sitemap.match(/<image:loc>https:\/\/aitosoftwares\.com\/links-studio\//g) || []).length, aitoLinks.reduce((count, card) => count + card.images, 0))
+    assert.equal((sitemap.match(/<image:loc>https:\/\/aitoia\.app\/links-studio\//g) || []).length, aitoLinks.reduce((count, card) => count + card.images, 0))
     for (const [, url] of sitemap.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)) {
       assert.ok(await readFile(new URL('../public' + new URL(url).pathname, import.meta.url)), `Missing sitemap image ${url}`)
     }
     for (const [path, page] of Object.entries(publicPages).filter(([path]) => path.startsWith('/ajuda/'))) {
       const loc = `<loc>${publicPageSeo(path).link.canonical.href}</loc>`
-      assert.ok(sitemap.includes(`${loc}<image:image><image:loc>https://aitosoftwares.com${page.images[0]}</image:loc>`))
+      assert.ok(sitemap.includes(`${loc}<image:image><image:loc>https://aitoia.app${page.images[0]}</image:loc>`))
     }
     const redirects = await readFile(new URL('_redirects', dist), 'utf8')
     for (const path of Object.keys(publicPages).filter(path => path !== '/')) {

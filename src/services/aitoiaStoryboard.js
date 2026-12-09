@@ -75,6 +75,31 @@ export function normalizeStoryboard(value = {}) {
 
 export const storyboardFormat = formatId => marketingFormats.find(item => item.id === format(formatId))
 
+export function newProjectStoryboard(title, draft) {
+  return { id: crypto.randomUUID(), title: text(title, 80).trim() || 'Storyboard', draft: normalizeStoryboard(draft) }
+}
+
+export function normalizeProjectStoryboards(collection, legacyDraft) {
+  const seen = new Set()
+  const boards = (Array.isArray(collection?.boards) ? collection.boards : []).map((item, index) => {
+    const board = newProjectStoryboard(item?.title || `Storyboard ${index + 1}`, item?.draft)
+    const storedId = text(item?.id, 128)
+    if (storedId && !seen.has(storedId)) board.id = storedId
+    seen.add(board.id)
+    return board
+  })
+  if (!boards.length) boards.push(newProjectStoryboard('Storyboard 1', legacyDraft))
+  return { boards, activeId: boards.find(item => item.id === collection?.activeId)?.id || boards[0].id }
+}
+
+export function unlinkStoryboardComponent(draft, removedId) {
+  const keep = ids => ids.filter(id => id !== removedId)
+  return { ...draft, editor: { ...draft.editor, componentIds: keep(draft.editor.componentIds) },
+    resultIds: keep(draft.resultIds), selectedResultId: draft.selectedResultId === removedId ? '' : draft.selectedResultId,
+    scripts: draft.scripts.map(script => ({ ...script, scenes: script.scenes.map(scene => ({ ...scene,
+      componentIds: keep(scene.componentIds), imageId: scene.imageId === removedId ? '' : scene.imageId })) })) }
+}
+
 // Order is significant: providers receive uploaded files followed by the
 // selected components' visual files; the textual instructions follow this order.
 export function storyboardReferences(editor, components) {
@@ -129,4 +154,19 @@ export async function importStoryboard(value, file, componentIds) {
     ...scene, componentIds: remap(scene.componentIds), imageId: mapped(scene.imageId),
   })) }))
   return state
+}
+
+export function archiveProjectStoryboards({ boards, activeId }, add) {
+  return { activeId, boards: boards.map((board, index) => ({ ...board, draft: archiveStoryboard(board.draft,
+    (file, name) => add(file, `prancha-${index + 1}-${name}`)) })) }
+}
+
+export async function importProjectStoryboards(value, file, componentIds) {
+  if (!Array.isArray(value?.boards) || !value.boards.length) throw Error('Lista de storyboards inválida.')
+  const boards = []
+  for (const board of value.boards) {
+    if (!board?.draft || typeof board.draft !== 'object') throw Error('Storyboard inválido.')
+    boards.push({ id: board.id, title: board.title, draft: await importStoryboard(board.draft, file, componentIds) })
+  }
+  return normalizeProjectStoryboards({ boards, activeId: value.activeId })
 }

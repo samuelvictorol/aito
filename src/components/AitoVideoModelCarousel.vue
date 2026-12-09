@@ -223,7 +223,8 @@ onBeforeUnmount(() => {
             <div class="model-carousel__content">
               <h3>{{ item.name }}</h3>
               <div class="model-carousel__meta">
-                <span v-if="item.perSecond" class="model-carousel__rate" title="Custo de referência do estúdio">A partir de {{ item.perSecond }}/s</span>
+                <span v-if="item.pendingPrice" class="model-carousel__rate"><q-spinner size="12px" /> Carregando preço…</span>
+                <span v-else-if="item.perSecond" class="model-carousel__rate" title="Custo de referência do estúdio">A partir de {{ item.perSecond }}/s</span>
                 <span v-else class="model-carousel__rate">Preço sob consulta</span>
                 <span>{{ item.requirement }}</span>
               </div>
@@ -239,7 +240,7 @@ onBeforeUnmount(() => {
                   <option v-for="variant in item.variants" :key="variant.id" :value="variant.id">{{ variant.label }}</option>
                 </select>
               </label>
-              <span class="model-carousel__rate">{{ item.perSecond ? 'A partir de ' + item.perSecond + '/s' : 'Preço sob consulta' }}</span>
+              <span class="model-carousel__rate">{{ item.perSecond ? 'A partir de ' + item.perSecond + '/s' : item.pendingPrice ? 'Carregando preço…' : 'Preço sob consulta' }}</span>
               <small>{{ item.requirement }}</small>
             </div>
             <button type="button" class="model-carousel__card-action" :disabled="disabled" :tabindex="block === 0 ? undefined : -1"

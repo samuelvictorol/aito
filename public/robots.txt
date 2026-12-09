@@ -9,4 +9,4 @@ Disallow: /produto/acesso
 Disallow: /auth
 Disallow: /videostudio-tester
 
-Sitemap: https://aitosoftwares.com/sitemap.xml
+Sitemap: https://aitoia.app/sitemap.xml

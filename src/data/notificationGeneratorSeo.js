@@ -1,4 +1,4 @@
-const canonical = 'https://aitosoftwares.com/generate-notifications'
+const canonical = 'https://aitoia.app/generate-notifications'
 const title = 'Gerador de notificações para iOS e Android | Aito Notification Lab'
 const description = 'Crie e teste notificações personalizadas no seu próprio dispositivo. Edite título, mensagem e imagem, salve até três templates no navegador e teste no iPhone ou Android compatível.'
 
@@ -25,7 +25,7 @@ export const notificationGeneratorSeo = {
     ogDescription: { property: 'og:description', content: description },
     ogUrl: { property: 'og:url', content: canonical },
     ogType: { property: 'og:type', content: 'website' },
-    ogImage: { property: 'og:image', content: 'https://aitosoftwares.com/aito-logo-restored.png' },
+    ogImage: { property: 'og:image', content: 'https://aitoia.app/aito-logo-restored.png' },
   },
   link: { canonical: { rel: 'canonical', href: canonical } },
   script: {
@@ -33,7 +33,7 @@ export const notificationGeneratorSeo = {
       '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Aito Notification Lab', url: canonical,
       applicationCategory: 'UtilitiesApplication', operatingSystem: 'iOS, Android, Windows, macOS',
       description, browserRequirements: 'Navegador com suporte a Service Worker e Web Push. No iOS, adicionar à Tela de Início e permitir notificações.',
-      creator: { '@type': 'Organization', name: 'AitoSoftwares', url: 'https://aitosoftwares.com' },
+      creator: { '@type': 'Organization', name: 'AitoSoftwares', url: 'https://aitoia.app' },
     }) },
   },
 }

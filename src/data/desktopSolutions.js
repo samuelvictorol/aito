@@ -45,10 +45,10 @@ export const desktopSolutionsFaq = [
   { question: 'Quem pode gerenciar o atendimento?', answer: 'O administrador da instalação gerencia o atendimento pelo aplicativo Desktop. O computador precisa permanecer ligado e com o aplicativo em execução.' },
 ]
 
-const canonical = 'https://aitosoftwares.com/whatsapp-solucoes'
+const canonical = 'https://aitoia.app/whatsapp-solucoes'
 const title = 'AitoIA para disparos e atendimento no WhatsApp | AitoSoftwares Desktop'
 const description = 'AitoIA prepara campanhas pelo WhatsApp oficial, Gmail e Telegram, monta fluxos para WhatsApp Web e ajuda a diagnosticar falhas. Experimente o Kit Desktop por 7 dias.'
-const image = 'https://aitosoftwares.com/whatsapp-solutions/product-kit.webp'
+const image = 'https://aitoia.app/whatsapp-solutions/product-kit.webp'
 
 export function desktopSolutionsSeo(offer) {
   const plans = (offer?.desktopPlans || []).filter(plan => offer.available && plan.enabled && Number.isSafeInteger(plan.priceCents) && plan.priceCents > 0)
@@ -56,7 +56,7 @@ export function desktopSolutionsSeo(offer) {
     '@context': 'https://schema.org', '@type': 'SoftwareApplication',
     name: 'AitoIA + Kit AitoNotify e WhatsApp Bot Builder Desktop', url: canonical, image, description,
     operatingSystem: 'Windows 10 e Windows 11 (x64)', applicationCategory: 'BusinessApplication',
-    publisher: { '@type': 'Organization', name: 'AitoSoftwares', url: 'https://aitosoftwares.com/' },
+    publisher: { '@type': 'Organization', name: 'AitoSoftwares', url: 'https://aitoia.app/' },
     featureList: ['WhatsApp Cloud API oficial da Meta', 'WhatsApp Web com conexão por QR Code', 'Editor visual e simulador de chatbot', 'Notificações pelo Gmail e Telegram', 'Atendimento com logins individuais', 'Agentes de IA para campanhas, fluxos e diagnóstico'],
     ...(plans.length ? { offers: plans.map(plan => ({
       '@type': 'Offer', name: `Desktop · ${plan.label}`, url: `${canonical}#planos`,

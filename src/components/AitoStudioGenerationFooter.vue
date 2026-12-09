@@ -181,9 +181,9 @@ function toggleFields() {
 @media (max-width:600px) { .video-studio__composer-size span { font-size:.68rem; } .video-studio__composer-size { gap:3px; padding-inline:6px; } .video-studio__composer:not(.video-studio__composer--full) .video-studio__composer-inner { padding-inline:6px; } .video-studio__composer-action { min-width:0; } .video-studio__composer-toggle small { display:none; } }
 .video-studio__composer-picker { flex:1 1 240px; max-width:340px; min-width:0; color:#fff; }
 :global(html[data-aito-ia-theme='dark'] .video-studio__composer) {
-  --composer-toolbar: var(--aito-glass-float);
-  --composer-toolbar-control: var(--aito-glass-control);
-  --composer-toolbar-line: #ffffff30;
+  --composer-toolbar: linear-gradient(125deg,#101012,#030304);
+  --composer-toolbar-control: #171719;
+  --composer-toolbar-line: transparent;
 }
 :global(html[data-aito-ia-theme='dark'] .video-studio__composer .video-studio__composer-header) {
   border-color: transparent;

@@ -57,6 +57,7 @@ watch(opened, value => {
         </div>
         <q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar catálogo" />
       </header>
+      <q-expansion-item label="Filtros" icon="mdi-filter-variant" class="model-gallery__filter-panel">
       <div class="model-gallery__filters">
         <label class="model-gallery__search"><q-icon name="mdi-magnify" size="21px" />
           <input v-model="search" type="search" placeholder="Buscar modelo, fabricante ou recurso" aria-label="Buscar no catálogo de modelos" />
@@ -73,6 +74,7 @@ watch(opened, value => {
       <div class="model-gallery__tags" role="group" aria-label="Filtrar por especialidade">
         <q-chip v-for="tag in videoModelTagOptions" :key="tag.id" clickable :selected="selectedTags.includes(tag.id)" :color="selectedTags.includes(tag.id) ? tag.color : undefined" :text-color="selectedTags.includes(tag.id) ? 'white' : undefined" :outline="!selectedTags.includes(tag.id)" :aria-pressed="selectedTags.includes(tag.id)" @click="toggleTag(tag.id)">{{ tag.label }}</q-chip>
       </div>
+      </q-expansion-item>
       <div ref="results" class="model-gallery__scroll">
         <p v-if="loading && !cards.length" role="status">Carregando modelos…</p>
         <div v-else-if="error && !cards.length" role="status">{{ error }} <q-btn flat no-caps label="Tentar novamente" @click="emit('retry')" /></div>
@@ -111,6 +113,7 @@ watch(opened, value => {
 
 <style scoped>
 .model-gallery { width: min(1160px, 96vw); max-width: 96vw; max-height: 90dvh; display: flex; flex-direction: column; gap: 15px; padding: clamp(15px, 3vw, 30px); border: 1px solid var(--aito-ai-line); background: var(--aito-ai-bg); color: var(--aito-ai-text); border-radius: 19px; font-family: var(--aito-ai-font); }
+.model-gallery__filter-panel { flex: 0 1 auto; max-height: 40dvh; overflow-y: auto; }
 .model-gallery__header { display: flex; align-items: flex-start; justify-content: space-between; }
 .model-gallery h2, .model-gallery h3, .model-gallery p { margin: 0; line-height: 1.3; }
 .model-gallery h2 { font-size: clamp(1.35rem, 3vw, 2.15rem); }
@@ -127,10 +130,10 @@ watch(opened, value => {
 .model-gallery__price-filter :is(input, select):focus-visible,
 .model-gallery__search:focus-within { outline: 2px solid var(--aito-ai-purple); }
 .model-gallery__scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; }
-.model-gallery__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 2px 4px 6px 1px; align-items: start; }
-.model-gallery__card { min-width: 0; background: var(--aito-ai-panel); border: 1px solid var(--aito-ai-line); border-radius: 12px; overflow: hidden; }
+.model-gallery__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 2px 4px 6px 1px; align-items: stretch; grid-auto-rows: 27rem; }
+.model-gallery__card { min-width: 0; display:flex; flex-direction:column; background: var(--aito-ai-panel); border: 1px solid var(--aito-ai-line); border-radius: 12px; overflow: hidden; }
 .model-gallery__card :deep(.aito-model-preview) { border-radius: 0; width: 100%; max-height: 165px; }
-.model-gallery__info { display: grid; gap: 8px; padding: 14px; }
+.model-gallery__info { min-height:0; overflow-y:auto; scrollbar-width:thin; display: grid; gap: 8px; padding: 14px; }
 .model-gallery__info h3 { font-size: 1.12rem; letter-spacing: -.02em; }
 .model-gallery__info p { font-size: .88rem; }
 .model-gallery__info strong { color: var(--aito-ai-gold); font-size: .82rem; }

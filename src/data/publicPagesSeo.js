@@ -6,7 +6,7 @@ import { codexInstallSteps } from '../services/aitoCodexInstall.js'
 import { productRouteAliases } from './productRouteAliases.js'
 import { helpFaq, helpIndex, helpTopics } from './aitoHelp.js'
 
-export const siteOrigin = 'https://aitosoftwares.com'
+export const siteOrigin = 'https://aitoia.app'
 const siteName = 'AitoSoftwares'
 const socialImage = `${siteOrigin}/icons/aitoia-512.png`
 const socialImageAlt = 'Robô da Aito IA em fundo verde escuro'
@@ -23,7 +23,7 @@ export const homeLinks = [
 
 const organization = {
   '@type': 'Organization', '@id': `${siteOrigin}/#organization`, name: siteName, alternateName: ['Aito Softwares', 'Aito IA', 'Aito'], url: `${siteOrigin}/`,
-  logo: `${siteOrigin}/aito-logo-restored.png`, sameAs: ['https://www.instagram.com/aitosoftwares/'],
+  logo: `${siteOrigin}/aito-logo-restored.png`, sameAs: ['https://www.instagram.com/aitosoftwares/', 'https://www.instagram.com/aito.ia/', 'https://www.tiktok.com/@aito.ia'],
 }
 const desktopSeo = desktopSolutionsSeo()
 
@@ -169,8 +169,8 @@ const products = {
 function pageGraph(path, canonical, page) {
   const publisher = { '@id': organization['@id'] }
   const website = {
-    '@type': 'WebSite', '@id': `${siteOrigin}/#website`, url: siteOrigin + '/', name: siteName,
-    alternateName: ['Aito Softwares', 'Aito IA', 'Aito'], inLanguage: 'pt-BR', publisher,
+    '@type': 'WebSite', '@id': `${siteOrigin}/#website`, url: siteOrigin + '/', name: 'Aito IA',
+    alternateName: ['AitoIA.app', 'AitoSoftwares', 'Aito'], inLanguage: 'pt-BR', publisher,
   }
   const document = {
     '@type': 'WebPage', '@id': canonical + '#webpage', url: canonical,

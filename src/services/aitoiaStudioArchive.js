@@ -6,7 +6,7 @@ import { cleanSceneScript, normalizeVoiceReference, voiceComponentType } from '.
 import { maxRemakeSceneSeconds, remakeSplitDurations } from './aitoiaVideoRemakeSplit.js'
 import { readSubtitleRegion } from './aitoiaSubtitleRemoval.js'
 import { normalizeComponent, filesForComponent, MAX_COMPONENT_FILES } from './aitoiaComponentReferences.js'
-import { importStoryboard } from './aitoiaStoryboard.js'
+import { importStoryboard, importProjectStoryboards } from './aitoiaStoryboard.js'
 import { normalizeFactoryDraft } from './aitoContentFactory.js'
 import { maxStudioAudioBytes, soundComponentType } from './aitoiaStudioAudio.js'
 import { giphyAttribution } from './aitoiaGiphyAttribution.js'
@@ -76,7 +76,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     manifest = JSON.parse(await json.text())
   } catch { throw invalid() }
   signal?.throwIfAborted()
-  if (manifest?.format !== `aitoia-${studio}` || !(studio === 'video' ? [1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3]).includes(manifest.version)) throw invalid()
+  if (manifest?.format !== `aitoia-${studio}` || !(studio === 'video' ? [1, 2, 3, 4, 5, 6, 7, 8, 9] : [1, 2, 3]).includes(manifest.version)) throw invalid()
   async function file(name, allowed, optionalRoot = false, hint = '') {
     if (name === undefined || name === null) return undefined
     if (typeof name !== 'string' || (!optionalRoot && !/^midias\/[^/]+$/.test(name))) throw invalid()
@@ -219,10 +219,12 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
           transcript: text(item.transcript, 2000), referenceIds: item.referenceIds === null ? null : references(item.referenceIds), result }
       })) }
   }
-  const storyboard = manifest.version >= 7 ? await importStoryboard(manifest.storyboard, name => file(name, imageTypes), componentIds) : null
+  const storyboardFile = name => file(name, imageTypes)
+  const storyboard = [7, 8].includes(manifest.version) ? await importStoryboard(manifest.storyboard, storyboardFile, componentIds) : null
+  const storyboards = manifest.version >= 9 ? await importProjectStoryboards(manifest.storyboards, storyboardFile, componentIds) : undefined
   return { title, formatId: format.id, projectColor: text(manifest.projectColor, 7), scenes, sceneId: scenes[0]?.id || '', masterAudioTracks,
     clips: clips.map(({ originalId: _id, ...clip }) => clip), selectedClipId: clips[0]?.id, components, componentTypes, remake,
-    masterScript: text(manifest.plan?.master, 20000), sceneScripts, storyboard,
+    masterScript: text(manifest.plan?.master, 20000), sceneScripts, storyboard, storyboards,
     factory: normalizeFactoryDraft(manifest.configuration?.factory),
     promptComponentIds: mappedComponents(manifest.promptComponentIds), masterComponentIds: mappedComponents(manifest.masterComponentIds),
     prompt: text(manifest.configuration?.prompt, 20000), scriptPrompt: text(manifest.configuration?.scriptPrompt, 20000),

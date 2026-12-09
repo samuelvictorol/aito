@@ -166,7 +166,7 @@
   --aito-scrollbar-highlight: #88888e;
   --aito-scrollbar-thumb: #626267;
   --aito-scrollbar-track: #1c1c1e;
-  --aito-texture: repeating-linear-gradient(45deg, transparent 0 8px, #ffffff04 8px 9px);
+  --aito-texture: repeating-linear-gradient(115deg, transparent 0 19px, #ffffff0c 19px 20px);
 }
 :root[data-aito-palette='blue'] {
   --aito-scrollbar-highlight: #6b9ecb;
@@ -528,3 +528,8 @@
   --aito-ai-muted:#ccc; --aito-ai-line:#555; background:#000!important; color:#fff;
 }
 :root[data-aito-glass='studio'] .giphy-library :is(.giphy-library__body,.giphy-tile,.giphy-library__posts li) { background:#070707; color:#fff; }
+
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.q-card, .q-field__control, .q-btn, .q-item, .q-drawer, button, input, textarea, select, article, aside, section, header, footer, [class^='video-studio__'], [class^='marketing__'], [class^='model-gallery__'], [class^='model-carousel__'], [class^='storyboard__'], [class^='aito-studio__'], .q-separator),
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.q-field__control,.q-btn)::before { border-color: transparent !important; }
+:root[data-aito-glass='studio'][data-aito-palette='dark'] .video-studio__create-video-tab { background: linear-gradient(150deg,#161618,#050506) !important; color: #fafafa !important; }
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :focus-visible { outline: 2px solid #ddd; outline-offset: 2px; }

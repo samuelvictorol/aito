@@ -18,6 +18,7 @@ const loading = ref(false)
 const loadError = ref(false)
 const selected = ref(500)
 const plans = computed(() => (offers.value?.plans || []).map(plan => ({ ...plan, display: aitoTokenPackagePresentation(plan) })))
+const selectedPlan = computed(() => plans.value.find(plan => plan.usdCents === selected.value))
 const returnPath = computed(() => `/aitotokens?pacote=${selected.value}`)
 let timer
 let request
@@ -85,19 +86,22 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <q-dialog v-model="open">
+  <q-dialog v-model="open" aria-labelledby="guest-recharge-title">
     <q-card class="guest-recharge">
-      <header><img src="/aitotokens.svg" alt="" width="43" height="43" /><div><span>Uma carteira, várias possibilidades</span><h2>Crie com AitoTokens</h2></div><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar pacotes de AitoTokens" /></header>
+      <header><img src="/aitotokens.svg" alt="" width="43" height="43" /><div><span>Natal na Aito</span><h2 id="guest-recharge-title">Crie com AitoTokens</h2><p>Escolha seu pacote para criar imagens e vídeos.</p></div><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar pacotes de AitoTokens" /></header>
       <div v-if="loading" class="guest-recharge__status" role="status"><q-spinner size="26px" /> Carregando valores…</div>
       <div v-else-if="loadError || !plans.length" class="guest-recharge__status" role="alert">Não foi possível carregar os pacotes.<button type="button" @click="loadOffers">Tentar novamente</button></div>
       <div v-else class="guest-recharge__plans" role="group" aria-label="Pacotes de recarga">
         <button v-for="plan in plans" :key="plan.usdCents" type="button" :aria-pressed="selected === plan.usdCents" @click="selected = plan.usdCents">
           <span>{{ plan.display.usage }}<q-icon :name="selected === plan.usdCents ? 'mdi-check-circle' : 'mdi-circle-outline'" /></span>
           <strong>{{ aitoTokens(plan.display.totalTokens || plan.approximateTokens) }}<small>AitoTokens no total</small></strong>
-          <b v-if="Number.isFinite(plan.brlCents)"><small>Total a pagar</small>{{ brl(plan.brlCents) }}</b><small>{{ usd(plan.usdCents) }}</small>
+          <b v-if="Number.isFinite(plan.brlCents)">{{ brl(plan.brlCents) }}</b><small>{{ usd(plan.usdCents) }}</small>
           <em v-if="plan.display.bonusTokens">{{ aitoTokens(plan.display.bonusTokens) }} de bônus incluídos</em>
         </button>
       </div>
+      <p v-if="selectedPlan" class="guest-recharge__selection" aria-live="polite">
+        Pacote {{ selectedPlan.display.usage }} <b>{{ Number.isFinite(selectedPlan.brlCents) ? brl(selectedPlan.brlCents) : usd(selectedPlan.usdCents) }}</b>
+      </p>
       <button type="button" class="guest-recharge__continue" @click="continueWithAccount"><q-icon name="mdi-login" /> Entrar ou criar conta</button>
       <router-link to="/aitotokens" class="guest-recharge__details" @click="open = false">Entenda os AitoTokens e veja os pacotes</router-link>
     </q-card>
@@ -127,4 +131,13 @@ onBeforeUnmount(() => {
 .guest-recharge__status button { border: 1px solid #938553; border-radius: 8px; padding: 5px 10px; background: transparent; color: #4c571d; cursor: pointer; }
 .guest-recharge button:focus-visible, .guest-recharge a:focus-visible { outline: 3px solid #047d65; outline-offset: 3px; }
 @media (max-width: 530px) { .guest-recharge__plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } .guest-recharge header { gap: 7px; } }
+
+.guest-recharge { display:flex; flex-direction:column; background:#fbf8ef; }
+.guest-recharge header { flex:none; border-radius:15px; padding:15px; color:#fff; background:radial-gradient(circle at 85% 15%,#e0c489 0 1px,transparent 2px) 0 0 / 32px 39px, linear-gradient(125deg,#103b32,#1c5544); }
+.guest-recharge header span { color:#ffde99; font-weight:700; }
+.guest-recharge header p { font-size:.82rem; margin:6px 0 0; }
+.guest-recharge__plans { overflow:auto; padding:3px; }
+.guest-recharge__plans button[aria-pressed=true] { background:#eaf4ec; border-color:#28624e; box-shadow:0 0 0 1px #28624e; }
+.guest-recharge__selection { display:flex; justify-content:space-between; gap:12px; margin:12px 0 0; font-size:.9rem; }
+.guest-recharge__continue { margin-top:8px; background:#843143; color:white; flex:none; }
 </style>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { archiveStoryboard, composeStoryboardPrompt, normalizeStoryboard, storyboardLimits, storyboardReferences } from '../src/services/aitoiaStoryboard.js'
+import { archiveProjectStoryboards, importProjectStoryboards, normalizeProjectStoryboards, archiveStoryboard, composeStoryboardPrompt, normalizeStoryboard, storyboardLimits, storyboardReferences } from '../src/services/aitoiaStoryboard.js'
 import { readStudioProject } from '../src/services/aitoiaStudioArchive.js'
 import { zipAitoIAFiles } from '../src/services/aitoiaArchive.js'
 
@@ -68,4 +68,16 @@ test('storyboard ZIP v7 preserves drafts and media, remaps component IDs and exc
   assert.equal(project.storyboard.pending, null)
   assert.equal((await readStudioProject(await zip({ ...base, version: 6 }, []), 'video')).storyboard, null)
   await assert.rejects(readStudioProject(await zip({ ...base, version: 7, storyboard: { editor: { references: Array(6).fill('midias/component.png') } } }, files), 'video'), /Referências de storyboard inválidas/)
+})
+
+test('migra a prancha antiga e preserva duas pranchas independentes e a seleção no ZIP', async () => {
+  const legacy = normalizeStoryboard({ editor: { prompt: 'Abertura' } })
+  const collection = normalizeProjectStoryboards(null, legacy)
+  const first = collection.boards[0]
+  const second = { id: 'final', title: 'Encerramento', draft: normalizeStoryboard({ editor: { prompt: 'Encerramento' } }) }
+  const saved = archiveProjectStoryboards({ boards: [first, second], activeId: second.id }, () => assert.fail())
+  const imported = await importProjectStoryboards(saved, () => assert.fail(), new Map())
+  assert.equal(imported.activeId, second.id)
+  assert.deepEqual(imported.boards.map(board => board.draft.editor.prompt), ['Abertura', 'Encerramento'])
+  assert.equal(imported.boards[0].id, first.id)
 })
