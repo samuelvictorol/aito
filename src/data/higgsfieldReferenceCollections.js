@@ -2,6 +2,8 @@
 // confirmada para exibição e importação em projetos do Trending Aito.
 // Não representa um feed ao vivo nem uma classificação do provedor.
 // IDs preservam a posição na lista original, inclusive após excluir links incompatíveis.
+let configuredItems = null
+export function applyCatalog(items) { configuredItems = items }
 export const aitoTrendingVideos = Object.freeze([
   Object.freeze({ id: 'reference-01', title: 'Ratos no beco', url: 'https://d2ol7oe51mr4n9.cloudfront.net/content_user_id/0a4967a9-12ea-5a46-aa2f-55af3b4c4cc9.mp4' }),
   Object.freeze({ id: 'reference-02', title: 'Cidade em chamas', url: 'https://static-public-media.higgsfield.ai/home-blocks/7ca7ad38-75dd-4585-a9cd-51c68cdc36c7.mp4' }),
@@ -97,5 +99,5 @@ export const aitoTrendingVideos = Object.freeze([
 ])
 
 export function aitoTrendingVideo(id) {
-  return aitoTrendingVideos.find(video => video.id === id)
+  return (configuredItems ?? aitoTrendingVideos).find(video => video.id === id)
 }

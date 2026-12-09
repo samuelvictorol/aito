@@ -107,15 +107,14 @@ onBeforeUnmount(() => {
       class="trending-card__preview"
       :aria-label="(playing ? 'Pausar prévia de ' : 'Reproduzir prévia de ') + item.title"
       :aria-pressed="playing"
-      @click="togglePreview"
+      @click="item.player && item.player.kind !== 'video' ? emit('fullscreen') : togglePreview()"
     >
       <span v-if="!frameLoaded" class="trending-card__skeleton" aria-hidden="true">
         <q-icon name="mdi-filmstrip" size="32px" />
       </span>
       <video
-        v-if="loadVideo"
+        v-if="loadVideo && (!item.player || item.player.kind === 'video')"
         ref="player"
-        crossorigin="anonymous"
         preload="metadata"
         muted
         loop
@@ -136,7 +135,7 @@ onBeforeUnmount(() => {
     <button class="trending-card__fullscreen" type="button" :aria-label="'Tela cheia: ' + item.title" @click="emit('fullscreen')"><q-icon name="mdi-arrow-expand" size="18px" /></button>
     <div class="trending-card__overlay">
       <strong>{{ item.title }}</strong>
-      <div class="trending-card__actions">
+      <div v-if="!item.player || item.player.kind === 'video'" class="trending-card__actions">
       <button
         type="button"
         class="trending-card__recreate"

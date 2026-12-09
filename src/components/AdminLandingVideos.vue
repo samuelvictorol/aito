@@ -5,6 +5,7 @@ import { api } from 'boot/axios'
 import { financeHeaders } from 'src/services/purchase-history'
 import { landingVideoDefaults, landingVideoPages } from 'src/data/landingVideoSlots'
 import { isCodexVideoUpload, youtubeEmbedUrl, youtubeVideoId } from 'src/services/landingVideoSources'
+import AdminStudioMediaCatalog from './AdminStudioMediaCatalog.vue'
 import AdminVideoReferences from 'src/components/AdminVideoReferences.vue'
 
 const $q = useQuasar()
@@ -168,6 +169,8 @@ onBeforeUnmount(() => controller.abort())
       </q-card>
     </q-dialog>
   </section>
+  <AdminStudioMediaCatalog name="trending" label="Trending Aito" />
+  <AdminStudioMediaCatalog name="factory" label="Content Factory" />
   <AdminVideoReferences />
 </template>
 

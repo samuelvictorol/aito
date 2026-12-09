@@ -457,7 +457,6 @@ onBeforeUnmount(() => {
             <p v-else class="storyboard__empty">Crie uma cena manualmente ou gere um roteiro a partir do briefing.</p>
           </div>
         </div>
-        <div v-else class="storyboard__empty">Comece com um roteiro ou vá direto para a criação de imagens.</div>
       </div>
     </q-expansion-item>
 

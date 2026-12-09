@@ -1,11 +1,16 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { factoryReferences, factoryReference } from 'src/services/aitoContentFactory'
+import { computed, ref, onMounted } from 'vue'
+import { factoryReferences } from 'src/services/aitoContentFactory'
+import { loadStudioCatalog } from 'src/services/studioMediaCatalog'
 import { vGrabScroll } from 'src/directives/grabScroll'
 
 const props = defineProps({ modelValue: { type: String, default: '' }, disabled: Boolean })
 const emit = defineEmits(['update:modelValue'])
-const selected = computed(() => factoryReference(props.modelValue))
+const catalog = ref(factoryReferences)
+onMounted(async () => {
+  try { catalog.value = (await loadStudioCatalog('factory')).items } catch { /* Keep bundled examples when offline. */ }
+})
+const selected = computed(() => catalog.value.find(item => item.id === props.modelValue))
 const expanded = ref(false)
 const preview = ref(null)
 const previewError = ref(false)
@@ -27,9 +32,9 @@ function choose(item) { if (!props.disabled) emit('update:modelValue', item?.id 
       <q-btn flat round dense icon="mdi-close" aria-label="Remover referência visual" :disable="disabled" @click="choose(null)" />
     </div>
     <div v-grab-scroll class="factory-references__gallery" :class="{ 'factory-references__gallery--all': expanded }" @dragstart.prevent>
-      <article v-for="item in factoryReferences" :key="item.id" class="factory-references__card" :class="{ 'factory-references__card--selected': selected?.id === item.id }">
+      <article v-for="item in catalog" :key="item.id" class="factory-references__card" :class="{ 'factory-references__card--selected': selected?.id === item.id }">
         <button type="button" class="factory-references__media" :aria-label="`Ver exemplo: ${item.title}`" @click="openPreview(item)">
-          <img :src="item.poster" alt="" loading="lazy" width="220" height="391" draggable="false" />
+          <img v-if="item.poster" :src="item.poster" alt="" loading="lazy" width="220" height="391" draggable="false" />
           <span class="factory-references__play"><q-icon name="mdi-play" size="25px" /></span>
         </button>
         <div class="factory-references__content"><strong>{{ item.title }}</strong>
@@ -43,7 +48,9 @@ function choose(item) { if (!props.disabled) emit('update:modelValue', item?.id 
   <q-dialog v-model="previewOpen" @hide="preview = null">
     <q-card v-if="preview" class="aito-ai-theme factory-references__dialog">
       <q-card-section class="row items-center justify-between no-wrap q-gutter-sm"><strong>{{ preview.title }}</strong><q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar exemplo" /></q-card-section>
-      <video v-if="previewOpen && !previewError" :src="preview.video" :poster="preview.poster" controls playsinline preload="metadata" autoplay @error="previewError = true" />
+      <iframe v-if="preview.player?.kind === 'embed'" :src="preview.player.src" :title="preview.title" allowfullscreen style="width:100%;aspect-ratio:16/9;border:0" />
+      <audio v-else-if="preview.player?.kind === 'audio'" :src="preview.video" controls />
+      <video v-else-if="previewOpen && !previewError" :src="preview.video" :poster="preview.poster" controls playsinline preload="metadata" autoplay @error="previewError = true" />
       <div v-else class="factory-references__fallback"><img :src="preview.poster" alt="" /><p>Não foi possível reproduzir o exemplo no momento. Você ainda pode usar sua direção visual.</p></div>
       <q-card-section><p>{{ preview.direction }}</p><small>Apenas referência de estilo. O conteúdo original não será reproduzido.</small></q-card-section>
       <q-card-actions align="right"><q-btn v-close-popup flat no-caps label="Fechar" /><q-btn v-close-popup unelevated no-caps color="teal-8" icon="mdi-check" label="Usar estilo" :disable="disabled" @click="choose(preview)" /></q-card-actions>

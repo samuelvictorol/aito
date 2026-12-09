@@ -3633,6 +3633,7 @@ onBeforeUnmount(() => {
           </div>
           <p v-if="testerMode">Estúdio de testes • Área administrativa</p>
         </div>
+        <q-btn no-caps outline icon="mdi-view-dashboard-edit-outline" label="Storyboard" :aria-pressed="tab === 'storyboard'" :disable="!mayEdit" @click="selectEditorTab('storyboard')" />
       </div>
       <p v-if="route.query.maintenance === 'chat'" class="video-studio__notice" role="status"><img src="/ia.gif" width="30" height="30" alt="" /> O Chat AitoIA está em manutenção. Desculpe o transtorno. Estamos trazendo novas funcionalidades.</p>
       <p v-if="videoInMaintenance && tab === 'ai'" class="video-studio__notice" role="status">
@@ -3653,7 +3654,7 @@ onBeforeUnmount(() => {
         <nav ref="editorTabs" class="video-studio__tabs" :class="`video-studio__tabs--${primaryTab}`" aria-label="Ferramentas do editor">
           <q-tabs class="video-studio__main-tabs" :model-value="primaryTab" :dark="isDark" dense no-caps align="left" mobile-arrows outside-arrows indicator-color="transparent"
             @update:model-value="selectEditorTab">
-            <q-tab v-for="item in tabs" :key="item.id" :name="item.id" :icon="item.icon" :label="item.label" :disable="!mayEdit" @click="item.id === primaryTab && composerOpen && selectEditorTab(item.id)" />
+            <q-tab v-for="item in tabs.filter(option => option.id !== 'storyboard')" :key="item.id" :name="item.id" :icon="item.icon" :label="item.label" :disable="!mayEdit" @click="item.id === primaryTab && composerOpen && selectEditorTab(item.id)" />
           </q-tabs>
           <q-btn no-caps unelevated icon="mdi-movie-open-plus-outline" label="Criar Vídeo com I.A" class="video-studio__create-video-tab" :disable="!mayEdit" @click="openCreateVideo" />
         </nav>
@@ -3951,6 +3952,7 @@ onBeforeUnmount(() => {
             <button type="button" class="video-studio__secondary" :disabled="!selectedScene" :aria-pressed="previewMode === 'scene'" @click="previewMode = 'scene'">Cena selecionada</button>
           </div>
           <div class="video-studio__transport"><button class="video-studio__icon" type="button" :disabled="!mayEdit || !timeline.duration" :aria-label="playing ? 'Pausar prévia' : 'Reproduzir prévia'" @click="play"><q-icon :name="playing ? 'mdi-pause' : 'mdi-play'" size="23px" /></button><input aria-label="Posição da prévia em segundos" type="range" :min="range.start" :max="range.end" step="0.1" :value="playhead" :disabled="!mayEdit || !timeline.duration" @input="seek($event.target.value)" /><span>{{ durationLabel(playhead - range.start) }} / {{ durationLabel(range.end - range.start) }}</span></div>
+          <details class="video-studio__composition"><summary>Composição, áudio e exportação</summary>
           <div class="video-studio__fields video-studio__fields--equal">
             <label>Formato Composição Vídeo Master<select v-model="formatId" :disabled="!mayEdit"><option v-for="item in videoFormats" :key="item.id" :value="item.id">{{ item.title }} {{ item.label }}</option></select></label>
             <label>Formato Composição Cena<select :value="selectedScene?.formatId || ''" :disabled="!mayEdit || !selectedScene" @change="editScene({ formatId: $event.target.value || null })"><option value="">Herdar do Vídeo Master</option><option v-for="item in videoFormats" :key="item.id" :value="item.id">{{ item.title }} {{ item.label }}</option></select></label>
@@ -3965,6 +3967,7 @@ onBeforeUnmount(() => {
             <label>Arquivo<select v-model="exportFormat" :disabled="!mayEdit"><option v-for="item in exportFormats" :key="item.extension" :value="item.extension">{{ item.label }}</option></select></label>
             <label>Qualidade<select v-model="resolution" :disabled="Boolean(busy)"><option value="medium">Resolução média</option><option value="high">Resolução alta</option></select><small>{{ exportSize.width }} × {{ exportSize.height }} px</small></label>
           </div>
+          </details>
           <div class="video-studio__actions">
             <button class="video-studio__primary" type="button" :disabled="!canRecord || !mayEdit || Boolean(busy) || !timeline.duration" @click="renderVideo"><q-icon name="mdi-movie-open-outline" size="19px" /> {{ busy === 'render' ? 'Exportando…' : exportScope === 'scene' ? 'Exportar cena selecionada' : 'Exportar vídeo final' }}</button>
             <button v-if="busy === 'render'" class="video-studio__secondary" type="button" @click="activeOperation?.abort()">Cancelar</button>
@@ -4479,8 +4482,8 @@ onBeforeUnmount(() => {
 .video-studio__tabs { grid-column: 1 / -1; grid-row: 1; position: sticky; top: calc(var(--video-header-height) + 5px); z-index: 32; display:flex; align-items:center; gap:8px; width: 100%; min-width:0; padding: 5px; border: 1px solid var(--aito-ai-line); border-radius: 12px; background: var(--aito-ai-panel); }
 .video-studio__main-tabs { flex:1 1 auto; min-width:0; }
 .video-studio__tabs :deep(.q-tab) { flex:0 0 auto; min-height: 42px; min-width: max-content; padding: 0 12px; color: var(--aito-ai-muted); border-radius: 999px; }
-.video-studio__create-video-tab { flex:none; min-height:42px; padding-inline:15px; font-weight:750; color:#fff!important; border:1px solid #a98bea; border-radius:999px; background:linear-gradient(135deg,#8358cd,#6337ac)!important; box-shadow:0 4px 14px #713bac48; }
-.video-studio__create-video-tab:hover { background:linear-gradient(135deg,#9469d5,#7249c0)!important; }
+.video-studio__create-video-tab { flex:none; min-height:42px; padding-inline:15px; font-weight:750; color:var(--aito-ai-on-accent)!important; border:1px solid var(--aito-ai-line); border-radius:999px; background:var(--aito-ai-gradient)!important; box-shadow:0 4px 14px var(--aito-ai-shadow); }
+.video-studio__create-video-tab:hover { filter:brightness(.94); }
 .video-studio__grid > .video-studio__remake-host { display:contents; }
 .video-studio__tabs :deep(.q-tab__content) { flex-direction: row !important; gap: 6px; min-width: max-content; white-space:nowrap; }
 .video-studio__tabs :deep(.q-tab__label) { white-space:nowrap; }
@@ -4535,6 +4538,7 @@ onBeforeUnmount(() => {
 .video-studio__catalog { grid-column: 1 / -1; grid-row: 2; min-width: 0; position: relative; }
 .video-studio__catalog-refresh { position: absolute; inset: 5px 5px auto auto; width: 44px; height: 44px; color: var(--aito-ai-accent); }
 .video-studio__catalog-refresh:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.video-studio__composition summary { padding:12px; cursor:pointer; font-weight:700; }
 .video-studio__catalog-models { overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 11px; background: var(--aito-ai-surface); }
 .video-studio__catalog-models :deep(.q-expansion-item__container > .q-item) { min-height: 54px; padding: 8px 57px 8px 12px; }
 .video-studio__catalog-models :deep(.q-item__section--avatar) { min-width: 36px; color: var(--aito-ai-accent); }
@@ -4703,7 +4707,7 @@ html[data-aito-ia-theme='light'] .video-studio__delete-clip:hover:not(:disabled)
   .video-studio__mode { grid-row: 2; grid-column: 1 / -1; }
   .video-studio__account { gap: 4px; }
   .video-studio__account :is(button, a) { white-space: nowrap; font-size: .76rem; }
-  .video-studio__intro { align-items: flex-start; flex-direction: column; margin-bottom: 15px; }
+  .video-studio__intro { align-items:center; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; margin-bottom: 15px; }
   .video-studio__intro h1 { font-size: 1.85rem; }
   .video-studio__intro p { margin-top: 4px; }
   .video-studio__tabs :deep(.q-tab__label) { font-size: .78rem; }

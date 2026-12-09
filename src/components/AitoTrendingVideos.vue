@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { aitoTrendingVideos } from 'src/data/higgsfieldReferenceCollections'
+import { loadStudioCatalog } from 'src/services/studioMediaCatalog'
 import { vGrabScroll } from 'src/directives/grabScroll'
 import AitoTrendingVideoCard from './AitoTrendingVideoCard.vue'
 import AitoDeviceMediaDownload from './AitoDeviceMediaDownload.vue'
@@ -15,8 +16,15 @@ const rail = ref(null)
 const position = ref(0)
 const canAdvance = ref(true)
 const unavailable = ref(new Set())
+const catalog = ref(aitoTrendingVideos)
+onMounted(async () => {
+  try {
+    catalog.value = (await loadStudioCatalog('trending')).items
+    ordered.value = shuffle()
+  } catch { /* Keep the bundled catalog when offline. */ }
+})
 function shuffle() {
-  const items = [...aitoTrendingVideos]
+  const items = [...catalog.value]
   for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]] }
   return items
 }
@@ -108,7 +116,7 @@ function downloadVideo(item) {
   if (!item) return
   activePreview.value = ''
   void deviceDownload.value?.start(signal => downloadTrendingVideo(item.id, AbortSignal.any([signal, AbortSignal.timeout(90000)])),
-    { title: item.title, filename: `${item.title}.mp4` })
+    { title: item.title, filename: item.title })
 }
 </script>
 
@@ -143,8 +151,10 @@ function downloadVideo(item) {
     <q-dialog :model-value="Boolean(fullscreenItem)" maximized @update:model-value="value => { if (!value) fullscreenItem = null }">
       <q-card v-if="fullscreenItem" class="aito-trending__full">
         <header><strong>{{ fullscreenItem.title }}</strong><q-btn flat round icon="mdi-close" aria-label="Fechar vídeo" @click="fullscreenItem = null" /></header>
-        <video :src="fullscreenItem.url" autoplay controls playsinline crossorigin="anonymous" />
-        <footer><q-btn color="teal-7" no-caps label="Recriar" :disable="signedIn && (disabled || Boolean(importingId))" @click="recreate(fullscreenItem)" /><q-btn outline no-caps icon="mdi-download-outline" label="Baixar" @click="downloadVideo(fullscreenItem)" /></footer>
+        <iframe v-if="fullscreenItem.player?.kind === 'embed'" :src="fullscreenItem.player.src" :title="fullscreenItem.title" allowfullscreen style="width:100%;height:100%;border:0" />
+        <audio v-else-if="fullscreenItem.player?.kind === 'audio'" :src="fullscreenItem.url" autoplay controls />
+        <video v-else :src="fullscreenItem.url" autoplay controls playsinline />
+        <footer v-if="!fullscreenItem.player || fullscreenItem.player.kind === 'video'"><q-btn color="teal-7" no-caps label="Recriar" :disable="signedIn && (disabled || Boolean(importingId))" @click="recreate(fullscreenItem)" /><q-btn outline no-caps icon="mdi-download-outline" label="Baixar" @click="downloadVideo(fullscreenItem)" /></footer>
       </q-card>
     </q-dialog>
     <q-dialog :model-value="Boolean(confirmItem)" @update:model-value="value => { if (!value) confirmItem = null }">

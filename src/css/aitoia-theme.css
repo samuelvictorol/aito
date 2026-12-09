@@ -518,3 +518,13 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.aito-studio__header,.video-studio__header,.marketing__header,.video-studio__tabs,.marketing__tabs,.aito-studio__composer,.video-studio__composer-header) { background: var(--aito-ai-surface); }
 }
+
+:root[data-aito-glass='studio'] .video-studio__catalog-models .q-expansion-item__container > .q-item {
+  background:linear-gradient(120deg,var(--aito-ai-accent-soft),var(--aito-ai-surface));
+  color:var(--aito-ai-text);
+}
+:root[data-aito-glass='studio'][data-aito-ia-theme] .giphy-library.sticker-panel {
+  --aito-ai-panel:#080808; --aito-ai-bg:#000; --aito-ai-surface:#151515; --aito-ai-text:#fff;
+  --aito-ai-muted:#ccc; --aito-ai-line:#555; background:#000!important; color:#fff;
+}
+:root[data-aito-glass='studio'] .giphy-library :is(.giphy-library__body,.giphy-tile,.giphy-library__posts li) { background:#070707; color:#fff; }

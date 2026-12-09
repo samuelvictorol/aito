@@ -20,12 +20,14 @@ const examples = [
   ['327afb74037b3a7f9d9d4ac70a29438604ba23f2e326bfbb70ac8dc134cd9a0b', 'Infografia geográfica', 'Ilustração editorial com ondas, relevo e cortes estratificados, papel texturizado, paleta azul e areia, transições didáticas entre vistas de escala e detalhes.'],
   ['247dd8b0b340adb4d5d79171656df508d000cd3651d7934da9b9dffcb60cbcda', 'Diagramas de escala', 'Motion design minimalista sobre fundo bege, círculos, linhas, pontos e gráficos que evoluem no tempo; direção visual monocromática e composição com muito espaço vazio.'],
 ]
+let configuredItems = null
+export function applyCatalog(items) { configuredItems = items }
 export const factoryReferences = Object.freeze(examples.map(([key, title, direction], i) => Object.freeze({
   id: `factory-style-${i + 1}`, title, direction,
   video: `https://static-public-media.higgsfield.ai/what-if-styles/published/${key}`,
   poster: `/aitoia-content-factory/${String(i + 1).padStart(2, '0')}.webp`,
 })))
-export const factoryReference = id => factoryReferences.find(item => item.id === id) || null
+export const factoryReference = id => (configuredItems ?? factoryReferences).find(item => item.id === id) || null
 const pickStyle = style => factoryStyles.includes(style) ? style : factoryStyles[0]
 const safeText = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : ''
 
@@ -48,7 +50,7 @@ export function normalizeFactoryDraft(value) {
   })) : []
   const validRows = rows.every(row => /^[\w-]{1,100}$/.test(row.id) && row.title && row.prompt && row.narration) && new Set(rows.map(row => row.id)).size === rows.length ? rows : []
   return {
-    topic: safeText(value?.topic, 2000), style: pickStyle(value?.style), referenceId: factoryReference(value?.referenceId)?.id || '',
+    topic: safeText(value?.topic, 2000), style: pickStyle(value?.style), referenceId: (/^[a-z0-9-]{1,80}$/i.test(value?.referenceId || '') ? value.referenceId : ''),
     audio: value?.audio !== false, model: safeText(value?.model, 80), rows: validRows, sent: Boolean(value?.sent && validRows.length),
   }
 }
