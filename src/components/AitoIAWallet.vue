@@ -174,7 +174,6 @@ const wallets = computed(() => status.value?.wallets || [])
           <option v-for="wallet in wallets" :key="wallet.id" :value="wallet.id">{{ wallet.label }}</option>
         </select>
       </label>
-      <p v-if="status?.reconcilingUsdCents > 0" class="aito-wallet__notice" role="status">{{ usd(status.reconcilingUsdCents) }} em conciliação</p>
       <section class="aito-wallet__section" aria-labelledby="aito-wallet-recharge">
         <h3 id="aito-wallet-recharge">Recarregar</h3>
         <div v-if="status?.checkoutConfigured === false" class="aito-wallet__notice">{{ status.checkoutState === 'missing_exchange_rate' ? 'A recarga aguarda uma cotação atualizada.' : 'A recarga aguarda a configuração da InfinitePay.' }}</div>
