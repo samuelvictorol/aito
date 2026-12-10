@@ -6,8 +6,10 @@ const props = defineProps({
   playing: Boolean,
   disabled: Boolean,
   importing: Boolean,
+  actionLabel: { type: String, default: 'Recriar' },
+  offerSelection: Boolean,
 })
-const emit = defineEmits(['preview', 'recreate', 'unavailable', 'fullscreen', 'download'])
+const emit = defineEmits(['preview', 'recreate', 'unavailable', 'fullscreen', 'download', 'select-reference'])
 
 const card = ref(null)
 const player = ref(null)
@@ -141,22 +143,26 @@ onBeforeUnmount(() => {
         class="trending-card__recreate"
         :disabled="disabled || importing"
         :aria-busy="importing"
-        :aria-label="'Recriar ' + item.title"
+        :aria-label="actionLabel + ' ' + item.title"
         @click="emit('recreate')"
       >
         <q-spinner v-if="importing" size="18px" />
         <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="15" height="14" rx="2"/><path d="M3 9h15M8 5l3 4m2-4 3 4m5 3v6m-3-3h6"/></svg>
-        {{ importing ? 'Importando…' : 'Recriar' }}
+        {{ importing ? 'Importando…' : actionLabel }}
       </button>
       <button type="button" class="trending-card__download" :aria-label="'Baixar ' + item.title" @click="emit('download')">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg><q-tooltip>Baixar no dispositivo</q-tooltip>
       </button>
       </div>
+      <button v-if="offerSelection" class="trending-card__recreate trending-card__select" type="button" @click="emit('select-reference')">
+        <q-icon name="mdi-creation" size="18px" /> Usar no UGC
+      </button>
     </div>
   </article>
 </template>
 
 <style scoped>
+.trending-card__select { width: 100%; margin-block-start: 4px; }
 .trending-card {
   position: relative;
   isolation: isolate;

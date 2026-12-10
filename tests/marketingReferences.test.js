@@ -10,7 +10,11 @@ test('campaign references lead the gallery and every reference has unique artwor
   assert.deepEqual(campaign.slice(0, 4).map(item => item.id), ['ritual-cor-de-sol', 'essenciais-de-bolsa', 'revista-rosa', 'perfil-em-recortes'])
   assert.ok(campaign.slice(-6).every(item => item.category === 'Automotivo'))
   assert.deepEqual(marketingReferences.slice(31, 36).map(item => item.id), ['pele-de-manha', 'make-em-camadas', 'vlog-de-sabado', 'test-drive-cobre', 'apto-varanda'])
-  assert.equal(marketingReferences.length, 72)
+  assert.equal(marketingReferences.length, 80)
+  assert.equal(filterMarketingReferences('', 'Barbearia').length, 2)
+  assert.equal(filterMarketingReferences('', 'Culinária').length, 4)
+  assert.equal(filterMarketingReferences('lava-rapido', 'Automotivo').length, 1)
+  assert.equal(filterMarketingReferences('polimento', 'Automotivo').length, 1)
   assert.equal(new Set(marketingReferences.map(item => item.id)).size, marketingReferences.length)
   const images = new Set()
   for (const item of marketingReferences) {

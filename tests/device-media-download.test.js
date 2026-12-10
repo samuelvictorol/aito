@@ -45,7 +45,7 @@ test('downloads are wired to the shared device picker without adding media to pr
   const dialog = await readFile(new URL('../src/components/AitoDeviceMediaDownload.vue', import.meta.url), 'utf8')
   assert.match(gallery, /function downloadItem[\s\S]*?downloadGiphyMedia\(item/)
   assert.match(gallery, /giphy-tile__download/)
-  assert.match(trending, /function downloadVideo[\s\S]*?downloadTrendingVideo\(item.id/)
+  assert.match(trending, /function downloadVideo[\s\S]*?props.ugc \? downloadUgcVideo : downloadTrendingVideo[\s\S]*?download\(item.id/)
   assert.match(card, /trending-card__download/)
   assert.match(page, /function downloadGenerated[\s\S]*?saveDeviceMedia\(file, name, previous.title\)/)
   assert.match(dialog, /if \(!apple\) saveFile\(\)/)

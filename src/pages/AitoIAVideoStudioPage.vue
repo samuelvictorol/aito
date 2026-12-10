@@ -22,14 +22,18 @@ import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
 import { libraryReferenceType, libraryReferenceMetadata, loadLibraryReference } from 'src/services/aitoiaLibraryReference'
 import AitoGiphyReferences from 'components/AitoGiphyReferences.vue'
 import AitoTrendingVideos from 'components/AitoTrendingVideos.vue'
+import AitoStudioIntroVideo from 'components/AitoStudioIntroVideo.vue'
 import AitoDeviceMediaDownload from 'components/AitoDeviceMediaDownload.vue'
 import { isAppleMobile } from 'src/services/aitoiaDeviceMedia'
-import { downloadTrendingVideo } from 'src/services/aitoTrendingVideos'
+import { downloadTrendingVideo, downloadUgcVideo } from 'src/services/aitoTrendingVideos'
 import { aitoTrendingVideo } from 'src/data/higgsfieldReferenceCollections'
+import { ugcCreator } from 'src/data/ugcCreators'
 import AitoStudioGenerationFooter from 'components/AitoStudioGenerationFooter.vue'
 import AitoStudioFooterShortcuts from 'components/AitoStudioFooterShortcuts.vue'
 import AitoVideoUpscale from 'components/AitoVideoUpscale.vue'
 import AitoVoiceClone from 'components/AitoVoiceClone.vue'
+import AitoUgcCreatorFields from 'components/AitoUgcCreatorFields.vue'
+import { normalizeUgcDraft, ugcRenderPrompt, ugcVideoModels } from 'src/services/aitoUgcCreator'
 import { filesForComponent, normalizeComponent, componentReferenceEntries, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
 import { prepareCompatibleVideo, videoReferenceAccept } from 'src/services/aitoiaVideoCompatibility'
 import { commonVideoType } from 'src/services/aitoiaVideoCompatibility'
@@ -409,6 +413,7 @@ const referenceGalleryEnabled = false
 const AitoVideoReferencesGallery = defineAsyncComponent(() => import('components/AitoVideoReferencesGallery.vue'))
 const generationModes = [
   { id: 'text', label: 'Criar por texto', icon: 'mdi-text-box-outline', description: 'Gere um vídeo com IA a partir de uma descrição.' },
+  { id: 'ugc-creator', label: 'UGC Creator', icon: 'mdi-account-voice-outline', description: 'Crie um vídeo de influenciador digital com referências, voz e falas.' },
   ...(referenceGalleryEnabled ? [{ id: 'gallery', label: 'Referências', icon: 'mdi-play-box-multiple-outline' }] : []),
   { id: 'remake', label: 'Refazer vídeos', icon: 'mdi-movie-roll', description: 'Divida um vídeo em trechos e recrie cada cena.' },
   { id: 'content-factory', label: 'Content Factory', icon: 'mdi-movie-open-star-outline', description: 'Fluxo automático da Aito para roteiro e três cenas verticais via API.' },
@@ -426,6 +431,16 @@ const studioTools = computed(() => [
 ])
 const activeTool = computed(() => tab.value === 'ai' ? generationMode.value : tab.value)
 const clipPrompt = ref(null)
+const ugcMode = computed(() => generationMode.value === 'ugc-creator')
+const ugcDraft = ref(normalizeUgcDraft())
+const ugcDescription = computed({
+  get: () => ugcDraft.value.description,
+  set: description => { ugcDraft.value = { ...ugcDraft.value, description } },
+})
+const ugcReference = computed(() => ugcCreator(ugcDraft.value.referenceId))
+const ugcWantsSpeech = computed(() => ugcDraft.value.lines.some(line => line.trim()) || ugcDraft.value.voice !== 'natural' || Boolean(voiceReference.value))
+const ugcHasText = computed(() => Boolean(ugcDraft.value.description.trim() || ugcReference.value) &&
+  (ugcDraft.value.language !== 'other' || Boolean(ugcDraft.value.customLanguage.trim())))
 const transitionMode = computed(() => generationMode.value === 'transition')
 const continuationMode = computed(() => generationMode.value === 'continuation')
 const remakeMode = computed(() => generationMode.value === 'remake')
@@ -441,6 +456,7 @@ const auxiliaryTarget = ref(null)
 const activeToolInfo = computed(() => studioTools.value.find(tool => tool.id === activeTool.value))
 const exploreVisible = computed(() => primaryTab.value === 'ai' && (!testerMode.value || tab.value === 'ai'))
 const referenceGalleriesVisible = exploreVisible
+const studioIntroVariant = Math.floor(Math.random() * 2)
 const factoryTopic = ref(''), factoryStyle = ref(factoryStyles[0]), factoryReferenceId = ref(''), factoryAudio = ref(true)
 const factoryRows = shallowRef([]), factoryQuotes = shallowRef([]), factorySent = ref(false)
 const factoryTotal = computed(() => factoryQuoteTotal(factoryQuotes.value))
@@ -485,13 +501,20 @@ const maxTimelineTransitionFiles = computed(() => Math.min(5, Math.max(0, (trans
 const needsFrames = computed(() => transitionMode.value || continuationMode.value)
 function compatibleModels(mode) {
   const frames = mode === 'transition' ? 2 : mode === 'continuation' ? 1 : 0
-  return studioVideoModels(options.value, { mode,
+  const filters = { mode,
     hasVideo: !frames && Boolean(reference.value || componentVideos.value.length),
     imageCount: frames + referenceImages.value.length + componentImages.value.length + (frames ? componentVideos.value.length : 0),
     hasAudio: !frames && Boolean(voiceReference.value || componentAudios.value.length),
-    maxSeconds: frames || scriptTarget.value ? studioAiSeconds.at(-1) : maxClipSeconds.value })
+    maxSeconds: frames || scriptTarget.value ? studioAiSeconds.at(-1) : maxClipSeconds.value }
+  return mode === 'ugc-creator'
+    ? ugcVideoModels(options.value, { ...filters, requiresVoice: ugcWantsSpeech.value || filters.hasAudio })
+    : studioVideoModels(options.value, filters)
 }
 const clipModels = computed(() => compatibleModels(generationMode.value))
+const ugcImageLimit = computed(() => {
+  const models = [...(options.value?.videoModels || []), ...(options.value?.referenceModels || []).filter(model => model.mode === 'reference')]
+  return Math.max(0, ...models.map(model => (model.maxImageReferences || 0) - componentImages.value.length))
+})
 const modelPriceOrder = ref('asc')
 const modelTokensPerUsd = computed(() => status.value?.aitoTokensPerUsd ?? options.value?.aitoTokensPerUsd)
 const sortedClipModels = computed(() => sortVideoModelsByPrice(clipModels.value, modelTokensPerUsd.value))
@@ -503,10 +526,11 @@ const referenceModel = computed(() => generationMode.value !== 'text' ? selected
 const minimumImageReferences = computed(() => selectedConfig.value?.minImageReferences ?? 0)
 const supportsVideoReference = computed(() => selectedConfig.value?.supportsVideo === true)
 const hasReference = computed(() => Boolean(reference.value || referenceImages.value.length || componentEntries.value.length || (acceptsVoiceReference.value && voiceReference.value)))
-const legacyAudioReferences = computed(() => (generationMode.value === 'text' || (cartoonMode.value && !selectedConfig.value?.mode)) && Boolean(reference.value || referenceImages.value.length || componentImages.value.length ||
+const legacyAudioReferences = computed(() => (generationMode.value === 'text' || ((cartoonMode.value || ugcMode.value) && !selectedConfig.value?.mode)) && Boolean(reference.value || referenceImages.value.length || componentImages.value.length ||
   componentVideos.value.length || componentAudios.value.length || voiceReference.value))
 const supportsGeneratedAudio = computed(() => (legacyAudioReferences.value ? selectedConfig.value?.generateAudioWithReferences : selectedConfig.value?.generateAudio) === true)
-const audioChangesDefault = computed(() => supportsGeneratedAudio.value && generateAudio.value !==
+const effectiveGenerateAudio = computed(() => ugcMode.value && ugcWantsSpeech.value ? true : generateAudio.value)
+const audioChangesDefault = computed(() => supportsGeneratedAudio.value && effectiveGenerateAudio.value !==
   (legacyAudioReferences.value ? selectedConfig.value?.generateAudioWithReferencesDefault : selectedConfig.value?.generateAudioDefault))
 const maxImageReferences = computed(() => {
   if (transitionMode.value || continuationMode.value) {
@@ -515,11 +539,11 @@ const maxImageReferences = computed(() => {
   }
   return selectedConfig.value?.maxImageReferences ?? 0
 })
-const canQuoteVideo = computed(() => Boolean(offer.value && (prompt.value.trim() || referenceModel.value?.promptOptional) &&
+const canQuoteVideo = computed(() => Boolean(offer.value && (ugcMode.value ? ugcHasText.value : prompt.value.trim() || referenceModel.value?.promptOptional) &&
   referenceImages.value.length + componentImages.value.length + (needsFrames.value ? componentVideos.value.length : 0) <= maxImageReferences.value &&
   (transitionMode.value ? sourceFrames.value.length === 2 || transitionClips.value.every(Boolean) :
     continuationMode.value ? sourceFrames.value.length === 1 :
-      (generationMode.value === 'text' || (cartoonMode.value && !selectedConfig.value?.mode) || hasReference.value) &&
+      (generationMode.value === 'text' || ((cartoonMode.value || ugcMode.value) && !selectedConfig.value?.mode) || hasReference.value) &&
       (!referenceModel.value?.requiresVideo || reference.value || componentVideos.value.length) && (!(reference.value || componentVideos.value.length) || supportsVideoReference.value) &&
       referenceImages.value.length + componentImages.value.length >= minimumImageReferences.value)))
 const modelOptions = computed(() => selectedConfig.value?.options || [])
@@ -680,9 +704,18 @@ const { projects, records, activeId, loading: projectLoading, storageError, clou
     voiceReferenceId, prompt, generationMode, videoModel, referenceModelId, generateAudio,
     reference, referenceImages, transitionClips, sourceFrames, insertionAfter, referenceAnalysis, clipLibrary, generated, recording,
     trackedJobs, projectComponents, componentTypes, remakeDraft, storyboards, removedGeneratedIds, codeBackgroundFile, promptComponentIds, masterComponentIds,
-    factoryTopic, factoryStyle, factoryReferenceId, factoryAudio, factoryRows, factorySent],
+    factoryTopic, factoryStyle, factoryReferenceId, factoryAudio, factoryRows, factorySent, ugcDraft],
 })
 watch(projectLoading, loading => { if (!loading && activeId.value) initialProjectPending = false })
+let openedUgcRouteFor
+function openUgcFromRoute() {
+  if (route.query.modo !== 'ugc-creator') { openedUgcRouteFor = undefined; return }
+  const owner = accountId.value || 'guest'
+  if (!mounted || !mayEdit.value || busy.value || openedUgcRouteFor === owner) return
+  openedUgcRouteFor = owner
+  void openUgcCreator()
+}
+watch([() => route.query.modo, mayEdit, accountId], openUgcFromRoute, { flush: 'post' })
 
 function importArchive(file) {
   return importProject(options => readStudioProject(file, 'video', options))
@@ -792,6 +825,7 @@ function chooseEditorTab(value, section) {
   if (section) query.ferramenta = section
   else delete query.ferramenta
   if (section !== 'reels') delete query.recortarReel
+  if (query.modo === 'ugc-creator' && (value !== 'ai' || !ugcMode.value)) delete query.modo
   if ((!testerMode.value && value === 'ai') || (testerMode.value && value === 'code')) delete query.tab
   else query.tab = value
   const target = { path, query, hash: route.hash }
@@ -833,6 +867,35 @@ async function openCreateVideo() {
   openGenerationComposer()
   await nextTick()
   if (primaryTab.value === 'ai') { composerOpen.value = true; composerFullscreen.value = true }
+}
+function selectUgcCreator(item) {
+  if (!ugcCreator(item?.id) || !mayEdit.value || busy.value) return
+  ugcDraft.value = { ...ugcDraft.value, referenceId: item.id }
+}
+async function openUgcCreator(item) {
+  if (!mayEdit.value || busy.value) return
+  if (item) selectUgcCreator(item)
+  if (activeTool.value !== 'ugc-creator' || primaryTab.value !== 'ai') chooseTool('ugc-creator')
+  await openCreateVideo()
+}
+async function attachUgcReference() {
+  const item = ugcReference.value
+  if (!item || !mayEdit.value || busy.value || !ugcMode.value) return
+  await run('media', async signal => {
+    const file = await downloadUgcVideo(item.id, signal)
+    signal.throwIfAborted()
+    if (!ugcMode.value || ugcReference.value?.id !== item.id) return
+    const providers = ugcVideoModels(options.value, {
+      hasVideo: true, maxSeconds: maxClipSeconds.value,
+      imageCount: referenceImages.value.length + componentImages.value.length,
+      hasAudio: Boolean(voiceReference.value || componentAudios.value.length),
+      requiresVoice: ugcWantsSpeech.value,
+    })
+    if (!providers.length) throw Error('Nenhum modelo aceita esse vídeo junto das referências atuais. Você ainda pode usar a direção do exemplo.')
+    const mp4 = normalizeVideoReference(file)
+    clearReference()
+    reference.value = { file: mp4, url: URL.createObjectURL(mp4) }
+  })
 }
 function openGenerationHistory() { if (signedIn.value) generationIndicator.value?.openHistory(); else showAuth('login') }
 async function showMasterPreview() {
@@ -971,20 +1034,23 @@ async function addStickerScene(input) {
   if (tab.value === 'scenes' && accountId.value === owner && activeId.value === project) chooseEditorTab('scenes')
 }
 const importingTrendingId = ref('')
-async function addTrendingScene(id, asRemakeSource = false) {
+async function addTrendingScene(id, asRemakeSource = false, catalog = 'trending') {
   if (!signedIn.value) { showAuth('login'); return }
   if (!mayEdit.value || !activeId.value || busy.value || projectLoading.value || importingTrendingId.value) return
   const owner = accountId.value, project = activeId.value
   const access = wallet.access()
+  const ugc = catalog === 'ugc'
+  const reference = ugc ? ugcCreator(id) : aitoTrendingVideo(id)
+  const download = ugc ? downloadUgcVideo : downloadTrendingVideo
   const current = signal => !signal.aborted && mounted && access.current() && accountId.value === owner && activeId.value === project
   let remakeFile = null
   importingTrendingId.value = id
   try {
     await run('media', async signal => {
       try {
-        const file = await downloadTrendingVideo(id, AbortSignal.any([signal, AbortSignal.timeout(90000)]))
+        const file = await download(id, AbortSignal.any([signal, AbortSignal.timeout(90000)]))
         if (!current(signal)) return
-        const details = { kind: 'trending', title: aitoTrendingVideo(id)?.title || file.name }
+        const details = { kind: 'trending', title: reference?.title || file.name }
         if (asRemakeSource) {
           // Keep the source in the project library without interrupting the
           // current remake or changing the existing master timeline.
@@ -1000,7 +1066,7 @@ async function addTrendingScene(id, asRemakeSource = false) {
         if (!current(signal)) return
         await saveProject()
         if (storageError.value) throw Error(storageError.value)
-        notify({ type: 'positive', message: 'Vídeo do Trending salvo no projeto.', actions: [{ icon: 'mdi-close', color: 'white', 'aria-label': 'Fechar aviso' }] })
+        notify({ type: 'positive', message: ugc ? 'Vídeo UGC salvo nas cenas do projeto.' : 'Vídeo do Trending salvo no projeto.', actions: [{ icon: 'mdi-close', color: 'white', 'aria-label': 'Fechar aviso' }] })
       } catch (cause) {
         if (current(signal)) notify({ type: 'warning', message: cause.message || 'Não foi possível importar este vídeo.' })
         throw cause
@@ -1347,7 +1413,8 @@ async function useComponent(item, variation = false) {
   if (remakeMode.value || galleryMode.value || upscaleMode.value || storyboardMode.value || factoryMode.value) changeGenerationMode('text')
   if (!variation) {
     promptComponentIds.value = [...new Set([...promptComponentIds.value, item.id])]
-    prompt.value = [prompt.value.trim(), `@${item.title}`].filter(Boolean).join('\n')
+    if (ugcMode.value) ugcDescription.value = [ugcDescription.value.trim(), `@${item.title}`].filter(Boolean).join('\n').slice(0, 4000)
+    else prompt.value = [prompt.value.trim(), `@${item.title}`].filter(Boolean).join('\n')
     componentOpen.value = false
     chooseEditorTab('ai')
     openGenerationComposer()
@@ -1476,7 +1543,7 @@ async function loadOptions() {
 }
 watch(modelOptions, list => { if (!list.some(item => item.id === videoOption.value)) videoOption.value = list[0]?.id || '' })
 watch([generationMode, videoModel, referenceModel, videoOption, generateAudio, prompt, reference, referenceImages, voiceReference, transitionClips, sourceFrames, walletId,
-  projectComponents, promptComponentIds, masterComponentIds], () => { videoQuote.value = null })
+  projectComponents, promptComponentIds, masterComponentIds, ugcDraft], () => { videoQuote.value = null })
 function jobStorage(change) {
   try {
     const saved = JSON.parse(localStorage.getItem(jobStorageKey) || '{}')
@@ -2810,6 +2877,7 @@ function changeGenerationMode(mode) {
   insertionAfter.value = null
   scriptTarget.value = null
   referenceModelId.value = ''
+  if (mode === 'ugc-creator') videoOption.value = ''
   generationMode.value = mode
 }
 const nextScene = computed(() => {
@@ -2992,12 +3060,13 @@ function setTransitionClip(index, file) {
 function chooseReferenceImages(source) {
   const files = Array.from(source || [])
   if (!files.length || !mayEdit.value || remakeMode.value) return
-  if (!maxImageReferences.value) {
+  const limit = ugcMode.value ? ugcImageLimit.value : maxImageReferences.value
+  if (!limit) {
     error.value = 'Selecione um modelo que aceite imagens de referência.'
     return
   }
-  if (referenceImages.value.length + files.length > maxImageReferences.value) {
-    error.value = `Use até ${maxImageReferences.value} imagens neste modo.`
+  if (referenceImages.value.length + files.length > limit) {
+    error.value = `Use até ${limit} imagens neste modo.`
     return
   }
   try {
@@ -3050,7 +3119,11 @@ async function uploadVideoReference(post, file, contentType, put, signal, select
   return put(file, data.data, signal)
 }
 async function quoteVideo() {
-  if (prompt.value.length > 20000) { error.value = 'O prompt pode ter até 20.000 caracteres. Ajuste a direção e o contexto antes de continuar.'; return }
+  const direction = ugcMode.value ? ugcRenderPrompt(ugcDraft.value, {
+    reference: ugcReference.value, projectVoice: Boolean(voiceReference.value || componentAudios.value.length),
+    hasExampleVideo: Boolean(ugcReference.value && reference.value?.file?.name.startsWith('ugc-' + ugcReference.value.id + '.')),
+  }) : cartoonMode.value ? `Crie uma animação cartoon ou anime seguindo a direção de arte e os personagens descritos. ${prompt.value.trim()}` : prompt.value.trim()
+  if (direction.length > 20000) { error.value = 'O prompt pode ter até 20.000 caracteres. Ajuste a direção e o contexto antes de continuar.'; return }
   if (!canQuoteVideo.value || !useCredits()) return
   const access = wallet.access()
   const selectedWallet = walletId.value
@@ -3058,7 +3131,7 @@ async function quoteVideo() {
     videoQuote.value = null
     const choice = selectedConfig.value
     const preset = offer.value
-    const audioSetting = supportsGeneratedAudio.value ? { generateAudio: generateAudio.value } : {}
+    const audioSetting = supportsGeneratedAudio.value ? { generateAudio: effectiveGenerateAudio.value } : {}
     const components = [...promptComponents.value]
     componentGenerationContext(components)
     const videoFiles = [...new Set([reference.value?.file, ...componentVideos.value.map(item => item.file)].filter(Boolean))]
@@ -3117,7 +3190,7 @@ async function quoteVideo() {
     }
     const tokens = { ...(referenceToken && { referenceToken }), ...(imageReferenceTokens.length && { imageReferenceTokens }),
       ...(audioReferenceToken && { audioReferenceToken }) }
-    const body = { model: choice.id, option: preset.id, prompt: cartoonMode.value ? `Crie uma animação cartoon ou anime seguindo a direção de arte e os personagens descritos. ${prompt.value.trim()}` : prompt.value.trim(), ...audioSetting,
+    const body = { model: choice.id, option: preset.id, prompt: direction, ...audioSetting,
       componentContext: componentGenerationContext(components, bindings), walletId: selectedWallet, ...tokens }
     const quote = await access.post('/aitoia/video/studio/generations/quote', body, { signal })
     signal.throwIfAborted()
@@ -3247,7 +3320,8 @@ async function archiveProject() {
           media: add(result.file, `refazer-resultado-${item.index + 1}`) },
       })) },
       plan: { master: masterScript.value, scenes: sceneScripts.value },
-      configuration: { prompt: prompt.value, scriptPrompt: scriptPrompt.value, mode: generationMode.value, model: videoModel.value, referenceModel: referenceModelId.value, generateAudio: generateAudio.value, factory: snapshotFactoryDraft() },
+      configuration: { prompt: prompt.value, scriptPrompt: scriptPrompt.value, mode: generationMode.value, model: videoModel.value, referenceModel: referenceModelId.value, generateAudio: generateAudio.value,
+        factory: snapshotFactoryDraft(), ugc: normalizeUgcDraft(ugcDraft.value), voiceReferenceId: voiceReferenceId.value },
       references: { video: add(reference.value?.file, 'referencia'), images: referenceImages.value.map((item, index) => add(item.file, `imagem-${index + 1}`)),
         codeBackground: add(codeBackgroundFile.value, 'fundo-por-codigo'),
         transition: transitionClips.value.map((clip, index) => add(clip?.file, `transicao-${index + 1}`)),
@@ -3311,6 +3385,7 @@ function resetProject() {
   sceneScripts.value = []
   storyboards.value = normalizeProjectStoryboards()
   restoreFactoryDraft()
+  ugcDraft.value = normalizeUgcDraft()
   scriptOpen.value = false
   scriptTarget.value = null
   prompt.value = ''
@@ -3339,7 +3414,7 @@ function snapshotProject() {
     narrationText: narrationText.value, narration: narration.value?.file, recording: recording.value?.blob, recordingStem: recording.value?.stem,
     masterAudioTracks: masterAudioTracks.value.filter(track => !track.sceneId || scenes.value.some(scene => scene.id === track.sceneId)),
     prompt: prompt.value, scriptPrompt: scriptPrompt.value, masterScript: masterScript.value, sceneScripts: sceneScripts.value,
-    storyboards: storyboards.value, factory: snapshotFactoryDraft(),
+    storyboards: storyboards.value, factory: snapshotFactoryDraft(), ugc: normalizeUgcDraft(ugcDraft.value),
     scriptTarget: scriptTarget.value, voiceReferenceId: voiceReferenceId.value,
     generationMode: generationMode.value, videoModel: videoModel.value, referenceModelId: referenceModelId.value, generateAudio: generateAudio.value,
     reference: reference.value?.file, referenceImages: referenceImages.value.map(item => item.file), referenceAnalysis: referenceAnalysis.value,
@@ -3457,6 +3532,7 @@ async function restoreProject(project, signal) {
     sceneScripts.value = (project.sceneScripts || []).map(cleanSceneScript)
     storyboards.value = normalizeProjectStoryboards(project.storyboards, project.storyboard)
     restoreFactoryDraft(project.factory)
+    ugcDraft.value = normalizeUgcDraft(project.ugc)
     scriptTarget.value = project.scriptTarget || null
     voiceReferenceId.value = project.voiceReferenceId || ''
     const restoredMode = studioGenerationMode(project.generationMode)
@@ -3546,6 +3622,7 @@ watch([timeline, previewFormat, previewMode], () => { if (mounted) seek(playhead
 watch(tab, value => { if (mounted) { if (value === 'scenes') paint(playhead.value); else pause() } }, { flush: 'post' })
 onMounted(async () => {
   mounted = true
+  openUgcFromRoute()
   document.addEventListener('keydown', masterKeydown)
   menuAutoTimer = setTimeout(() => { if (mounted && !composerFullscreen.value) projectsOpen.value = true }, 1500)
   if (!signedIn.value) void loadOptions()
@@ -3773,6 +3850,7 @@ onBeforeUnmount(() => {
         </Teleport>
 
         <section v-if="exploreVisible" class="video-studio__catalog" aria-label="Explorar modelos de vídeo">
+          <AitoStudioIntroVideo :variant="studioIntroVariant" />
           <q-expansion-item v-model="modelListOpen" class="video-studio__catalog-models" icon="mdi-movie-open-outline" label="Modelos de vídeo" :caption="explorationModelCaption">
             <div class="video-studio__catalog-browse"><button class="video-studio__secondary" type="button" @click="modelGalleryOpen = true">
               <q-icon name="mdi-view-grid-outline" size="18px" /> Ver todos os modelos
@@ -4005,6 +4083,9 @@ onBeforeUnmount(() => {
         </Teleport>
       <div v-if="referenceGalleriesVisible" class="video-studio__reference-galleries">
       <AitoMarketingStyles medium="scene" :disabled="!mayEdit || Boolean(busy)" :saving="libraryReferenceSaving" @use-reference="saveLibraryReference" />
+      <AitoTrendingVideos ugc :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId"
+        :importing-id="importingTrendingId" @login="showAuth('login')" @select-reference="openUgcCreator"
+        @recreate="id => addTrendingScene(id, false, 'ugc')" />
       <AitoTrendingVideos :key="'aito-trending:' + accountId + ':' + activeId + ':' + remakeMode"
         :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy) || projectLoading || !activeId || (remakeMode && remakeSourceLocked)"
         :remake="remakeMode" :importing-id="importingTrendingId" @login="showAuth('login')" @recreate="id => addTrendingScene(id, remakeMode)" />
@@ -4026,8 +4107,8 @@ onBeforeUnmount(() => {
       <template #shortcuts><AitoStudioFooterShortcuts :disabled="!mayEdit" @history="openGenerationHistory" @master="showMasterPreview" @storyboard="selectEditorTab('storyboard')" @voice="selectEditorTab('voice')" /></template>
     </AitoStudioGenerationFooter>
     <AitoStudioGenerationFooter v-if="composerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" model-note
-      :title="transitionMode ? 'Gerar transição' : 'Gerar cena'" :subtitle="selectedModelName"
-      :icon="transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
+      :title="ugcMode ? 'UGC Creator' : transitionMode ? 'Gerar transição' : 'Gerar cena'" :subtitle="selectedModelName"
+      :icon="ugcMode ? 'mdi-account-voice-outline' : transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
       :tools="studioTools" :active-tool="activeTool" :tools-disabled="!mayEdit" @select-tool="selectStudioTool"
       @paste="pasteStudioMedia">
       <template #navigation><AitoStudioToolRail :items="studioTools" :active="activeTool" :disabled="!mayEdit" @select="selectFullscreenStudioTool" /></template>
@@ -4036,7 +4117,26 @@ onBeforeUnmount(() => {
         <button v-if="!signedIn" class="video-studio__primary" type="button" @click="showAuth()">Criar conta para usar IA</button>
         <button v-else class="video-studio__primary" type="button" :disabled="!mayEdit || Boolean(busy) || !canQuoteVideo || scriptInQueue(scriptTarget?.id)" @click="makeVideo"><q-spinner v-if="busy === 'video' || busy === 'quote'" size="19px" /><q-icon v-else :name="videoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="19px" /> {{ busy === 'video' ? 'Enviando para a fila…' : busy === 'quote' ? 'Consultando preço…' : videoQuote?.estimated ? 'Confirmar reserva e gerar' : videoQuote ? 'Confirmar geração' : 'Consultar preço' }}<span v-if="quoteCost && !busy"> · Até {{ quoteCost }}</span></button>
       </template>
-      <AitoComponentPrompt ref="clipPrompt" v-model="prompt" v-model:component-ids="promptComponentIds" :components="projectComponents" rows="3" maxlength="20000"
+      <template v-if="ugcMode">
+        <AitoComponentPrompt ref="clipPrompt" v-model="ugcDescription" v-model:component-ids="promptComponentIds" :components="projectComponents"
+          rows="3" maxlength="4000" label="Descreva seu vídeo UGC" placeholder="Conte quem aparece, o que está demonstrando e como a cena começa." :disabled="!mayEdit || Boolean(busy)" />
+        <AitoUgcCreatorFields v-model="ugcDraft" v-model:sample="voiceReferenceId" :project-voices="voiceComponents"
+          :supports-voice="acceptsVoiceReference" :disabled="!mayEdit || Boolean(busy)" />
+        <AitoTrendingVideos ugc select-only :disabled="!mayEdit || Boolean(busy)" @select-reference="selectUgcCreator" />
+        <div v-if="ugcReference" class="video-studio__ugc-reference">
+          <span><q-icon name="mdi-check-circle-outline" /> Estilo selecionado <strong>{{ ugcReference.title }}</strong></span>
+          <div class="video-studio__actions">
+            <q-btn flat dense no-caps icon="mdi-attachment" :label="reference ? 'Substituir vídeo-base pelo exemplo' : 'Anexar vídeo do exemplo'"
+              :disable="!mayEdit || Boolean(busy)" @click="attachUgcReference" />
+            <q-btn flat dense no-caps icon="mdi-close" label="Limpar estilo" :disable="!mayEdit || Boolean(busy)"
+              @click="ugcDraft = { ...ugcDraft, referenceId: '' }" />
+          </div>
+        </div>
+        <p v-if="!optionsLoading && !clipModels.length" class="video-studio__hint" role="status">
+          {{ optionsError || 'Nenhum modelo aceita as referências e a voz escolhidas. Remova um anexo ou selecione uma voz nativa.' }}
+        </p>
+      </template>
+      <AitoComponentPrompt v-else ref="clipPrompt" v-model="prompt" v-model:component-ids="promptComponentIds" :components="projectComponents" rows="3" maxlength="20000"
         :label="transitionMode ? 'Como a transição deve acontecer?' : 'Descrição da cena'" :placeholder="transitionMode ? 'Descreva como conectar as cenas…' : 'Descreva o cenário, o movimento, o estilo e as falas…'" :disabled="!mayEdit" />
       <div v-if="selectedReferenceVariant && !maxImageReferences" class="video-studio__actions">
         <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="selectReferenceVariant"><q-icon name="mdi-image-multiple-outline" size="18px" /> Usar referências neste modelo</button>
@@ -4050,7 +4150,7 @@ onBeforeUnmount(() => {
         :rate-text="audioChangesDefault ? 'Sob consulta' : offer?.seconds && Number.isFinite(offer?.priceUsdCents) ? tokenCost(offer.priceUsdCents / offer.seconds) && tokenCost(offer.priceUsdCents / offer.seconds) + '/s' : ''"
         :disable="!mayEdit || Boolean(busy)"
         @update:model-value="selectVideoModel" />
-      <AitoVideoAudioToggle v-if="supportsGeneratedAudio" v-model="generateAudio" :disabled="!mayEdit || Boolean(busy)" />
+      <AitoVideoAudioToggle v-if="supportsGeneratedAudio && !(ugcMode && ugcWantsSpeech)" v-model="generateAudio" :disabled="!mayEdit || Boolean(busy)" />
       <div v-if="generationMode === 'reference' && !reference && !referenceImages.length && !voiceReference" class="video-studio__actions">
         <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="usePromptOnly">
           <q-icon name="mdi-text-box-outline" size="18px" /> Usar apenas a descrição
@@ -4085,19 +4185,19 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
-      <div v-else-if="!continuationMode && ((selectedConfig && supportsVideoReference) || maxImageReferences || reference || referenceImages.length)" class="video-studio__reference">
-        <h3>{{ generationMode === 'text' || cartoonMode ? 'Referências opcionais' : 'Referências' }}</h3>
+      <div v-else-if="!continuationMode && (ugcMode || (selectedConfig && supportsVideoReference) || maxImageReferences || reference || referenceImages.length)" class="video-studio__reference">
+        <h3>{{ generationMode === 'text' || cartoonMode || ugcMode ? 'Referências opcionais' : 'Referências' }}</h3>
         <input ref="referenceInput" type="file" :accept="videoReferenceAccept" hidden @change="fileFrom($event, chooseReference)" />
-        <button v-if="supportsVideoReference" class="video-studio__drop" type="button" :disabled="!mayEdit" @dragover.prevent @drop.prevent="chooseReference($event.dataTransfer.files[0])" @click="referenceInput?.click()"><q-icon name="mdi-file-video-outline" size="24px" /><span><strong>{{ reference?.file.name || 'Anexar vídeo-base' }}</strong><small>{{ referenceModel?.sourceDuration ? `Vídeo de ${referenceModel.sourceSecondsMin ?? 4} a ${Math.min(referenceModel.sourceSecondsMax ?? maxClipSeconds, maxClipSeconds)} segundos, até 60 MB` : 'MP4, MOV, WebM e formatos comuns · até 60 MB' }}</small></span></button>
+        <button v-if="supportsVideoReference || ugcMode" class="video-studio__drop" type="button" :disabled="!mayEdit" @dragover.prevent @drop.prevent="chooseReference($event.dataTransfer.files[0])" @click="referenceInput?.click()"><q-icon name="mdi-file-video-outline" size="24px" /><span><strong>{{ reference?.file.name || 'Anexar vídeo-base' }}</strong><small>{{ referenceModel?.sourceDuration ? `Vídeo de ${referenceModel.sourceSecondsMin ?? 4} a ${Math.min(referenceModel.sourceSecondsMax ?? maxClipSeconds, maxClipSeconds)} segundos, até 60 MB` : 'MP4, MOV, WebM e formatos comuns · até 60 MB' }}</small></span></button>
         <video v-if="reference" class="video-studio__reference-preview" :src="reference.url" controls playsinline preload="metadata" aria-label="Vídeo-base selecionado" />
         <div v-if="reference" class="video-studio__actions">
           <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="analyzeReference"><q-spinner v-if="busy === 'analysis'" size="18px" /><q-icon v-else name="mdi-creation-outline" size="18px" /> {{ busy === 'analysis' ? 'Analisando quadros…' : 'Analisar quadros com IA' }}</button>
           <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="clearReference">Remover referência</button>
         </div>
         <input ref="imageReferenceInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden @change="chooseReferenceImages($event.target.files); $event.target.value = ''" />
-        <button v-if="maxImageReferences" class="video-studio__drop" type="button" :disabled="!mayEdit || referenceImages.length >= maxImageReferences"
+        <button v-if="maxImageReferences || ugcMode" class="video-studio__drop" type="button" :disabled="!mayEdit || referenceImages.length >= (ugcMode ? ugcImageLimit : maxImageReferences)"
           @dragover.prevent @drop.prevent="chooseReferenceImages($event.dataTransfer.files)" @click="imageReferenceInput?.click()">
-          <q-icon name="mdi-image-multiple-outline" size="24px" /><span><strong>Adicionar imagens ({{ referenceImages.length }}/{{ maxImageReferences }})</strong><small>JPEG, PNG ou WebP. Clique, arraste ou cole.</small></span>
+          <q-icon name="mdi-image-multiple-outline" size="24px" /><span><strong>Adicionar imagens ({{ referenceImages.length }}/{{ ugcMode ? ugcImageLimit : maxImageReferences }})</strong><small>JPEG, PNG ou WebP. Clique, arraste ou cole.</small></span>
         </button>
         <div v-if="referenceImages.length" class="video-studio__reference-images" aria-label="Imagens de referência">
           <div v-for="image in referenceImages" :key="image.url"><img :src="image.url" :alt="image.file.name" /><button class="video-studio__icon" type="button" :aria-label="`Remover ${image.file.name}`" :disabled="!mayEdit" @click="removeReferenceImage(image)"><q-icon name="mdi-close" size="18px" /></button></div>
@@ -4131,7 +4231,22 @@ onBeforeUnmount(() => {
         <label>Resolução<select :value="optionResolution(offer)" :disabled="!mayEdit" @change="changeVideoConfiguration('resolution', $event.target.value)"><option v-for="resolution in videoResolutions" :key="resolution" :value="resolution">{{ resolution }}</option></select></label>
         <label>Duração<select v-model="videoOption" :disabled="!mayEdit"><option v-for="item in videoDurations" :key="item.id" :value="item.id">{{ item.seconds }} s</option></select></label>
       </div>
-      <label v-if="(acceptsVoiceReference || voiceReference) && voiceComponents.length">Voz de referência
+      <div v-if="offer" class="video-studio__actions">
+        <button v-if="!signedIn" class="video-studio__secondary" type="button" @click="showAuth()">Criar conta para usar IA</button>
+        <button v-else class="video-studio__primary" type="button" :disabled="!mayEdit || Boolean(busy) || !canQuoteVideo || scriptInQueue(scriptTarget?.id)" @click="makeVideo">
+          <q-spinner v-if="busy === 'video' || busy === 'quote'" size="19px" />
+          <q-icon v-else :name="videoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="19px" />
+          {{ busy === 'video' ? 'Enviando para a fila…' : busy === 'quote' ? 'Consultando preço…' : videoQuote ? 'Confirmar e gerar' : 'Consultar preço antes de gerar' }}
+          <span v-if="quoteCost && !busy"> · Até {{ quoteCost }}</span>
+        </button>
+      </div>
+      <p v-if="composerFullscreen && error" role="alert" class="video-studio__notice video-studio__notice--error">
+        {{ error }} <q-btn flat round dense icon="mdi-close" aria-label="Fechar erro" class="video-studio__notice-close" @click="error = ''" />
+      </p>
+      <p v-else-if="composerFullscreen && notice" role="status" class="video-studio__notice">
+        {{ notice }} <q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="video-studio__notice-close" @click="notice = ''" />
+      </p>
+      <label v-if="!ugcMode && (acceptsVoiceReference || voiceReference) && voiceComponents.length">Voz de referência
         <select v-model="voiceReferenceId" :disabled="!mayEdit || Boolean(busy)">
           <option value="">Sem referência de voz</option>
           <option v-for="item in voiceComponents" :key="item.id" :value="item.id">{{ item.title }}</option>
@@ -4455,6 +4570,8 @@ onBeforeUnmount(() => {
 .video-studio__auxiliary-content { display:grid; gap:14px; min-width:0; }
 .video-studio__auxiliary-content > * { grid-column:auto !important; grid-row:auto !important; min-width:0; }
 .video-studio__fullscreen-models { display:grid; gap:12px; min-width:0; }
+.video-studio__ugc-reference { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 10px; border-radius: 12px; background: var(--aito-ai-panel); color: var(--aito-ai-text); }
+.video-studio__ugc-reference strong { margin-inline-start: 4px; }
 .video-studio__factory-intro { flex-wrap:wrap; }
 .video-studio__factory-badge { display:inline-flex; align-items:center; gap:5px; color:var(--aito-ai-purple); background:var(--aito-ai-purple-soft); border:1px solid var(--aito-ai-purple-line); border-radius:999px; padding:4px 9px; font-size:.75rem; font-weight:700; }
 .video-studio__fullscreen-models .video-studio__scene-heading { flex-wrap:wrap; }

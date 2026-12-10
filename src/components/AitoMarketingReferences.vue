@@ -63,7 +63,7 @@ function useReference(item) {
           </button>
           <div class="marketing-refs__info">
             <strong>{{ item.label }}</strong>
-            <p>{{ item.description }}</p>
+            <p class="marketing-refs__prompt">{{ marketingReferencePrompt(item) }}</p>
             <div class="marketing-refs__tags"><button v-for="tag in item.tags" :key="tag" type="button" @click="query = tag; category = ''">{{ tag }}</button></div>
             <div class="marketing-refs__actions">
               <q-btn outline dense no-caps icon="mdi-content-copy" label="Copiar prompt" @click="copyPrompt(item)" />
@@ -114,7 +114,12 @@ function useReference(item) {
 .marketing-refs__image img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: contain; }
 .marketing-refs__image .q-icon { position: absolute; right: 8px; top: 8px; background: #151515c7; color: white; border-radius: 8px; padding: 5px; box-sizing: content-box; }
 .marketing-refs__info { display: flex; flex: 1; flex-direction: column; gap: 9px; padding: 12px; }
-.marketing-refs__info p { font-size: .82rem; line-height: 1.4; color: var(--aito-ai-muted); margin: 0; }
+.marketing-refs__info .marketing-refs__prompt { display: none; }
+.marketing-refs__card { position: relative; }
+.marketing-refs__prompt { position: absolute; z-index: 1; inset: 38px 0 auto; max-height: min(145px, 45%); overflow: auto; margin: 0; padding: 10px; white-space: pre-line; border: 1px solid #ffffff36; border-radius: 9px; background: #151a20f4; color: #fff; font-size: .78rem; line-height: 1.45; }
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  .marketing-refs__card:hover .marketing-refs__prompt, .marketing-refs__card:focus-within .marketing-refs__prompt { display: block; }
+}
 .marketing-refs__tags { font-size: .72rem; margin-bottom: 4px; }
 .marketing-refs__tags button { padding: 3px 7px; }
 .marketing-refs__info .q-btn { margin-top: auto; color: var(--aito-ai-accent); }
@@ -128,7 +133,6 @@ function useReference(item) {
   .marketing-refs__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .marketing-refs__info { padding: 8px; gap: 6px; }
   .marketing-refs__info strong { font-size: .85rem; line-height: 1.3; overflow-wrap: anywhere; }
-  .marketing-refs__info p { display: none; }
   .marketing-refs__tags { gap: 4px; }
   .marketing-refs__tags button { max-width: 100%; padding: 3px 6px; font-size: .69rem; overflow-wrap: anywhere; }
   .marketing-refs__actions .q-btn { min-height: 36px; padding-inline: 3px; font-size: .75rem; line-height: 1.2; }

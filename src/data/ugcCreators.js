@@ -1,0 +1,40 @@
+// Curadoria específica do UGC Creator. Os exemplos ficam separados do Trending Aito.
+export const ugcCreators = Object.freeze([
+  { id: 'apresentacao-ugc', title: 'Apresentação em primeira pessoa',
+    url: 'https://d8j0ntlcm91z4.cloudfront.net/community-presets/ca409f54-7d4d-436f-912c-e46e7558e777/generation-genjutsu-h264-600-v1.mp4',
+    prompt: 'Adapte o ritmo e a presença diante da câmera para introduzir o assunto em primeira pessoa.' },
+  { id: 'criador-em-destaque', title: 'Criador em destaque',
+    url: 'https://d8j0ntlcm91z4.cloudfront.net/community-presets/233d8923-cf78-4f98-ba8a-62b5d3d3134a/generation-genjutsu-h264-600-v1.mp4',
+    prompt: 'Use enquadramento de criador para apresentar o produto e mostrar um diferencial concreto.' },
+  { id: 'movimento-natural', title: 'Movimento natural',
+    url: 'https://cdn.higgsfield.ai/seedance_motion/d2c81616-43d5-4c3a-9d25-98f2230707c6.mp4',
+    prompt: 'Use o movimento como inspiração para gestos naturais e preserve os detalhes do produto.' },
+  { id: 'gestos-cotidianos', title: 'Gestos do cotidiano',
+    url: 'https://cdn.higgsfield.ai/minimax_hailuo_motion/7ce13720-8945-4154-9125-80c08b0ea0dc.mp4',
+    prompt: 'Inspire-se na movimentação e use gestos simples que acompanhem o texto da campanha.' },
+  { id: 'fluidez-em-cena', title: 'Fluidez em cena',
+    url: 'https://cdn.higgsfield.ai/kling_motion/fcac58c2-cf9f-40b0-a1d1-03662833f5d3.mp4',
+    prompt: 'Use o clipe como referência de movimento e mantenha transições naturais entre os gestos.' },
+  { id: 'expressao-natural', title: 'Expressão natural',
+    url: 'https://cdn.higgsfield.ai/minimax_hailuo_motion/004f67ec-9211-477e-b0ee-636e76ca549d.mp4',
+    prompt: 'Traga reações sutis e expressões condizentes com a mensagem e com a voz escolhida.' },
+  { id: 'reels-da-marca', title: 'Reels da marca',
+    url: 'https://static-public-media.higgsfield.ai/ai-reels-presets/3ef84cfa-6c7f-431f-8700-002c925da408.mp4',
+    prompt: 'Use a estrutura de vídeo curto com gancho inicial, demonstração e encerramento coerente.' },
+  { id: 'historia-curta', title: 'História curta',
+    url: 'https://d8j0ntlcm91z4.cloudfront.net/community-presets/96dde6d2-4bf8-4e9c-880c-6023cbdb812a/generation-genjutsu-h264-600-v1.mp4',
+    prompt: 'Adapte a linguagem de vídeo curto a uma experiência em primeira pessoa coerente com o briefing.' },
+  { id: 'conversa-direta', title: 'Conversa direta',
+    url: 'https://d8j0ntlcm91z4.cloudfront.net/community-presets/a343a498-1c63-4f1d-a153-7e2c52e1a25a/generation-genjutsu-h264-600-v1.mp4',
+    prompt: 'Use tom informal, contato visual e clareza na articulação para apresentar a mensagem.' },
+  { id: 'criador-em-acao', title: 'Criador em ação',
+    url: 'https://d8j0ntlcm91z4.cloudfront.net/community-presets/4907113a-48fa-4a1d-a53d-c9c5e145224e/generation-genjutsu-h264-600-v1.mp4',
+    prompt: 'Enquadre ações e detalhes úteis ao público enquanto o criador demonstra o que descreve.' },
+  { id: 'video-de-campanha', title: 'Vídeo de campanha',
+    url: 'https://d8j0ntlcm91z4.cloudfront.net/community-presets/da04cbde-8f80-40b9-b5f5-b23b86ccbe8d/generation-genjutsu-h264-600-v1.mp4',
+    prompt: 'Adapte a presença do criador e o ritmo da referência às falas e ao idioma da campanha.' },
+])
+
+export function ugcCreator(id) {
+  return ugcCreators.find(item => item.id === id)
+}

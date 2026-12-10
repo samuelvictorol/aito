@@ -51,7 +51,7 @@ function activate(event) {
     <button type="button" class="marketing__compose-fab" :class="{ moving: dragging }" :style="style"
       aria-haspopup="dialog" @pointerdown="start" @pointermove="move" @pointerup="finish"
       @pointercancel="finish" @lostpointercapture="finish" @touchend.prevent @click="activate">
-      <q-icon name="mdi-image-plus-outline" size="22px" /> Gerar imagem
+      <q-icon name="mdi-image-plus-outline" size="22px" /> Gerar imagem <q-icon class="marketing-launcher__ai" name="mdi-auto-awesome" size="18px" />
     </button>
   </div>
 </template>
@@ -66,9 +66,12 @@ function activate(event) {
 .marketing__compose-fab {
   position: absolute; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; width: max-content;
   padding: 10px 17px; border: 1px solid #ffffff52; border-radius: 28px;
-  background: linear-gradient(145deg, #293c48, #142029); color: white; box-shadow: 0 5px 18px #0d192a44;
+  background: linear-gradient(145deg, #2d3836, #101615); color: white; box-shadow: 0 5px 18px #0d192a55;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--aito-ai-accent) 66%, #13171b), color-mix(in srgb, var(--aito-ai-accent) 22%, #0d1013));
   font: inherit; font-weight: 700; cursor: grab; touch-action: none; pointer-events: auto; user-select: none;
 }
 .marketing__compose-fab.moving { cursor: grabbing; }
 .marketing__compose-fab:focus-visible { outline: 3px solid var(--aito-ai-accent); outline-offset: 3px; }
+.marketing-launcher__ai { margin-inline-start: 2px; color: #ffffffd9; }
+:global(html[data-aito-ia-theme='dark'] .marketing__compose-fab) { background: linear-gradient(145deg, #34343a, #111115); }
 </style>

@@ -14,7 +14,7 @@ import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
 import AitoMarketingReferences from 'components/AitoMarketingReferences.vue'
 import AitoMarketingComposerLauncher from 'components/AitoMarketingComposerLauncher.vue'
 import { libraryReferenceType, libraryReferenceMetadata, loadLibraryReference } from 'src/services/aitoiaLibraryReference'
-import { aitoTokenCost, aitoTokens, useAitoIA } from 'src/composables/useAitoIA'
+import { aitoTokenCost, aitoTokens, usd, useAitoIA } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
@@ -23,7 +23,7 @@ import { checkImageReference, putImageReference } from 'src/services/aitoiaVideo
 import { setMarketingJobStatus } from 'src/services/aitoiaGenerationActivity'
 import { accessMarketingKit, exportMarketingImage, loadMarketingReferenceUrl, marketingFormats, prepareMarketingReference, readMarketingImage } from 'src/services/aitoiaMarketingLocal'
 import { exportMarketingProject, readStudioProject } from 'src/services/aitoiaStudioArchive'
-import { filesForComponent, normalizeComponent, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
+import { filesForComponent, hasComponentMention, normalizeComponent, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
 import { soundComponentType } from 'src/services/aitoiaStudioAudio'
 import { visualComponentFile } from 'src/services/aitoiaComponentMedia'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
@@ -124,7 +124,11 @@ const blockedExit = ref(false)
 const error = ref('')
 const kitError = ref('')
 const quote = ref(null)
-const quoteCost = computed(() => aitoTokenCost(quote.value?.maxBilledUsdCents, status.value?.aitoTokensPerUsd))
+const quoteCost = computed(() => quote.value &&
+  (aitoTokenCost(quote.value.maxBilledUsdCents, status.value?.aitoTokensPerUsd) || usd(quote.value.maxBilledUsdCents)))
+const promptQuote = ref(null)
+const promptBusy = ref(false)
+const quoting = ref(false)
 const images = shallowRef([])
 const imageId = ref('')
 const projectTitle = ref('')
@@ -207,11 +211,11 @@ const selectionHint = computed(() => {
 const componentSources = computed(() => componentOrigin.value === 'url'
   ? componentUrl.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean) : componentFiles.value || [])
 const componentSourceReady = computed(() => !componentSources.value.length || componentPreview.value.length === componentSources.value.length)
-const locked = computed(() => busy.value || toolsBusy.value || uploading.value || !!quote.value)
+const locked = computed(() => busy.value || toolsBusy.value || uploading.value || promptBusy.value || quoting.value || !!promptQuote.value)
 const output = computed(() => images.value.find(image => image.id === imageId.value) || null)
 const previewFormat = computed(() => output.value?.format || format.value)
 
-const workInProgress = computed(() => busy.value || toolsBusy.value)
+const workInProgress = computed(() => busy.value || toolsBusy.value || promptBusy.value || quoting.value)
 useAitoWorkGuard(workInProgress, () => { blockedExit.value = true })
 watch(workInProgress, active => { if (!active) blockedExit.value = false })
 
@@ -282,6 +286,7 @@ watch(accountId, async (id, previous) => {
   if (previous) {
     operation?.abort()
     quote.value = null
+    promptQuote.value = null
     componentDialog.value = false
   }
   if (!id) return
@@ -324,6 +329,8 @@ const project = useAitoStudioProjects({
 })
 const { projects, activeId: projectId, loading: projectLoading, storageError, cloudState, createProject, openProject,
   deleteProject, renewProject, importProject, resolveProject, saveProject } = project
+watch([projectId, formatId, imageModelId, modelResolution, imageQuantity, prompt, references, activeKit, palette, walletId],
+  () => { quote.value = null }, { flush: 'sync' })
 
 const toolSources = computed(() => [
   ...images.value.map(item => ({ id: 'image-' + item.id, title: item.label, file: item.blob })),
@@ -629,6 +636,49 @@ async function toolAddReference(file) {
   if (references.value.length > count) chooseTab('imagens')
 }
 
+async function optimizePrompt(confirmed = null) {
+  if (!signedIn.value) { showAuth(); return }
+  if (promptBusy.value || prompt.value.trim().length < 10 || prompt.value.length > promptLimit.value) return
+  const access = wallet.access()
+  const controller = new AbortController()
+  const source = prompt.value
+  const project = projectId.value
+  const input = { prompt: source.trim(), limit: promptLimit.value, walletId: walletId.value }
+  const mentions = activeKit.value.filter(item => hasComponentMention(source, item))
+  if (confirmed && (confirmed.prompt !== input.prompt || confirmed.limit !== input.limit || confirmed.walletId !== input.walletId)) return
+  promptBusy.value = true
+  operation = controller
+  error.value = ''
+  try {
+    if (!confirmed) {
+      const { data } = await access.post('/aitoia/marketing/prompt/quote', input, { signal: controller.signal })
+      if (access.current() && !controller.signal.aborted && projectId.value === project) {
+        promptQuote.value = { ...input, ...data.data, requestId: crypto.randomUUID() }
+      }
+      return
+    }
+    const { data } = await access.post('/aitoia/marketing/prompt',
+      { ...input, maxBilledUsdCents: confirmed.maxBilledUsdCents },
+      { signal: controller.signal, headers: { 'X-Aito-Request-Id': confirmed.requestId } })
+    if (!access.current() || controller.signal.aborted || projectId.value !== project || prompt.value !== source) return
+    const optimized = data.data.prompt
+    if (!optimized || mentions.some(item => !hasComponentMention(optimized, item))) {
+      throw Error('A sugestão veio incompleta. A descrição original foi preservada.')
+    }
+    prompt.value = optimized
+    $q.notify({ type: 'positive', position: 'top', message: 'Descrição otimizada.' })
+  } catch (cause) {
+    if (!controller.signal.aborted) error.value = cause.response?.data?.message || cause.message || 'Não foi possível otimizar a descrição.'
+  } finally {
+    if (confirmed) {
+      promptQuote.value = null
+      if (!controller.signal.aborted) wallet.refreshStatus({ silent: true })
+    }
+    promptBusy.value = false
+    operation = null
+  }
+}
+
 async function quoteGeneration() {
   if (!signedIn.value) { showAuth(); return }
   if (locked.value || pendingImageJob.value || projectLoading.value || selectionHint.value || !prompt.value.trim() || !modelAvailable.value || !accountId.value) return
@@ -636,7 +686,7 @@ async function quoteGeneration() {
     error.value = `A geração aceita até ${maxComponents.value} componentes e ${maxReferences.value} imagens no total. Ajuste a seleção para enviar todos os anexos.`
     return
   }
-  busy.value = true
+  quoting.value = true
   error.value = ''
   const access = wallet.access()
   const controller = new AbortController()
@@ -658,12 +708,12 @@ async function quoteGeneration() {
     if (access.current() && !controller.signal.aborted) quote.value = { ...input, ...data.data, requestId: crypto.randomUUID() }
   } catch (cause) {
     if (!controller.signal.aborted) error.value = cause.response?.data?.message || 'Não foi possível calcular o valor da geração.'
-  } finally { busy.value = false; operation = null }
+  } finally { quoting.value = false; operation = null }
 }
 
 async function generate() {
   const confirmed = quote.value
-  if (!confirmed || busy.value) return
+  if (!confirmed || locked.value) return
   const access = wallet.access()
   const imageFormat = format.value
   const selectedReferences = [...references.value.map(item => item.blob), ...componentReferences.value]
@@ -871,6 +921,8 @@ onBeforeUnmount(() => {
           <q-tabs :model-value="toolsActive ? 'ferramentas' : 'imagens'" :dark="isDark" dense no-caps align="justify" indicator-color="transparent" @update:model-value="chooseTab">
             <q-tab name="imagens" icon="mdi-image-multiple-outline" label="Imagens com IA" :disable="locked" />
             <q-tab name="ferramentas" icon="mdi-tools" label="Ferramentas" :disable="locked" />
+            <q-route-tab name="ugc-creator" icon="mdi-account-voice" label="UGC Creator" :disable="locked"
+              :to="{ name: 'aito-ia-video-studio', query: { modo: 'ugc-creator' } }" />
           </q-tabs>
         </nav>
         <p v-if="blockedExit" class="marketing__notice" role="status">Aguarde a conclusão antes de sair do estúdio.<q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="marketing__notice-close" @click="blockedExit = false" /></p>
@@ -910,7 +962,7 @@ onBeforeUnmount(() => {
               </span>
               <q-icon name="mdi-arrow-expand" size="20px" />
             </button>
-          <q-form class="aito-ai-theme marketing__panel marketing__form" @submit.prevent="quoteGeneration">
+          <q-form class="aito-ai-theme marketing__panel marketing__form" @submit.prevent="quote ? generate() : quoteGeneration()">
             <p v-if="mobileComposer && error" role="alert" class="marketing__notice marketing__notice--error">{{ error }}</p>
             <fieldset :disabled="locked">
               <legend>Quero criar um(a)</legend>
@@ -941,8 +993,21 @@ onBeforeUnmount(() => {
               </div>
               <label v-if="selectedModel?.resolutions.length">Resolução<select v-model="modelResolution" :disabled="locked"><option v-for="resolution in selectedModel.resolutions" :key="resolution">{{ resolution }}</option></select></label>
               <label v-if="selectedModel?.quantityOptions.length > 1">Imagens<select v-model="imageQuantity" :disabled="locked"><option v-for="amount in selectedModel.quantityOptions" :key="amount" :value="amount">{{ amount }}</option></select></label>
+              <div class="marketing__quote-actions">
+                <q-btn unelevated no-caps class="marketing__primary" type="submit"
+                  :icon="quote ? 'mdi-auto-fix' : 'mdi-calculator-variant-outline'"
+                  :label="quote ? 'Confirmar e gerar' : 'Consultar preço antes de gerar'"
+                  :loading="busy || quoting" :disable="locked || !!pendingImageJob || projectLoading || catalogLoading || !!selectionHint || activeKit.length > maxComponents || (signedIn && (!modelAvailable || !prompt.trim()))" />
+                <small v-if="quote" class="marketing__quote-cost" role="status">Limite de débito de <strong>{{ quoteCost }}</strong>{{ quote.count > 1 ? ' para ' + quote.count + ' imagens' : '' }}.</small>
+              </div>
             </div>
-            <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="promptLimit" :disabled="locked" @update:component-ids="selectMentionedComponents" />
+            <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="promptLimit" :disabled="locked" @update:component-ids="selectMentionedComponents">
+              <template v-if="prompt.trim().length >= 10" #prompt-actions>
+                <q-btn flat round dense type="button" class="marketing__prompt-ai" icon="mdi-auto-fix"
+                  aria-label="Otimizar descrição com IA usando AitoTokens" :loading="promptBusy" :disable="locked || projectLoading"
+                  @click="optimizePrompt()"><q-tooltip>Otimizar descrição com IA · AitoTokens</q-tooltip></q-btn>
+              </template>
+            </AitoComponentPrompt>
 
             <section aria-labelledby="marketing-references">
               <div class="marketing__section-title"><h2 id="marketing-references">Referências</h2><span>{{ referenceCount }}/{{ maxReferences }}</span></div>
@@ -965,7 +1030,6 @@ onBeforeUnmount(() => {
             </section>
 
             <q-btn v-if="!drawerOpen" flat no-caps icon="mdi-palette-outline" class="marketing__brand-link" label="Paleta e kit de marca" @click="showWorkspace" />
-            <q-btn unelevated no-caps class="marketing__primary" type="submit" icon="mdi-auto-fix" :label="selectedModel && imageQuantity > 1 ? 'Gerar ' + imageQuantity + ' imagens' : 'Gerar imagem'" :loading="busy" :disable="locked || !!pendingImageJob || projectLoading || catalogLoading || !!selectionHint || activeKit.length > maxComponents || (signedIn && (!modelAvailable || !prompt.trim()))" />
           </q-form>
           <component :is="mobileComposer ? QDialog : 'div'" v-bind="mobileComposer ? { modelValue: previewOpen, maximized: true, 'aria-labelledby': 'marketing-preview' } : { class: 'marketing__desktop-preview' }" @update:model-value="previewOpen = $event">
           <div class="aito-ai-theme marketing__panel marketing__preview" role="region" aria-labelledby="marketing-preview" :aria-busy="busy">
@@ -1002,13 +1066,15 @@ onBeforeUnmount(() => {
       </q-page>
     </q-page-container>
 
-    <q-dialog :model-value="!!quote" @update:model-value="value => { if (!value) quote = null }">
-      <q-card v-if="quote" :dark="isDark" class="aito-ai-theme marketing__dialog">
-        <h2>Confirmar geração</h2>
-        <p>{{ format.label }} · {{ format.width }} × {{ format.height }}<template v-if="quote.model"> · {{ quote.count }} {{ quote.count === 1 ? 'imagem' : 'imagens' }}</template></p>
-        <p v-if="quoteCost">Limite de débito de <strong>{{ quoteCost }}</strong>.</p>
-        <p>A descrição, as referências e as cores escolhidas são enviadas {{ quote.model ? 'ao Higgsfield' : 'à OpenAI' }} para gerar {{ quote.count > 1 ? 'as imagens' : 'a imagem' }}.</p>
-        <div class="marketing__actions"><q-btn v-close-popup flat no-caps label="Voltar" /><q-btn unelevated no-caps class="marketing__primary" label="Gerar imagem" @click="generate" /></div>
+    <q-dialog :model-value="!!promptQuote" :persistent="promptBusy" @update:model-value="value => { if (!value) promptQuote = null }">
+      <q-card v-if="promptQuote" :dark="isDark" class="aito-ai-theme marketing__dialog">
+        <h2>Otimizar descrição com IA</h2>
+        <p>A IA vai reescrever a descrição, preservando a ideia e as menções aos componentes.</p>
+        <p>Limite de débito de <strong>{{ aitoTokens(promptQuote.approximateAitoTokens) }} AitoTokens</strong>.</p>
+        <div class="marketing__actions">
+          <q-btn v-close-popup flat no-caps label="Cancelar" :disable="promptBusy" />
+          <q-btn unelevated no-caps class="marketing__primary" label="Otimizar" :loading="promptBusy" @click="optimizePrompt(promptQuote)" />
+        </div>
       </q-card>
     </q-dialog>
 
@@ -1116,6 +1182,10 @@ onBeforeUnmount(() => {
 .marketing__model-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 10px; align-items: end; }
 .marketing__model-controls label { display: grid; gap: 6px; min-width: 0; font-size: .86rem; color: var(--aito-ai-muted); }
 .marketing__model-controls label:first-child { grid-column: 1 / -1; }
+.marketing__quote-actions { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.marketing__quote-actions .q-btn { max-width: 100%; }
+.marketing__quote-cost { color: var(--aito-ai-muted); }
+.marketing__prompt-ai { color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); }
 .marketing__model-select { grid-column: 1 / -1; min-width: 0; }
 .marketing__model-select :deep(.q-field__control) { min-height: 64px; }
 .marketing__selected-model { display: grid; gap: 2px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; padding: 3px 0; }

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { aitoTrendingVideos, aitoTrendingVideo } from '../src/data/higgsfieldReferenceCollections.js'
-import { downloadTrendingVideo } from '../src/services/aitoTrendingVideos.js'
+import { downloadTrendingVideo, downloadUgcVideo } from '../src/services/aitoTrendingVideos.js'
+import { ugcCreators } from '../src/data/ugcCreators.js'
 
 test('Trending Aito contains 91 unique curated video references, without a live ranking', () => {
   const expectedIds = [
@@ -79,4 +80,21 @@ test('Trending refuses an expired, oversized, wrong-type or truncated original',
   await assert.rejects(downloadTrendingVideo('reference-01'), /MP4 válido/)
   response = new Response('fake', { headers: { 'Content-Type': 'video/mp4', 'Content-Length': '100' } })
   await assert.rejects(downloadTrendingVideo('reference-01'), /incompleto/)
+})
+
+test('UGC imports only its own curated videos as reusable MP4 files', async t => {
+  assert.equal(ugcCreators.length, 11)
+  assert.equal(new Set(ugcCreators.map(item => item.url)).size, 11)
+  const reference = ugcCreators[0]
+  const fetcher = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, reference.url)
+    assert.equal(options.credentials, 'omit')
+    return new Response(new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]), { headers: { 'Content-Type': 'video/mp4' } })
+  })
+  const file = await downloadUgcVideo(reference.id)
+  assert.equal(file.name, 'ugc-' + reference.id + '.mp4')
+  assert.equal(file.type, 'video/mp4')
+  await assert.rejects(downloadUgcVideo(reference.url), /não está disponível/)
+  await assert.rejects(downloadTrendingVideo(reference.id), /não está disponível/)
+  assert.equal(fetcher.mock.callCount(), 1)
 })

@@ -1,23 +1,27 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { aitoTrendingVideos } from 'src/data/higgsfieldReferenceCollections'
+import { ugcCreators } from 'src/data/ugcCreators'
 import { loadStudioCatalog } from 'src/services/studioMediaCatalog'
 import { vGrabScroll } from 'src/directives/grabScroll'
 import AitoTrendingVideoCard from './AitoTrendingVideoCard.vue'
 import AitoDeviceMediaDownload from './AitoDeviceMediaDownload.vue'
-import { downloadTrendingVideo } from 'src/services/aitoTrendingVideos'
+import { downloadTrendingVideo, downloadUgcVideo } from 'src/services/aitoTrendingVideos'
 
-const props = defineProps({ signedIn: Boolean, disabled: Boolean, importingId: String, remake: Boolean })
-const emit = defineEmits(['recreate', 'login'])
-const expanded = ref(true)
+const props = defineProps({ signedIn: Boolean, disabled: Boolean, importingId: String, remake: Boolean, ugc: Boolean, selectOnly: Boolean })
+const emit = defineEmits(['recreate', 'login', 'select-reference'])
+const expanded = ref(!props.selectOnly)
+const actionLabel = computed(() => props.selectOnly ? 'Usar referência' : props.ugc ? 'Importar' : 'Recriar')
+const actionDisabled = computed(() => props.selectOnly ? props.disabled : props.signedIn && (props.disabled || Boolean(props.importingId)))
 const showAll = ref(false)
 const activePreview = ref('')
 const rail = ref(null)
 const position = ref(0)
 const canAdvance = ref(true)
 const unavailable = ref(new Set())
-const catalog = ref(aitoTrendingVideos)
+const catalog = ref(props.ugc ? ugcCreators : aitoTrendingVideos)
 onMounted(async () => {
+  if (props.ugc) return
   try {
     catalog.value = (await loadStudioCatalog('trending')).items
     ordered.value = shuffle()
@@ -25,6 +29,7 @@ onMounted(async () => {
 })
 function shuffle() {
   const items = [...catalog.value]
+  if (props.ugc) return items
   for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]] }
   return items
 }
@@ -38,7 +43,7 @@ const confirmItem = ref(null)
 const fullscreenItem = ref(null)
 const deviceDownload = ref(null)
 const hovering = ref(false)
-const autoplay = ref(true)
+const autoplay = ref(!props.ugc)
 let timer
 function more() { limit.value = Math.min(available.value.length, limit.value + pageSize) }
 watch(sentinel, (element, _, cleanup) => {
@@ -93,7 +98,8 @@ function unavailableVideo(id) {
 }
 function recreate(item) {
   activePreview.value = ''
-  if (props.signedIn && (props.disabled || props.importingId)) return
+  if (actionDisabled.value) return
+  if (props.selectOnly) { selectReference(item); return }
   confirmItem.value = item
 }
 function confirmRecreate() {
@@ -112,20 +118,26 @@ function toggleExpanded(event) {
   if (expanded.value) { ordered.value = shuffle(); limit.value = pageSize }
 }
 function openFullscreen(item) { activePreview.value = ''; fullscreenItem.value = item }
+function selectReference(item) {
+  fullscreenItem.value = null
+  activePreview.value = ''
+  emit('select-reference', item)
+}
 function downloadVideo(item) {
   if (!item) return
   activePreview.value = ''
-  void deviceDownload.value?.start(signal => downloadTrendingVideo(item.id, AbortSignal.any([signal, AbortSignal.timeout(90000)])),
+  const download = props.ugc ? downloadUgcVideo : downloadTrendingVideo
+  void deviceDownload.value?.start(signal => download(item.id, AbortSignal.any([signal, AbortSignal.timeout(90000)])),
     { title: item.title, filename: item.title })
 }
 </script>
 
 <template>
-  <details v-if="available.length" id="aito-trending" class="aito-trending" :open="expanded"
+  <details v-if="available.length" :id="ugc ? (selectOnly ? 'aito-ugc-composer-references' : 'aito-ugc-references') : 'aito-trending'" class="aito-trending" :open="expanded"
     @toggle="toggleExpanded">
     <summary>
-      <span class="aito-trending__title"><q-icon name="mdi-fire" size="26px" aria-hidden="true" /> Trending Aito</span>
-      <span class="aito-trending__subtitle">Inspire-se e recrie</span>
+      <span class="aito-trending__title"><q-icon :name="ugc ? 'mdi-account-voice' : 'mdi-fire'" size="26px" aria-hidden="true" /> {{ ugc ? 'UGC Creator' : 'Trending Aito' }}</span>
+      <span class="aito-trending__subtitle">{{ ugc ? 'Seu criador de conteúdo com IA' : 'Inspire-se e recrie' }}</span>
       <q-icon class="aito-trending__chevron" name="mdi-chevron-down" size="23px" aria-hidden="true" />
     </summary>
     <div v-if="expanded" class="aito-trending__body">
@@ -142,7 +154,8 @@ function downloadVideo(item) {
       </div>
       <div ref="rail" v-grab-scroll :class="['aito-trending__rail', { 'aito-trending__rail--all': showAll }]" @scroll.passive="updatePosition" @pointerenter="hovering = true" @pointerleave="hovering = false">
         <AitoTrendingVideoCard v-for="item in displayed" :key="item.id" :item="item"
-          :playing="activePreview === item.id" :disabled="signedIn && (disabled || Boolean(importingId))" :importing="importingId === item.id"
+          :playing="activePreview === item.id" :disabled="actionDisabled" :importing="importingId === item.id"
+          :action-label="actionLabel" :offer-selection="ugc && !selectOnly" @select-reference="selectReference(item)"
           @preview="activePreview = $event ? item.id : (activePreview === item.id ? '' : activePreview)"
           @unavailable="unavailableVideo(item.id)" @recreate="recreate(item)" @fullscreen="openFullscreen(item)" @download="downloadVideo(item)" />
       </div>
@@ -154,11 +167,15 @@ function downloadVideo(item) {
         <iframe v-if="fullscreenItem.player?.kind === 'embed'" :src="fullscreenItem.player.src" :title="fullscreenItem.title" allowfullscreen style="width:100%;height:100%;border:0" />
         <audio v-else-if="fullscreenItem.player?.kind === 'audio'" :src="fullscreenItem.url" autoplay controls />
         <video v-else :src="fullscreenItem.url" autoplay controls playsinline />
-        <footer v-if="!fullscreenItem.player || fullscreenItem.player.kind === 'video'"><q-btn color="teal-7" no-caps label="Recriar" :disable="signedIn && (disabled || Boolean(importingId))" @click="recreate(fullscreenItem)" /><q-btn outline no-caps icon="mdi-download-outline" label="Baixar" @click="downloadVideo(fullscreenItem)" /></footer>
+        <footer v-if="!fullscreenItem.player || fullscreenItem.player.kind === 'video'">
+          <q-btn color="teal-7" no-caps :label="actionLabel" :disable="actionDisabled" @click="recreate(fullscreenItem)" />
+          <q-btn v-if="ugc && !selectOnly" flat no-caps icon="mdi-creation" label="Usar no UGC" @click="selectReference(fullscreenItem)" />
+          <q-btn outline no-caps icon="mdi-download-outline" label="Baixar" @click="downloadVideo(fullscreenItem)" />
+        </footer>
       </q-card>
     </q-dialog>
     <q-dialog :model-value="Boolean(confirmItem)" @update:model-value="value => { if (!value) confirmItem = null }">
-      <q-card class="aito-trending__confirm aito-ai-theme"><q-card-section><div class="text-h6">Recriar vídeo?</div><p v-if="remake">Salvar {{ confirmItem?.title }} nas cenas do projeto e selecionar como vídeo-base para refazer? Você poderá confirmar a divisão antes de gerar.</p><p v-else>Adicionar {{ confirmItem?.title }} como mídia ao projeto atual?</p></q-card-section><q-card-actions align="right"><q-btn flat no-caps label="Cancelar" @click="confirmItem = null" /><q-btn color="teal-7" no-caps label="Confirmar" :disable="signedIn && (disabled || Boolean(importingId))" @click="confirmRecreate" /></q-card-actions></q-card>
+      <q-card class="aito-trending__confirm aito-ai-theme"><q-card-section><div class="text-h6">{{ ugc ? 'Importar vídeo?' : 'Recriar vídeo?' }}</div><p v-if="remake">Salvar {{ confirmItem?.title }} nas cenas do projeto e selecionar como vídeo-base para refazer? Você poderá confirmar a divisão antes de gerar.</p><p v-else>Adicionar {{ confirmItem?.title }} como mídia ao projeto atual?</p></q-card-section><q-card-actions align="right"><q-btn flat no-caps label="Cancelar" @click="confirmItem = null" /><q-btn color="teal-7" no-caps label="Confirmar" :disable="actionDisabled" @click="confirmRecreate" /></q-card-actions></q-card>
     </q-dialog>
     <AitoDeviceMediaDownload ref="deviceDownload" />
   </details>
@@ -191,6 +208,7 @@ function downloadVideo(item) {
 .aito-trending__pagination button { background: #203832; color: #fff; border: 1px solid #ffffff30; border-radius: 20px; padding: 8px 16px; cursor: pointer; }
 .aito-trending__full { background: #080d0e; color: white; display: flex; flex-direction: column; height: 100%; }
 .aito-trending__full header, .aito-trending__full footer { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; }
+.aito-trending__full footer { flex-wrap: wrap; gap: 8px; }
 .aito-trending__full video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
 .aito-trending__confirm { min-width: min(340px, 90vw); background: var(--aito-ai-surface); color: var(--aito-ai-text); }
 .aito-trending :is(button,summary):focus-visible { outline: 2px solid #7ce5c5; outline-offset: -2px; }

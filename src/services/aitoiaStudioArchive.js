@@ -8,6 +8,7 @@ import { readSubtitleRegion } from './aitoiaSubtitleRemoval.js'
 import { normalizeComponent, filesForComponent, MAX_COMPONENT_FILES } from './aitoiaComponentReferences.js'
 import { importStoryboard, importProjectStoryboards } from './aitoiaStoryboard.js'
 import { normalizeFactoryDraft } from './aitoContentFactory.js'
+import { normalizeUgcDraft } from './aitoUgcCreator.js'
 import { maxStudioAudioBytes, soundComponentType } from './aitoiaStudioAudio.js'
 import { giphyAttribution } from './aitoiaGiphyAttribution.js'
 import { sceneFileStem } from './aitoiaMasterEdit.js'
@@ -226,6 +227,8 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     clips: clips.map(({ originalId: _id, ...clip }) => clip), selectedClipId: clips[0]?.id, components, componentTypes, remake,
     masterScript: text(manifest.plan?.master, 20000), sceneScripts, storyboard, storyboards,
     factory: normalizeFactoryDraft(manifest.configuration?.factory),
+    ugc: normalizeUgcDraft(manifest.configuration?.ugc),
+    voiceReferenceId: componentIds.get(manifest.configuration?.voiceReferenceId) || '',
     promptComponentIds: mappedComponents(manifest.promptComponentIds), masterComponentIds: mappedComponents(manifest.masterComponentIds),
     prompt: text(manifest.configuration?.prompt, 20000), scriptPrompt: text(manifest.configuration?.scriptPrompt, 20000),
     generationMode: text(manifest.configuration?.mode, 30), videoModel: text(manifest.configuration?.model, 80),

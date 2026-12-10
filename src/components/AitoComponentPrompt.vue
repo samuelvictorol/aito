@@ -151,7 +151,16 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
 
 <template>
   <div class="component-prompt">
-    <header><label v-if="label" :for="id">{{ label }}</label><q-space /><q-btn flat dense no-caps size="sm" class="component-prompt__mention" icon="mdi-at" label="Mencionar componente" :disable="disabled || !components.length" @click="showChoices" /></header>
+    <header>
+      <label v-if="label" :for="id">{{ label }}</label><q-space />
+      <span class="component-prompt__mention-anchor" :tabindex="!components.length ? 0 : undefined"
+        :aria-label="!components.length ? 'Mencionar componente. Nenhum componente disponível neste projeto.' : undefined">
+        <q-btn flat dense no-caps size="sm" class="component-prompt__mention" icon="mdi-at" label="Mencionar componente"
+          :disable="disabled || !components.length" @click="showChoices" />
+        <q-tooltip v-if="!components.length">Nenhum componente disponível neste projeto.</q-tooltip>
+      </span>
+      <slot name="prompt-actions" />
+    </header>
     <div class="component-prompt__field" :class="{ 'is-disabled': disabled }">
       <div ref="mirror" class="component-prompt__mirror" aria-hidden="true"><template v-for="(part, index) in parts" :key="index"><strong v-if="part.id" :data-component-id="part.id">{{ part.text }}</strong><template v-else>{{ part.text }}</template></template>{{ '\n' }}</div>
       <textarea :id="id" ref="input" :value="modelValue" :rows="Number(rows)" :maxlength="limit" :placeholder="placeholder" :disabled="disabled" :aria-label="label || 'Prompt'"
@@ -188,8 +197,10 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
 
 <style scoped>
 .component-prompt { display: grid; gap: 6px; min-width: 0; }
-.component-prompt > header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.component-prompt > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .component-prompt > header > label { margin: 0; color: var(--aito-ai-muted); font-size: .84rem; font-weight: 620; }
+.component-prompt__mention-anchor { display: inline-flex; border-radius: 7px; }
+.component-prompt__mention-anchor:focus-visible { outline: 2px solid var(--aito-ai-accent-strong); }
 .component-prompt__mention { color: var(--aito-ai-accent); border-radius: 7px; }
 .component-prompt__field { position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 10px; background: var(--aito-ai-bg); }
 .component-prompt__field:focus-within { outline: 2px solid var(--aito-ai-accent-strong); outline-offset: 2px; }

@@ -166,7 +166,7 @@
   --aito-scrollbar-highlight: #88888e;
   --aito-scrollbar-thumb: #626267;
   --aito-scrollbar-track: #1c1c1e;
-  --aito-texture: repeating-linear-gradient(115deg, transparent 0 19px, #ffffff0c 19px 20px);
+  --aito-texture: repeating-linear-gradient(0deg, #ffffff08 0 1px, transparent 1px 20px), repeating-linear-gradient(90deg, #ffffff08 0 1px, transparent 1px 20px);
 }
 :root[data-aito-palette='blue'] {
   --aito-scrollbar-highlight: #6b9ecb;
