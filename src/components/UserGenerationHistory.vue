@@ -8,7 +8,8 @@ const maxPage = computed(() => Math.max(1, Math.ceil(total.value / limit.value))
 const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 })
 const states = { applied: 'Concluído', released: 'Reserva liberada', reserved: 'Reservado', reconciliation: 'Em conciliação' }
-const operations = { video_generation: 'Vídeo', image_generation: 'Imagem', image_edit: 'Edição de imagem', responses: 'Chat / IA', audio_speech: 'Locução', audio_transcription: 'Transcrição' }
+const operations = { video_generation: 'Vídeo', image_generation: 'Imagem', image_edit: 'Edição de imagem', responses: 'Chat / IA', audio_speech: 'Locução', audio_transcription: 'Transcrição',
+  metadata_image_conversion: 'Remoção de tags · imagem', metadata_video_conversion: 'Remoção de tags · vídeo' }
 let controller
 async function load() {
   controller?.abort(); const request = new AbortController(); controller = request

@@ -939,10 +939,18 @@ onBeforeUnmount(() => {
 .aito-remake__panel header p { margin-top: 4px; }
 .aito-remake__upload, .aito-remake__defaults { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 .aito-remake__drop { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px dashed var(--aito-ai-line); border-radius: 10px; background: var(--aito-ai-raised); color: var(--aito-ai-text); text-align: left; cursor: pointer; }
+.aito-remake__drop, .aito-remake__cta {
+  --aito-ai-gradient: linear-gradient(132deg, #91ebc5, #52ca91);
+  --aito-ai-on-accent: #092c1d;
+  background: var(--aito-ai-gradient);
+  color: var(--aito-ai-on-accent);
+}
+.aito-remake__drop { border-color: #287957; }
+.aito-remake__drop:enabled:hover { filter: brightness(1.06); }
 .aito-remake__drop span { min-width: 0; }
 .aito-remake__drop strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.aito-remake__drop small { display: block; color: var(--aito-ai-muted); }
-.aito-remake__drop .q-icon { color: var(--aito-ai-accent); }
+.aito-remake__drop small { display: block; color: #215440; }
+.aito-remake__drop .q-icon { color: inherit; }
 .aito-remake__drop:disabled { opacity: .6; cursor: default; }
 .aito-remake__direction, .aito-remake__prepared { display: grid; gap: 8px; }
 .aito-remake label { font-weight: 660; }
@@ -977,7 +985,6 @@ button.aito-remake__reference:hover { border-color: var(--aito-ai-accent); }
 .aito-remake__error { border-color: var(--aito-ai-error-line); color: var(--aito-ai-error); background: var(--aito-ai-error-soft); }
 .aito-remake__progress { display: grid; gap: 5px; color: var(--aito-ai-muted); }
 .aito-remake__progress .q-btn { justify-self: start; }
-html[data-aito-ia-theme='light'] .aito-remake__drop { border-color: var(--aito-ai-accent-strong); background: var(--aito-ai-accent-soft); }
 html[data-aito-ia-theme='light'] .aito-remake__column--results { background: linear-gradient(145deg, var(--aito-ai-accent-soft), var(--aito-ai-surface) 400px); }
 html[data-aito-ia-theme='light'] .aito-remake__scene video { background: var(--aito-ai-media-bg); }
 @media (max-width: 680px) {

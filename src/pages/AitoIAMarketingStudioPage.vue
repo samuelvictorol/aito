@@ -65,6 +65,7 @@ const mobileComposer = ref(Boolean(composerMedia?.matches))
 function syncComposerLayout() { mobileComposer.value = composerMedia.matches }
 const composerOpen = ref(false)
 const previewOpen = ref(false)
+const mobileQuoteFooter = ref(null)
 watch([mobileComposer, toolsActive], () => { composerOpen.value = false })
 watch(composerOpen, open => { if (!open) previewOpen.value = false })
 function openComposer() {
@@ -921,8 +922,6 @@ onBeforeUnmount(() => {
           <q-tabs :model-value="toolsActive ? 'ferramentas' : 'imagens'" :dark="isDark" dense no-caps align="justify" indicator-color="transparent" @update:model-value="chooseTab">
             <q-tab name="imagens" icon="mdi-image-multiple-outline" label="Imagens com IA" :disable="locked" />
             <q-tab name="ferramentas" icon="mdi-tools" label="Ferramentas" :disable="locked" />
-            <q-route-tab name="ugc-creator" icon="mdi-account-voice" label="UGC Creator" :disable="locked"
-              :to="{ name: 'aito-ia-video-studio', query: { modo: 'ugc-creator' } }" />
           </q-tabs>
         </nav>
         <p v-if="blockedExit" class="marketing__notice" role="status">Aguarde a conclusão antes de sair do estúdio.<q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="marketing__notice-close" @click="blockedExit = false" /></p>
@@ -962,8 +961,7 @@ onBeforeUnmount(() => {
               </span>
               <q-icon name="mdi-arrow-expand" size="20px" />
             </button>
-          <q-form class="aito-ai-theme marketing__panel marketing__form" @submit.prevent="quote ? generate() : quoteGeneration()">
-            <p v-if="mobileComposer && error" role="alert" class="marketing__notice marketing__notice--error">{{ error }}</p>
+          <q-form id="marketing-image-form" class="aito-ai-theme marketing__panel marketing__form" @submit.prevent="quote ? generate() : quoteGeneration()">
             <fieldset :disabled="locked">
               <legend>Quero criar um(a)</legend>
               <div class="marketing__formats">
@@ -993,13 +991,16 @@ onBeforeUnmount(() => {
               </div>
               <label v-if="selectedModel?.resolutions.length">Resolução<select v-model="modelResolution" :disabled="locked"><option v-for="resolution in selectedModel.resolutions" :key="resolution">{{ resolution }}</option></select></label>
               <label v-if="selectedModel?.quantityOptions.length > 1">Imagens<select v-model="imageQuantity" :disabled="locked"><option v-for="amount in selectedModel.quantityOptions" :key="amount" :value="amount">{{ amount }}</option></select></label>
-              <div class="marketing__quote-actions">
-                <q-btn unelevated no-caps class="marketing__primary" type="submit"
-                  :icon="quote ? 'mdi-auto-fix' : 'mdi-calculator-variant-outline'"
-                  :label="quote ? 'Confirmar e gerar' : 'Consultar preço antes de gerar'"
-                  :loading="busy || quoting" :disable="locked || !!pendingImageJob || projectLoading || catalogLoading || !!selectionHint || activeKit.length > maxComponents || (signedIn && (!modelAvailable || !prompt.trim()))" />
-                <small v-if="quote" class="marketing__quote-cost" role="status">Limite de débito de <strong>{{ quoteCost }}</strong>{{ quote.count > 1 ? ' para ' + quote.count + ' imagens' : '' }}.</small>
-              </div>
+              <Teleport v-if="!mobileComposer || mobileQuoteFooter" :to="mobileQuoteFooter" :disabled="!mobileComposer">
+                <div class="marketing__quote-actions">
+                  <p v-if="mobileComposer && error" role="alert" class="marketing__notice marketing__notice--error">{{ error }}</p>
+                  <q-btn unelevated no-caps class="marketing__primary" type="submit" form="marketing-image-form"
+                    :icon="quote ? 'mdi-auto-fix' : 'mdi-calculator-variant-outline'"
+                    :label="quote ? 'Confirmar e gerar' : 'Consultar preço antes de gerar'"
+                    :loading="busy || quoting" :disable="locked || !!pendingImageJob || projectLoading || catalogLoading || !!selectionHint || activeKit.length > maxComponents || (signedIn && (!modelAvailable || !prompt.trim()))" />
+                  <small v-if="quote" class="marketing__quote-cost" role="status">Limite de débito de <strong>{{ quoteCost }}</strong>{{ quote.count > 1 ? ' para ' + quote.count + ' imagens' : '' }}.</small>
+                </div>
+              </Teleport>
             </div>
             <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="promptLimit" :disabled="locked" @update:component-ids="selectMentionedComponents">
               <template v-if="prompt.trim().length >= 10" #prompt-actions>
@@ -1031,6 +1032,7 @@ onBeforeUnmount(() => {
 
             <q-btn v-if="!drawerOpen" flat no-caps icon="mdi-palette-outline" class="marketing__brand-link" label="Paleta e kit de marca" @click="showWorkspace" />
           </q-form>
+          <footer v-if="mobileComposer" ref="mobileQuoteFooter" class="marketing__quote-footer" />
           <component :is="mobileComposer ? QDialog : 'div'" v-bind="mobileComposer ? { modelValue: previewOpen, maximized: true, 'aria-labelledby': 'marketing-preview' } : { class: 'marketing__desktop-preview' }" @update:model-value="previewOpen = $event">
           <div class="aito-ai-theme marketing__panel marketing__preview" role="region" aria-labelledby="marketing-preview" :aria-busy="busy">
             <div class="marketing__section-title"><h2 id="marketing-preview">Prévia</h2><span>{{ previewFormat.width }} × {{ previewFormat.height }}</span>
@@ -1285,10 +1287,18 @@ html[data-aito-ia-theme='light'] .marketing__formats label:nth-child(2n):has(:ch
   .marketing__canvas, .marketing__result { min-height:0; }
   .marketing__formats { grid-template-columns:repeat(auto-fit, minmax(72px, 1fr)); }
   .marketing__composer-surface {
-    display:grid; grid-template-rows:auto auto minmax(0,1fr); align-content:stretch; gap:6px;
+    display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; align-content:stretch; gap:6px;
     width:100%; overflow:hidden; padding:env(safe-area-inset-top) max(8px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px,env(safe-area-inset-left));
     background:var(--aito-ai-bg); color:var(--aito-ai-text);
   }
+  .marketing__quote-footer {
+    min-width:0; padding:8px 6px 10px; background:var(--aito-ai-bg);
+    border-top:1px solid var(--aito-ai-line);
+  }
+  .marketing__quote-footer :deep(.marketing__quote-actions) { display:grid; justify-items:stretch; gap:5px; }
+  .marketing__quote-footer :deep(.marketing__primary) { min-height:46px; padding-block:7px; }
+  .marketing__quote-footer :deep(.marketing__quote-cost) { grid-row:1; font-size:.77rem; }
+  .marketing__quote-footer :deep(.marketing__notice) { max-height:20dvh; overflow:auto; margin:0; font-size:.8rem; }
   .marketing__composer-heading { padding-inline:6px; }
   .marketing__preview-strip {
     display:flex; align-items:center; gap:10px; min-width:0; padding:6px 12px 6px 7px; text-align:left;

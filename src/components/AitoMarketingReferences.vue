@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
-import { marketingReferences, filterMarketingReferences, marketingReferencePrompt } from 'src/data/marketingReferences'
+import { marketingReferences, filterMarketingReferences, marketingReferencePrompt, shuffleMarketingReferences } from 'src/data/marketingReferences'
 import RevealImage from './RevealImage.vue'
 
 defineProps({ disabled: Boolean, dark: Boolean, saving: Boolean })
@@ -10,14 +10,28 @@ const $q = useQuasar()
 const expanded = ref(true)
 const query = ref('')
 const category = ref('')
+const shuffledReferences = ref(shuffleMarketingReferences())
 const limit = ref(12)
 const preview = ref(null)
 const manualPrompt = ref('')
 const manualInput = ref(null)
 const categories = [...new Set(marketingReferences.map(item => item.category))]
-const filtered = computed(() => filterMarketingReferences(query.value, category.value))
+const filtered = computed(() => filterMarketingReferences(query.value, category.value,
+  category.value ? marketingReferences : shuffledReferences.value))
 watch([query, category], () => { limit.value = 12 })
 const source = item => '/marketing-referencias/' + item.id + '.webp'
+
+function selectCategory(option) {
+  category.value = option
+  if (option === '') {
+    shuffledReferences.value = shuffleMarketingReferences()
+    limit.value = 12
+  }
+}
+function searchTag(tag) {
+  query.value = tag
+  if (category.value) selectCategory('')
+}
 
 async function copyPrompt(item) {
   const instruction = marketingReferencePrompt(item)
@@ -52,7 +66,7 @@ function useReference(item) {
         <template #prepend><q-icon name="mdi-magnify" /></template>
       </q-input>
       <div class="marketing-refs__filters" aria-label="Filtrar por segmento">
-        <button v-for="option in ['', ...categories]" :key="option" type="button" :aria-pressed="category === option" @click="category = option">{{ option || 'Todas' }}</button>
+        <button v-for="option in ['', ...categories]" :key="option" type="button" :aria-pressed="category === option" @click="selectCategory(option)">{{ option || 'Todas' }}</button>
       </div>
       <p class="marketing-refs__results" aria-live="polite">{{ filtered.length }} {{ filtered.length === 1 ? 'referência encontrada' : 'referências encontradas' }}</p>
       <ul v-if="filtered.length" class="marketing-refs__grid">
@@ -64,7 +78,7 @@ function useReference(item) {
           <div class="marketing-refs__info">
             <strong>{{ item.label }}</strong>
             <p class="marketing-refs__prompt">{{ marketingReferencePrompt(item) }}</p>
-            <div class="marketing-refs__tags"><button v-for="tag in item.tags" :key="tag" type="button" @click="query = tag; category = ''">{{ tag }}</button></div>
+            <div class="marketing-refs__tags"><button v-for="tag in item.tags" :key="tag" type="button" @click="searchTag(tag)">{{ tag }}</button></div>
             <div class="marketing-refs__actions">
               <q-btn outline dense no-caps icon="mdi-content-copy" label="Copiar prompt" @click="copyPrompt(item)" />
               <q-btn outline dense no-caps icon="mdi-image-plus-outline" label="Usar referência" :disable="disabled || saving" @click="useReference(item)" />

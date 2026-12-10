@@ -58,7 +58,7 @@ const providerLabels = { openai: 'OpenAI', higgsfield: 'Higgsfield', aito: 'Moto
 const providerIcons = { openai: 'mdi-message-text-outline', higgsfield: 'mdi-movie-open-play-outline', aito: 'mdi-download-circle-outline' }
 const providerBalanceKeys = { openai: 'openaiBalanceUsdCents', higgsfield: 'higgsfieldBalanceUsdCents' }
 const logStates = { applied: 'Concluída', reserved: 'Em processamento', released: 'Reserva liberada', reconciliation: 'Conciliação pendente' }
-const featureLabels = { aitoia_video_remake: 'Refazer vídeos · Geração', aitoia_video_remake_plan: 'Refazer vídeos · Preparação', aitoia_marketing_prompt: 'Marketing · Otimização de prompt', insta_downloader: 'Baixar Reels', whatsapp_stickers: 'Figurinhas do WhatsApp' }
+const featureLabels = { aitoia_video_remake: 'Refazer vídeos · Geração', aitoia_video_remake_plan: 'Refazer vídeos · Preparação', aitoia_marketing_prompt: 'Marketing · Otimização de prompt', aitoia_marketing_metadata: 'Marketing · Remover tags de IA', insta_downloader: 'Baixar Reels', whatsapp_stickers: 'Figurinhas do WhatsApp' }
 const stateColors = { applied: 'teal-3', reserved: 'blue-3', released: 'grey-4', reconciliation: 'amber-4' }
 const optionList = labels => Object.entries(labels).map(([value, label]) => ({ label, value }))
 const sourceOptions = optionList(sourceLabels)

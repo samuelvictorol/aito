@@ -413,7 +413,7 @@ const referenceGalleryEnabled = false
 const AitoVideoReferencesGallery = defineAsyncComponent(() => import('components/AitoVideoReferencesGallery.vue'))
 const generationModes = [
   { id: 'text', label: 'Criar por texto', icon: 'mdi-text-box-outline', description: 'Gere um vídeo com IA a partir de uma descrição.' },
-  { id: 'ugc-creator', label: 'UGC Creator', icon: 'mdi-account-voice-outline', description: 'Crie um vídeo de influenciador digital com referências, voz e falas.' },
+  { id: 'ugc-creator', label: 'UGC Creator', icon: 'mdi-account-voice', description: 'Crie um vídeo de influenciador digital com referências, voz e falas.' },
   ...(referenceGalleryEnabled ? [{ id: 'gallery', label: 'Referências', icon: 'mdi-play-box-multiple-outline' }] : []),
   { id: 'remake', label: 'Refazer vídeos', icon: 'mdi-movie-roll', description: 'Divida um vídeo em trechos e recrie cada cena.' },
   { id: 'content-factory', label: 'Content Factory', icon: 'mdi-movie-open-star-outline', description: 'Fluxo automático da Aito para roteiro e três cenas verticais via API.' },
@@ -457,6 +457,12 @@ const activeToolInfo = computed(() => studioTools.value.find(tool => tool.id ===
 const exploreVisible = computed(() => primaryTab.value === 'ai' && (!testerMode.value || tab.value === 'ai'))
 const referenceGalleriesVisible = exploreVisible
 const studioIntroVariant = Math.floor(Math.random() * 2)
+const unavailableIntroVideos = ref([])
+const studioIntroVideos = computed(() => {
+  const variants = [0, 1].filter(variant => !unavailableIntroVideos.value.includes(variant))
+  if (!screen.lt.sm || variants.length < 2) return variants
+  return [studioIntroVariant]
+})
 const factoryTopic = ref(''), factoryStyle = ref(factoryStyles[0]), factoryReferenceId = ref(''), factoryAudio = ref(true)
 const factoryRows = shallowRef([]), factoryQuotes = shallowRef([]), factorySent = ref(false)
 const factoryTotal = computed(() => factoryQuoteTotal(factoryQuotes.value))
@@ -3850,22 +3856,27 @@ onBeforeUnmount(() => {
         </Teleport>
 
         <section v-if="exploreVisible" class="video-studio__catalog" aria-label="Explorar modelos de vídeo">
-          <AitoStudioIntroVideo :variant="studioIntroVariant" />
-          <q-expansion-item v-model="modelListOpen" class="video-studio__catalog-models" icon="mdi-movie-open-outline" label="Modelos de vídeo" :caption="explorationModelCaption">
-            <div class="video-studio__catalog-browse"><button class="video-studio__secondary" type="button" @click="modelGalleryOpen = true">
-              <q-icon name="mdi-view-grid-outline" size="18px" /> Ver todos os modelos
-            </button></div>
-            <AitoVideoModelCarousel v-if="modelCards.length" :cards="modelCards" :selected-id="videoModel" :active="modelListOpen"
-              :disabled="!options || !mayEdit || Boolean(busy)" @select="useExplorationModel" />
-            <p v-else-if="optionsError && !optionsLoading" class="video-studio__catalog-empty" role="status">{{ optionsError }}</p>
-            <p v-else class="video-studio__catalog-empty" role="status"><q-spinner-ball size="24px" aria-hidden="true" /> Carregando modelos de vídeo…</p>
-          </q-expansion-item>
+          <section v-if="studioIntroVideos.length" class="video-studio__examples" aria-label="Vídeos de exemplo do Estúdio">
+            <AitoStudioIntroVideo v-for="variant in studioIntroVideos" :key="variant" :variant="variant"
+              @unavailable="unavailableIntroVideos.push($event)" />
+          </section>
+          <div class="video-studio__catalog-shell">
+            <q-expansion-item v-model="modelListOpen" class="video-studio__catalog-models" icon="mdi-movie-open-outline" label="Modelos de vídeo" :caption="explorationModelCaption">
+              <div class="video-studio__catalog-browse"><button class="video-studio__secondary" type="button" @click="modelGalleryOpen = true">
+                <q-icon name="mdi-view-grid-outline" size="18px" /> Ver todos os modelos
+              </button></div>
+              <AitoVideoModelCarousel v-if="modelCards.length" :cards="modelCards" :selected-id="videoModel" :active="modelListOpen"
+                :disabled="!options || !mayEdit || Boolean(busy)" @select="useExplorationModel" />
+              <p v-else-if="optionsError && !optionsLoading" class="video-studio__catalog-empty" role="status">{{ optionsError }}</p>
+              <p v-else class="video-studio__catalog-empty" role="status"><q-spinner-ball size="24px" aria-hidden="true" /> Carregando modelos de vídeo…</p>
+            </q-expansion-item>
+            <button class="video-studio__icon video-studio__catalog-refresh" type="button" title="Atualizar catálogo de vídeos" aria-label="Atualizar catálogo de vídeos" :disabled="optionsLoading || !mayEdit" @click="loadOptions">
+              <q-spinner v-if="optionsLoading" size="19px" /><q-icon v-else name="mdi-refresh" size="21px" />
+            </button>
+          </div>
           <div v-if="cartoonMode" class="video-studio__cartoon-info">
             <article v-for="model in upcomingVideoModels" :key="model.id"><img :src="model.cover" alt="Ilustração de referência" loading="lazy" /><div><strong>{{ model.name }}</strong><small>Em breve</small><p>{{ model.description }}</p></div></article>
           </div>
-          <button class="video-studio__icon video-studio__catalog-refresh" type="button" title="Atualizar catálogo de vídeos" aria-label="Atualizar catálogo de vídeos" :disabled="optionsLoading || !mayEdit" @click="loadOptions">
-            <q-spinner v-if="optionsLoading" size="19px" /><q-icon v-else name="mdi-refresh" size="21px" />
-          </button>
         </section>
 
         <AitoStudioVideoRemake v-show="tab === 'ai' && remakeMode" ref="remakeEditor" class="video-studio__remake-host" :key="`${accountId || ''}:${activeId || ''}:${remakeRevision}`"
@@ -4108,14 +4119,24 @@ onBeforeUnmount(() => {
     </AitoStudioGenerationFooter>
     <AitoStudioGenerationFooter v-if="composerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" model-note
       :title="ugcMode ? 'UGC Creator' : transitionMode ? 'Gerar transição' : 'Gerar cena'" :subtitle="selectedModelName"
-      :icon="ugcMode ? 'mdi-account-voice-outline' : transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
+      :icon="ugcMode ? 'mdi-account-voice' : transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
       :tools="studioTools" :active-tool="activeTool" :tools-disabled="!mayEdit" @select-tool="selectStudioTool"
       @paste="pasteStudioMedia">
       <template #navigation><AitoStudioToolRail :items="studioTools" :active="activeTool" :disabled="!mayEdit" @select="selectFullscreenStudioTool" /></template>
       <template #shortcuts><AitoStudioFooterShortcuts :disabled="!mayEdit" @history="openGenerationHistory" @master="showMasterPreview" @storyboard="selectEditorTab('storyboard')" @voice="selectEditorTab('voice')" /></template>
-      <template #action>
-        <button v-if="!signedIn" class="video-studio__primary" type="button" @click="showAuth()">Criar conta para usar IA</button>
-        <button v-else class="video-studio__primary" type="button" :disabled="!mayEdit || Boolean(busy) || !canQuoteVideo || scriptInQueue(scriptTarget?.id)" @click="makeVideo"><q-spinner v-if="busy === 'video' || busy === 'quote'" size="19px" /><q-icon v-else :name="videoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="19px" /> {{ busy === 'video' ? 'Enviando para a fila…' : busy === 'quote' ? 'Consultando preço…' : videoQuote?.estimated ? 'Confirmar reserva e gerar' : videoQuote ? 'Confirmar geração' : 'Consultar preço' }}<span v-if="quoteCost && !busy"> · Até {{ quoteCost }}</span></button>
+      <template #after-note>
+        <div class="video-studio__quote-action">
+          <button v-if="!signedIn" class="video-studio__primary video-studio__quote-button" type="button" @click="showAuth()">
+            <q-icon name="mdi-login" size="21px" /> Criar conta para usar IA
+          </button>
+          <button v-else class="video-studio__primary video-studio__quote-button" type="button"
+            :disabled="!mayEdit || Boolean(busy) || !canQuoteVideo || scriptInQueue(scriptTarget?.id)" @click="makeVideo">
+            <q-spinner v-if="busy === 'video' || busy === 'quote'" size="21px" />
+            <q-icon v-else :name="videoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="21px" />
+            <span>{{ busy === 'video' ? 'Enviando para a fila…' : busy === 'quote' ? 'Consultando preço…' : videoQuote?.estimated ? 'Confirmar reserva e gerar' : videoQuote ? 'Confirmar e gerar' : 'Consultar preço antes de gerar' }}</span>
+            <small v-if="quoteCost && !busy">Até {{ quoteCost }}</small>
+          </button>
+        </div>
       </template>
       <template v-if="ugcMode">
         <AitoComponentPrompt ref="clipPrompt" v-model="ugcDescription" v-model:component-ids="promptComponentIds" :components="projectComponents"
@@ -4230,15 +4251,6 @@ onBeforeUnmount(() => {
         </div>
         <label>Resolução<select :value="optionResolution(offer)" :disabled="!mayEdit" @change="changeVideoConfiguration('resolution', $event.target.value)"><option v-for="resolution in videoResolutions" :key="resolution" :value="resolution">{{ resolution }}</option></select></label>
         <label>Duração<select v-model="videoOption" :disabled="!mayEdit"><option v-for="item in videoDurations" :key="item.id" :value="item.id">{{ item.seconds }} s</option></select></label>
-      </div>
-      <div v-if="offer" class="video-studio__actions">
-        <button v-if="!signedIn" class="video-studio__secondary" type="button" @click="showAuth()">Criar conta para usar IA</button>
-        <button v-else class="video-studio__primary" type="button" :disabled="!mayEdit || Boolean(busy) || !canQuoteVideo || scriptInQueue(scriptTarget?.id)" @click="makeVideo">
-          <q-spinner v-if="busy === 'video' || busy === 'quote'" size="19px" />
-          <q-icon v-else :name="videoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="19px" />
-          {{ busy === 'video' ? 'Enviando para a fila…' : busy === 'quote' ? 'Consultando preço…' : videoQuote ? 'Confirmar e gerar' : 'Consultar preço antes de gerar' }}
-          <span v-if="quoteCost && !busy"> · Até {{ quoteCost }}</span>
-        </button>
       </div>
       <p v-if="composerFullscreen && error" role="alert" class="video-studio__notice video-studio__notice--error">
         {{ error }} <q-btn flat round dense icon="mdi-close" aria-label="Fechar erro" class="video-studio__notice-close" @click="error = ''" />
@@ -4566,7 +4578,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .video-studio { min-height: 100dvh; color: var(--aito-ai-text); background: var(--aito-ai-glow), var(--aito-ai-bg); font-family: var(--aito-ai-font); }
-.video-studio--composing :deep(.q-page-container) { visibility: hidden; }
+.video-studio--composing .video-studio__header,
+.video-studio--composing :deep(:is(.q-page-container, .q-drawer, .q-drawer__backdrop)) { visibility: hidden; }
 .video-studio__auxiliary-content { display:grid; gap:14px; min-width:0; }
 .video-studio__auxiliary-content > * { grid-column:auto !important; grid-row:auto !important; min-width:0; }
 .video-studio__fullscreen-models { display:grid; gap:12px; min-width:0; }
@@ -4578,6 +4591,7 @@ onBeforeUnmount(() => {
 .video-studio__fullscreen-models .video-studio__scene-heading label { min-width:min(230px,100%); }
 .video-studio__notice-close { margin-left:auto; flex:none; }
 :global(html:has(.video-studio--composing)) { overflow: hidden; }
+:global(html:has(.video-studio--composing) .aito-install-button--video) { visibility: hidden; }
 .video-studio button, .video-studio input, .video-studio textarea, .video-studio select { font: inherit; }
 .video-studio button, .video-studio a { -webkit-tap-highlight-color: transparent; }
 .video-studio button:focus-visible, .video-studio a:focus-visible, .video-studio input:focus-visible, .video-studio select:focus-visible, .video-studio textarea:focus-visible, .video-studio summary:focus-visible { outline: 2px solid var(--aito-ai-purple); outline-offset: 3px; }
@@ -4676,6 +4690,18 @@ onBeforeUnmount(() => {
 .video-studio__aspect-icon { display: inline-grid; place-items: center; width: 22px; min-height: 20px; flex: none; color: var(--aito-ai-accent); }
 .video-studio__aspect-icon > i { display: block; border: 1.5px solid currentColor; border-radius: 3px; }
 .video-studio__catalog { grid-column: 1 / -1; grid-row: 2; min-width: 0; position: relative; }
+.video-studio__examples { display: flex; justify-content: center; gap: clamp(8px, 1.4vw, 20px); margin-block-end: 1rem; }
+.video-studio__catalog-shell { position: relative; }
+.video-studio__quote-action { display: flex; justify-content: center; }
+.video-studio__quote-action .video-studio__quote-button {
+  width: min(100%, 420px);
+  min-height: 52px;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 11px 18px;
+  font-size: 1rem;
+}
+.video-studio__quote-button small { flex-basis: 100%; font-size: .8rem; }
 .video-studio__catalog-refresh { position: absolute; inset: 5px 5px auto auto; width: 44px; height: 44px; color: var(--aito-ai-accent); }
 .video-studio__catalog-refresh:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .video-studio__composition summary { padding:12px; cursor:pointer; font-weight:700; }

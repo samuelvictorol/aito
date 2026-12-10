@@ -31,55 +31,59 @@ function changeStep(offset) { iosStepIndex.value = Math.max(0, Math.min(iosSteps
 <template>
   <q-dialog v-model="open" aria-labelledby="aito-install-title">
     <q-card :dark="isDark" class="install-card" :class="{ 'install-card--ios': platform === 'ios' }">
-      <header class="install-card__header">
-        <img src="/icons/aitoia-180.png" alt="" width="52" height="52" />
-        <q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar instalação" />
-      </header>
-      <h2 id="aito-install-title">Instale o Aito IA</h2>
-      <p>Abra seus chats e estúdios pelo ícone do app.</p>
+      <div class="install-card__content">
+        <header class="install-card__header">
+          <img src="/icons/aitoia-180.png" alt="" width="52" height="52" />
+          <q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar instalação" />
+        </header>
+        <h2 id="aito-install-title">Instale o Aito IA</h2>
 
-      <div v-if="!canInstall" class="install-card__guide">
-        <!-- Safari icon: Apple's iPhone User Guide (Adicionar um site à Tela de Início). -->
-        <img v-if="platform === 'ios'" class="install-card__safari" src="/install-ios/safari.png" width="44" height="44" alt="Safari" />
-        <q-icon v-else :name="deviceIcon" size="22px" />
-        <div>
-          <strong>{{ platform === 'ios' ? 'No iPhone ou iPad' : platform === 'android' ? 'No Chrome para Android' : 'No computador' }}</strong>
-          <div v-if="platform === 'ios'" class="install-card__ios-intro">Use o navegador Safari e siga os quatro passos ilustrados abaixo.</div>
-          <ol v-else-if="platform === 'android'">
-            <li>Abra o Aito IA no Chrome e toque em <b>⋮</b>.</li>
-            <li>Toque em <b>Adicionar à tela inicial</b> ou <b>Instalar app</b> e confirme.</li>
-          </ol>
-          <ol v-else>
-            <li>Abra o Aito IA no Chrome ou Edge.</li>
-            <li>Use o ícone de instalação na barra de endereço ou procure <b>Instalar página como app</b> no menu do navegador.</li>
-          </ol>
+        <div v-if="!canInstall" class="install-card__guide">
+          <!-- Safari icon: Apple's iPhone User Guide (Adicionar um site à Tela de Início). -->
+          <img v-if="platform === 'ios'" class="install-card__safari" src="/install-ios/safari.png" width="44" height="44" alt="Safari" />
+          <q-icon v-else :name="deviceIcon" size="22px" />
+          <div>
+            <strong>{{ platform === 'ios' ? 'No iPhone ou iPad' : platform === 'android' ? 'No Chrome para Android' : 'No computador' }}</strong>
+            <div v-if="platform === 'ios'" class="install-card__ios-intro">Use o navegador Safari e siga os quatro passos ilustrados abaixo.</div>
+            <ol v-else-if="platform === 'android'">
+              <li>Abra o Aito IA no Chrome e toque em <b>⋮</b>.</li>
+              <li>Toque em <b>Adicionar à tela inicial</b> ou <b>Instalar app</b> e confirme.</li>
+            </ol>
+            <ol v-else>
+              <li>Abra o Aito IA no Chrome ou Edge.</li>
+              <li>Use o ícone de instalação na barra de endereço ou procure <b>Instalar página como app</b> no menu do navegador.</li>
+            </ol>
+          </div>
         </div>
+
+        <section v-if="platform === 'ios'" class="install-card__steps" aria-label="Passo a passo da instalação no iOS">
+          <div class="install-card__progress" role="group" aria-label="Escolher passo">
+            <button v-for="(step, index) in iosSteps" :key="step.title" type="button" :aria-label="'Passo ' + (index + 1) + ': ' + step.title" :aria-pressed="iosStepIndex === index" @click="iosStepIndex = index">{{ index + 1 }}</button>
+          </div>
+          <div class="install-card__step" aria-live="polite">
+            <strong>{{ iosStepIndex + 1 }}. {{ iosStep.title }}</strong>
+            <p>{{ iosStep.instruction }}</p>
+            <button class="install-card__screenshot" type="button" :aria-label="'Ampliar imagem: ' + iosStep.title" @click="expandedScreenshot = true">
+              <img :key="iosStep.image" :src="iosStep.image" :alt="iosStep.alt" decoding="async" />
+              <span><q-icon name="mdi-arrow-expand" /> Ampliar imagem</span>
+            </button>
+          </div>
+        </section>
       </div>
 
-      <section v-if="platform === 'ios'" class="install-card__steps" aria-label="Passo a passo da instalação no iOS">
-        <div class="install-card__progress" role="group" aria-label="Escolher passo">
-          <button v-for="(step, index) in iosSteps" :key="step.title" type="button" :aria-label="'Passo ' + (index + 1) + ': ' + step.title" :aria-pressed="iosStepIndex === index" @click="iosStepIndex = index">{{ index + 1 }}</button>
-        </div>
-        <div class="install-card__step" aria-live="polite">
-          <strong>{{ iosStepIndex + 1 }}. {{ iosStep.title }}</strong>
-          <p>{{ iosStep.instruction }}</p>
-          <button class="install-card__screenshot" type="button" :aria-label="'Ampliar imagem: ' + iosStep.title" @click="expandedScreenshot = true">
-            <img :key="iosStep.image" :src="iosStep.image" :alt="iosStep.alt" decoding="async" />
-            <span><q-icon name="mdi-arrow-expand" /> Ampliar imagem</span>
-          </button>
-        </div>
-        <div class="install-card__step-nav">
+      <footer class="install-card__footer">
+        <div v-if="platform === 'ios'" class="install-card__step-nav" role="group" aria-label="Navegar pelos passos">
           <q-btn flat dense no-caps icon="mdi-chevron-left" label="Anterior" :disable="iosStepIndex === 0" @click="changeStep(-1)" />
           <span>{{ iosStepIndex + 1 }} de {{ iosSteps.length }}</span>
           <q-btn flat dense no-caps icon-right="mdi-chevron-right" label="Próximo" :disable="iosStepIndex === iosSteps.length - 1" @click="changeStep(1)" />
         </div>
-      </section>
 
-      <q-btn v-if="canInstall" unelevated no-caps class="install-card__action" icon="mdi-download-box-outline"
-        label="Instalar Aito IA" :loading="installing" @click="emit('install')" />
-      <q-btn v-else-if="!onInstallPage" v-close-popup unelevated no-caps class="install-card__action"
-        :to="AITO_INSTALL_PATH" icon="mdi-arrow-right" label="Abrir Aito IA" />
-      <q-btn v-else v-close-popup unelevated no-caps class="install-card__action" label="Entendi" />
+        <q-btn v-if="canInstall" unelevated no-caps class="install-card__action" icon="mdi-download-box-outline"
+          label="Instalar Aito IA" :loading="installing" @click="emit('install')" />
+        <q-btn v-else-if="!onInstallPage" v-close-popup unelevated no-caps class="install-card__action"
+          :to="AITO_INSTALL_PATH" icon="mdi-arrow-right" label="Abrir Aito IA" />
+        <q-btn v-else v-close-popup unelevated no-caps class="install-card__action" label="Entendi" />
+      </footer>
     </q-card>
   </q-dialog>
   <q-dialog v-model="expandedScreenshot" maximized transition-show="fade" transition-hide="fade">
@@ -91,14 +95,20 @@ function changeStep(offset) { iosStepIndex.value = Math.max(0, Math.min(iosSteps
 </template>
 
 <style scoped>
-.install-card { width: min(440px, 100%); padding: clamp(18px, 5vw, 28px); border: 1px solid #519d8f80; border-radius: 20px; background: radial-gradient(ellipse at top left, #1b5249, transparent 68%), #091c1b; color: #effcf8; }
+.install-card { --install-card-padding: clamp(18px, 5vw, 28px); width: min(440px, 100%); padding: var(--install-card-padding); border: 1px solid #519d8f80; border-radius: 20px; background: radial-gradient(ellipse at top left, #1b5249, transparent 68%), #091c1b; color: #effcf8; }
 .install-card__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .install-card__header img { border-radius: 13px; }
-.install-card h2 { margin: 16px 0 6px; font-size: clamp(1.45rem, 5vw, 1.9rem); font-weight: 750; line-height: 1.15; }
+.install-card h2 { margin: 16px 0 14px; font-size: clamp(1.45rem, 5vw, 1.9rem); font-weight: 750; line-height: 1.15; }
 .install-card p { margin: 0 0 18px; color: #c3dbd4; }
 .install-card__guide { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 14px; margin-bottom: 16px; background: #173a36; border-radius: 12px; }
 .install-card__guide > .q-icon { color: #99f1dd; }
-.install-card--ios { width: min(510px, 100%); max-width: calc(100vw - 24px); }
+.install-card--ios { display: grid; grid-template-rows: minmax(0, 1fr) auto; width: min(510px, 100%); max-width: calc(100vw - 24px); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; }
+.install-card--ios .install-card__content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--install-card-padding) var(--install-card-padding) 0; }
+.install-card--ios .install-card__footer {
+  display: grid; gap: 6px; padding: 8px var(--install-card-padding) max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid #519d8f65;
+}
+.install-card__step-nav .q-btn { min-height: 36px; }
 .install-card__safari { border-radius: 10px; object-fit: contain; align-self: center; }
 .install-card__ios-intro { color: #d5e9e3; margin-top: 3px; font-size: .88rem; line-height: 1.4; }
 .install-card__steps { display: grid; gap: 8px; margin-bottom: 14px; }
@@ -128,10 +138,9 @@ html[data-aito-ia-theme='light'] .install-card__step { background: var(--aito-ai
 html[data-aito-ia-theme='light'] .install-card__progress button[aria-pressed="true"] { background: var(--aito-ai-accent); color: #fff; }
 html[data-aito-ia-theme='light'] .install-card__action { background: var(--aito-ai-gradient); color: var(--aito-ai-on-accent); }
 @media (max-width: 520px) {
-  .install-card--ios { padding: 14px; }
+  .install-card--ios { --install-card-padding: 14px; }
   .install-card--ios .install-card__header img { width: 44px; height: 44px; }
   .install-card--ios h2 { margin-top: 10px; }
-  .install-card--ios > p { margin-bottom: 10px; }
   .install-card--ios .install-card__guide { padding: 10px; margin-bottom: 10px; }
   .install-card__steps { gap: 6px; margin-bottom: 8px; }
   .install-card__screenshot img { max-height: min(29dvh, 300px); }

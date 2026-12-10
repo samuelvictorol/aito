@@ -81,10 +81,19 @@ export const marketingReferences = [
   { id: 'imovel-editorial', label: 'Imóvel · editorial premium', category: 'Imobiliário', tags: ["casa","imobiliária","arquitetura","venda"], description: 'Fachada iluminada ao anoitecer e layout de revista de luxo.' },
 ]
 
-export function filterMarketingReferences(query = '', category = '') {
+export function shuffleMarketingReferences(random = Math.random) {
+  const items = [...marketingReferences]
+  for (let at = items.length - 1; at > 0; at--) {
+    const other = Math.floor(random() * (at + 1))
+    ;[items[at], items[other]] = [items[other], items[at]]
+  }
+  return items
+}
+
+export function filterMarketingReferences(query = '', category = '', items = marketingReferences) {
   const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
   const words = normalize(query).trim().split(/\s+/).filter(Boolean)
-  return marketingReferences.filter(item => (!category || item.category === category) && words.every(word => normalize([item.label, item.category, item.description, ...item.tags].join(' ')).includes(word)))
+  return items.filter(item => (!category || item.category === category) && words.every(word => normalize([item.label, item.category, item.description, ...item.tags].join(' ')).includes(word)))
 }
 
 export function marketingReferencePrompt(item) {

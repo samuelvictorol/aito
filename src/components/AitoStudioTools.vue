@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import AitoReelDownloader from './AitoReelDownloader.vue'
 import AitoStickerWorkshop from './AitoStickerWorkshop.vue'
 import AitoStudioAudioTool from './AitoStudioAudioTool.vue'
+import AitoMediaMetadataTool from './AitoMediaMetadataTool.vue'
 
 const props = defineProps({
   studio: { type: String, required: true },
@@ -29,6 +30,9 @@ const adjustOpen = ref(true)
 const audioOpen = ref(true)
 const creating = ref(false)
 const audioWorking = ref(false)
+const metadataWorking = ref(false)
+const busy = computed(() => creating.value || audioWorking.value || metadataWorking.value)
+watch(busy, value => emit('busy', value), { flush: 'sync' })
 watch(() => props.section, section => {
   if (section === 'reels') reelsOpen.value = true
   if (section === 'recortar') cropOpen.value = true
@@ -40,11 +44,9 @@ function editReel(reel) {
 }
 function creatingChanged(value) {
   creating.value = value
-  emit('busy', value || audioWorking.value)
 }
 function audioBusyChanged(value) {
   audioWorking.value = value
-  emit('busy', value || creating.value)
 }
 </script>
 
@@ -66,7 +68,7 @@ function audioBusyChanged(value) {
           edit-label="Analisar, recortar ou salvar no projeto" @edit-reel="editReel"
           @login="emit('login')" @wallet="emit('wallet')" @balance="emit('balance')" />
       </q-expansion-item>
-      <div class="studio-tools__workshop" :inert="audioWorking">
+      <div class="studio-tools__workshop" :inert="audioWorking || metadataWorking">
         <AitoStickerWorkshop :studio="studio" :sources="sources" :signed-in="signedIn"
           :initial="stickerSource"
           :account-id="accountId" :wallet-id="walletId" :access="access" :admin-mode="adminMode" :dark="dark"
@@ -78,11 +80,16 @@ function audioBusyChanged(value) {
           icon="mdi-crop" label="Ajustar MP4" caption="Zoom, pinça e enquadramento">
           <slot name="adjust" />
         </q-expansion-item>
-        <q-expansion-item v-model="cropOpen" class="studio-tools__panel studio-tools__panel--crop" :dark="dark" :inert="audioWorking || creating"
+        <q-expansion-item v-model="cropOpen" class="studio-tools__panel studio-tools__panel--crop" :dark="dark" :inert="busy"
           :icon="marketing ? 'mdi-crop' : 'mdi-content-cut'" :label="marketing ? 'Recortar uma imagem' : 'Recortar MP4'"
           :caption="marketing ? undefined : 'Selecione trechos do vídeo para salvar como cenas'">
           <slot name="crop" />
         </q-expansion-item>
+      <q-expansion-item v-if="marketing" class="studio-tools__panel" :dark="dark" :inert="creating" icon="mdi-tag-off-outline"
+        label="Remover tags de IA" caption="Converter imagens e vídeos sem os metadados opcionais">
+        <AitoMediaMetadataTool :access="access" :signed-in="signedIn" :wallet-id="walletId" :disabled="creating"
+          @login="emit('login')" @wallet="emit('wallet')" @balance="emit('balance')" @busy="metadataWorking = $event" />
+      </q-expansion-item>
       <q-expansion-item v-if="!marketing && saveAudio" v-model="audioOpen" class="studio-tools__panel studio-tools__audio" :dark="dark" :inert="creating" icon="mdi-music-note-outline"
         label="Extrair áudio" caption="Recortar áudio de vídeos ou arquivos sonoros">
         <AitoStudioAudioTool :sources="audioSources" :signed-in="signedIn" :disabled="creating || audioDisabled"

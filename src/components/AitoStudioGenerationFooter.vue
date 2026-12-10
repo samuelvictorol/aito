@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({ title: { type: String, required: true }, icon: { type: String, required: true }, subtitle: String, modelNote: Boolean, collapsedActionLabel: String,
   tools: { type: Array, default: () => [] }, activeTool: String, toolsDisabled: Boolean })
@@ -7,8 +7,13 @@ const open = defineModel('open', { type: Boolean, required: true })
 const fullscreen = defineModel('fullscreen', { type: Boolean, default: false })
 const emit = defineEmits(['interact', 'select-tool'])
 const selectedTool = computed(() => props.tools.find(item => item.id === props.activeTool))
+const footerToggle = ref(null)
+const modelNoteDismissed = ref(false)
 const fieldsId = 'video-studio-composer-fields'
 watch(open, value => { if (!value) fullscreen.value = false })
+watch([fullscreen, footerToggle], ([value, toggle]) => {
+  if (value && toggle && !toggle.closest('footer')?.contains(document.activeElement)) toggle.focus({ preventScroll: true })
+}, { flush: 'post', immediate: true })
 function toggleFullscreen() {
   emit('interact')
   if (fullscreen.value) {
@@ -29,11 +34,14 @@ function toggleFields() {
 <template>
   <q-footer class="video-studio__composer" :class="{ 'video-studio__composer--full': fullscreen, 'video-studio__composer--closed': !open }" :aria-label="title"
     @keydown.esc="fullscreen && toggleFields()">
+    <Transition name="composer-surface">
+      <div v-if="fullscreen" class="video-studio__composer-surface" aria-hidden="true" />
+    </Transition>
     <div class="video-studio__composer-inner" @focusin="emit('interact')" @pointerdown="emit('interact')">
       <div class="video-studio__composer-header aito-ai-theme-inverse">
         <div class="video-studio__composer-bar">
-          <button type="button" class="video-studio__composer-toggle" :aria-expanded="open" :aria-controls="fieldsId" :aria-label="`${open ? 'Recolher' : 'Abrir'} ${title.toLocaleLowerCase('pt-BR')}`" @click="toggleFields">
-            <q-icon class="video-studio__composer-icon" :name="icon" size="22px" />
+          <button ref="footerToggle" type="button" class="video-studio__composer-toggle" :aria-expanded="open" :aria-controls="fieldsId" :aria-label="`${open ? 'Recolher' : 'Abrir'} ${title.toLocaleLowerCase('pt-BR')}`" @click="toggleFields">
+            <q-icon class="video-studio__composer-icon" :name="selectedTool?.id === 'ugc-creator' ? selectedTool.icon : icon" size="22px" />
             <span><strong>{{ title }}</strong><small v-if="subtitle">{{ subtitle }}</small></span>
             <q-icon :name="open ? 'mdi-chevron-down' : 'mdi-chevron-up'" size="20px" />
           </button>
@@ -63,7 +71,12 @@ function toggleFields() {
       </div>
       <div v-show="open" :id="fieldsId" class="video-studio__composer-fields">
         <slot />
-        <p v-if="modelNote" class="video-studio__composer-note"><q-icon name="mdi-information-outline" size="18px" /> Formato, resolução, duração e referências disponíveis variam conforme o modelo e a modalidade selecionados.</p>
+        <div v-if="modelNote && !modelNoteDismissed" class="video-studio__composer-note">
+          <q-icon name="mdi-information-outline" size="18px" />
+          <span>Formato, resolução, duração e referências disponíveis variam conforme o modelo e a modalidade selecionados.</span>
+          <q-btn flat round dense icon="mdi-close" size="sm" aria-label="Fechar aviso sobre os modelos" @click="modelNoteDismissed = true" />
+        </div>
+        <slot name="after-note" />
       </div>
       <div v-if="fullscreen && $slots.shortcuts" class="video-studio__composer-shortcuts"><slot name="shortcuts" /></div>
     </div>
@@ -88,7 +101,14 @@ function toggleFields() {
 .video-studio__composer-size { flex: none; display: inline-flex; gap: 5px; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 8px; border: 1px solid var(--aito-ai-line); border-radius: 9px; background: var(--aito-ai-panel); color: var(--aito-ai-text); cursor: pointer; }
 .video-studio__composer-size span { font-size:.8rem; font-weight:700; white-space:nowrap; }
 .video-studio__composer-launch { display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:7px 13px; border:1px solid var(--aito-glass-stroke,var(--aito-ai-line)); background:var(--aito-glass-accent,var(--aito-ai-accent-soft)); color:#092d25; font:inherit; font-weight:700; cursor:pointer; }
-.video-studio__composer--full { --composer-content-width: 1024px; top: var(--video-header-height, 64px); visibility: visible; }
+.video-studio__composer.video-studio__composer--full {
+  --composer-content-width: 1024px;
+  position: fixed;
+  inset: 0 !important;
+  z-index: 3200;
+  visibility: visible;
+  transition: none !important;
+}
 .video-studio__composer--full .video-studio__composer-inner { display: flex; flex-direction: column; height: 100%; }
 .video-studio__composer--full .video-studio__composer-bar { flex: none; padding-block: clamp(10px, 2vh, 22px); }
 .video-studio__composer-navigation { flex: none; width: min(var(--composer-content-width), calc(100% - 20px)); min-width: 0; margin: 8px auto 0; padding: 4px; border: 1px solid var(--aito-glass-stroke, var(--aito-ai-line)); border-radius: 999px; overflow: hidden; background: var(--aito-glass-float, var(--aito-ai-surface)); box-shadow: var(--aito-glass-shadow); }
@@ -99,8 +119,9 @@ function toggleFields() {
 .video-studio__composer-action :deep(button) { min-height: 44px; max-width: 100%; line-height: 1.25; }
 .video-studio__composer-toggle:focus-visible,.video-studio__composer-action :deep(button:focus-visible) { outline: 2px solid var(--aito-ai-accent); outline-offset: 2px; border-radius: 8px; }
 .video-studio__composer-fields { display: grid; gap: 14px; max-height: min(43dvh, 400px); overflow-y: auto; overscroll-behavior: contain; padding-block: 16px 20px; color: var(--aito-ai-text); background: var(--aito-ai-surface); scrollbar-color: var(--aito-ai-accent-strong) var(--aito-ai-surface); }
-.video-studio__composer-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--aito-ai-line); border-radius: 9px; color: var(--aito-ai-muted); background: var(--aito-ai-bg); font-size: .82rem; line-height: 1.45; }
+.video-studio__composer-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 9px 7px 12px; border: 1px solid var(--aito-ai-line); border-radius: 9px; color: var(--aito-ai-muted); background: var(--aito-ai-bg); font-size: .82rem; line-height: 1.45; }
 .video-studio__composer-note .q-icon { flex: none; color: var(--aito-ai-accent); }
+.video-studio__composer-note .q-btn { flex: none; margin-inline-start: auto; }
 .video-studio__composer-fields :deep(label:has(> select)) { display: grid; gap: 5px; min-width: 0; }
 .video-studio__composer-fields :deep(select) { min-height: 40px; min-width: 0; padding: 7px 10px; border: 1px solid var(--aito-ai-line); border-radius: 8px; background: var(--aito-ai-bg); color: var(--aito-ai-text); font: inherit; }
 @media (max-width: 600px) {
@@ -145,9 +166,10 @@ function toggleFields() {
   box-shadow: var(--aito-glass-elevation);
 }
 .video-studio__composer--closed .video-studio__composer-bar { padding-inline: clamp(12px, 2.1vw, 28px); }
-.video-studio__composer--full { border-radius: 0; }
-.video-studio__composer--full .video-studio__composer-header { border-radius: 0; }
+.video-studio__composer--full { border-radius: 0; padding-bottom: 0; background: transparent; box-shadow: none; }
+.video-studio__composer--full .video-studio__composer-header { border-radius: 0; padding-top: env(safe-area-inset-top, 0px); }
 .video-studio__composer-fields { background: var(--composer-body); }
+.video-studio__composer--full .video-studio__composer-fields { background: transparent; }
 :global(html[data-aito-ia-theme='light'] .video-studio__composer) { --composer-body: #fff; }
 .video-studio__composer-icon, .video-studio__composer-size {
   border-radius: 999px;
@@ -198,9 +220,16 @@ function toggleFields() {
 :global(html[data-aito-ia-theme='dark'] .video-studio__composer-header .video-studio__composer-picker .q-field__control::before) {
   border-color: var(--composer-toolbar-line);
 }
-.video-studio__composer--full .video-studio__composer-inner { animation:composer-reveal .36s cubic-bezier(.2,.85,.25,1) both; }
-@keyframes composer-reveal { from { opacity:.25; transform:translateY(32px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
-@media (prefers-reduced-motion:reduce) { .video-studio__composer--full .video-studio__composer-inner { animation:none; } }
+.video-studio__composer-surface { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: var(--composer-body); background-image: var(--aito-ai-glow, none); clip-path: inset(0 round 0); }
+.composer-surface-enter-active { transition: clip-path 400ms cubic-bezier(.16, 1, .3, 1); }
+.composer-surface-leave-active { transition: clip-path 300ms cubic-bezier(.55, .05, .68, .19); }
+.composer-surface-enter-from, .composer-surface-leave-to { clip-path: inset(calc(100% - 44px) 18% 0 round 60% 60% 0 0); }
+.video-studio__composer--full .video-studio__composer-inner { animation: composer-reveal 340ms cubic-bezier(.19, 1, .22, 1) both; }
+@keyframes composer-reveal { from { opacity: .4; transform: translateY(18px) scale(.99); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion:reduce) {
+  .composer-surface-enter-active, .composer-surface-leave-active { transition: none; }
+  .video-studio__composer--full .video-studio__composer-inner { animation: none; }
+}
 .video-studio__composer-picker :deep(.q-field__control) { min-height:44px; border-radius:999px; background:var(--composer-toolbar-control); }
 .video-studio__composer-picker :deep(.q-field__control::before) { border-color:var(--composer-toolbar-line); }
 .video-studio__composer-picker :deep(.q-field__native) { min-width:0; color:white; }
@@ -220,8 +249,9 @@ function toggleFields() {
   .video-studio__composer-picker { flex:1 1 100px; max-width:none; }
   .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-action { flex:1 0 100%; display:flex; justify-content:flex-end; }
   .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-toggle > .q-icon:last-child { display:none; }
-  .video-studio__composer-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-  .video-studio__composer-shortcuts :deep(.q-btn) { width:100%; max-width:none; font-size:.76rem; }
+  .video-studio__composer-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 6px; padding-block:6px max(6px, env(safe-area-inset-bottom)); }
+  .video-studio__composer-shortcuts :deep(.q-btn) { width:100%; max-width:none; min-height:34px; padding:2px 5px; font-size:.72rem; line-height:1.2; }
+  .video-studio__composer-shortcuts :deep(.q-icon) { font-size:15px; margin-inline-end:4px; }
 }
 @media (max-width:480px) { .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-toggle > span { display:none; } .video-studio__composer-picker { min-width:0; } }
 </style>
