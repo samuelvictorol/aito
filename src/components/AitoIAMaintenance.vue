@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import AitoSocialLinks from './AitoSocialLinks.vue'
 import { useAitoAvailability } from 'src/composables/useAitoAvailability'
 import 'src/css/aitoia-theme.css'
 
@@ -7,6 +8,7 @@ const props = defineProps({ area: String, checking: Boolean, compact: Boolean })
 const emit = defineEmits(['retry'])
 const { availability, refreshAvailability } = useAitoAvailability()
 const retrying = ref(false)
+const logoReady = ref(false)
 const title = computed(() => ({
   chat: 'Chat em manutenção',
   video: 'Vídeo em manutenção',
@@ -25,9 +27,9 @@ async function retry() {
 </script>
 
 <template>
-  <section class="aito-ai-theme aito-maintenance" :class="{ 'aito-maintenance--compact': compact }" aria-label="Disponibilidade da AitoIA">
+  <section class="aito-ai-theme aito-maintenance" :class="{ 'aito-maintenance--compact': compact, 'aito-maintenance--checking': checking && !compact }" aria-label="Disponibilidade da AitoIA">
     <div v-if="checking" class="aito-maintenance__loading" role="status" aria-live="polite">
-      <img src="/ia.gif" alt="" width="68" height="68" />
+      <img src="/ia.gif" alt="" width="68" height="68" fetchpriority="high" @load="logoReady = true" />
       <span class="aito-maintenance__announcement">Carregando AitoIA</span>
     </div>
     <div v-else class="aito-maintenance__panel" role="status">
@@ -43,12 +45,16 @@ async function retry() {
         </div>
       </template>
     </div>
+    <AitoSocialLinks v-if="checking && !compact && logoReady" class="aito-maintenance__links" />
   </section>
 </template>
 
 <style scoped>
 .aito-maintenance { display: grid; min-height: 100vh; min-height: 100dvh; place-items: center; padding: 20px; color: var(--aito-ai-text); background: var(--aito-ai-bg); }
 .aito-maintenance--compact { min-height: 0; padding: 0; background: transparent; }
+.aito-maintenance--checking { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto 1fr; }
+.aito-maintenance--checking .aito-maintenance__loading { grid-row: 2; }
+.aito-maintenance__links { grid-row: 3; align-self: end; padding-bottom: env(safe-area-inset-bottom); }
 .aito-maintenance__panel { width: min(100%, 520px); padding: clamp(20px, 7vw, 40px); border: 1px solid var(--aito-ai-line); border-radius: 20px; text-align: center; background: var(--aito-ai-panel); }
 .aito-maintenance--compact .aito-maintenance__panel { border: 0; background: transparent; }
 .aito-maintenance img { object-fit: contain; }

@@ -18,24 +18,27 @@ import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { api } from 'boot/axios'
 import { takeGoogleLoginIntent } from 'src/services/google-login'
-import { googleFailurePath, googleSuccessPath, persistGoogleSession } from 'src/services/googleAuthSession'
+import { googleFailurePath, googleSuccessPath, persistGoogleSession, takeGoogleExchange } from 'src/services/googleAuthSession'
 
 const $q = useQuasar(), router = useRouter(), message = ref('Validando sua conta Google…')
 
 onMounted(async () => {
   const params = new URLSearchParams(window.location.hash.slice(1))
   window.history.replaceState(window.history.state, '', '/auth/google/callback')
-  const { audience, target, matches } = takeGoogleLoginIntent(params.get('audience'))
+  let intent
   try {
+    intent = takeGoogleLoginIntent(params.get('audience'))
+    const { audience, target, matches } = intent
+    const exchange = takeGoogleExchange(sessionStorage, params.get('code'))
     if (!matches || params.get('session') !== '1') throw new Error(params.get('error') || 'Inicie novamente o acesso com o Google.')
-    const { data } = await api.post('/auth/google/session', { audience: audience === 'affiliate' ? 'affiliate' : 'user' })
+    const { data } = await api.post('/auth/google/session', { ...exchange, audience: audience === 'affiliate' ? 'affiliate' : 'user' })
     const role = persistGoogleSession(localStorage, data, audience)
     window.dispatchEvent(new Event('aito:session-changed'))
     message.value = 'Acesso confirmado. Redirecionando…'
     await router.replace(googleSuccessPath(role, target))
   } catch (error) {
     $q.notify({ type: 'negative', message: params.get('error') || error.response?.data?.message || error.message || 'Não foi possível concluir o acesso com o Google.' })
-    await router.replace(googleFailurePath(audience, target))
+    await router.replace(googleFailurePath(intent?.audience, intent?.target))
   }
 })
 </script>

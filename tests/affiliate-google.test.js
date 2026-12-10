@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc'
-import { googleReturnPath, saveGoogleIntent, takeGoogleIntent, persistGoogleSession, googleFailurePath, googleSuccessPath } from '../src/services/googleAuthSession.js'
+import { createGoogleChallenge, takeGoogleExchange, googleReturnPath, saveGoogleIntent, takeGoogleIntent, persistGoogleSession, googleFailurePath, googleSuccessPath } from '../src/services/googleAuthSession.js'
+import { createHash } from 'node:crypto'
 import { isGmail, isAffiliatePhone, isCpf, isCnpj, isPixKey } from '../src/services/affiliateIdentity.js'
 
 const origin = 'https://aitosoftwares.com'
@@ -10,6 +11,18 @@ function memoryStorage(initial = {}) {
   const data = new Map(Object.entries(initial))
   return { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)), removeItem: key => data.delete(key) }
 }
+
+test('Google login uses a separate verifier per tab and never retries a failed exchange with a shared cookie', async () => {
+  const a = memoryStorage(), b = memoryStorage()
+  const [first, second] = await Promise.all([createGoogleChallenge(a), createGoogleChallenge(b)])
+  assert.notEqual(first, second)
+  const { code, verifier } = takeGoogleExchange(a, 'single-use')
+  assert.equal(code, 'single-use')
+  assert.equal(createHash('sha256').update(verifier).digest('base64url'), first)
+  assert.throws(() => takeGoogleExchange(a, 'single-use'))
+  assert.throws(() => takeGoogleExchange(b, null))
+  assert.deepEqual(takeGoogleExchange(memoryStorage(), null), {})
+})
 
 test('OAuth audience and redirect stay scoped to the initiating account type', () => {
   const storage = memoryStorage()

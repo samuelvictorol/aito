@@ -1,5 +1,24 @@
 const returnKey = 'aito_auth_return_path'
 const audienceKey = 'aito_auth_google_audience'
+const verifierKey = 'aito_google_verifier'
+
+const base64url = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+
+// The private verifier stays in this tab on the site that started the login.
+export async function createGoogleChallenge(storage) {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)))
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+  storage.setItem(verifierKey, verifier)
+  return base64url(new Uint8Array(digest))
+}
+
+export function takeGoogleExchange(storage, code) {
+  const verifier = storage.getItem(verifierKey)
+  storage.removeItem(verifierKey)
+  if (code === null && !verifier) return {} // Legacy login already in flight.
+  if (!verifier || !code) throw new Error('Reinicie o acesso com o Google nesta aba.')
+  return { code, verifier }
+}
 
 export function googleAudience(value) {
   return ['affiliate', 'customer', 'user'].includes(value) ? value : 'user'

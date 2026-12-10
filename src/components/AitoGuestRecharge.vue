@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from 'boot/axios'
 import { aitoTokens, brl, usd } from 'src/composables/useAitoIA'
 import { aitoTokenPackagePresentation } from 'src/services/aitoTokenPackagePresentation'
-import { GUEST_RECHARGE_DELAY, shouldOfferGuestRecharge } from 'src/services/aitoGuestRecharge'
+import { guestRechargeDelayRemaining, shouldOfferGuestRecharge } from 'src/services/aitoGuestRecharge'
 
 const props = defineProps({ enabled: Boolean })
 const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'))
@@ -23,6 +23,7 @@ const returnPath = computed(() => `/aitotokens?pacote=${selected.value}`)
 let timer
 let request
 let disposed = false
+let offered = false
 
 function session() {
   try { return { userToken: localStorage.getItem('aito_user_token'), adminToken: localStorage.getItem('aito_admin_token') } }
@@ -60,17 +61,23 @@ function authenticated() {
   router.push(returnPath.value)
 }
 
+function offerWhenAvailable() {
+  if (disposed || offered || !props.enabled || !shouldOfferGuestRecharge(route.name, session())) return
+  if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) {
+    timer = setTimeout(offerWhenAvailable, 2000)
+    return
+  }
+  offered = true
+  open.value = true
+  void loadOffers()
+}
+
 refreshSession()
 watch([() => route.name, () => props.enabled, signedIn], () => {
   clearTimeout(timer)
   open.value = false
-  if (!props.enabled || !shouldOfferGuestRecharge(route.name, session())) return
-  timer = setTimeout(() => {
-    if (!props.enabled || !shouldOfferGuestRecharge(route.name, session())) return
-    if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return
-    open.value = true
-    if (!offers.value) void loadOffers()
-  }, GUEST_RECHARGE_DELAY)
+  if (offered || !props.enabled || !shouldOfferGuestRecharge(route.name, session())) return
+  timer = setTimeout(offerWhenAvailable, guestRechargeDelayRemaining())
 }, { immediate: true })
 window.addEventListener('storage', refreshSession)
 window.addEventListener('aito:session-changed', refreshSession)

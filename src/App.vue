@@ -7,14 +7,12 @@
       </template>
     </component>
   </router-view>
-  <footer v-if="!maintenance && !checkingAvailability && !route.meta.requiresAuth && !/^\/(admin|auth|app)(\/|$)/.test(route.path)" class="public-social-footer" aria-label="Redes sociais da Aito">
-    <a href="https://www.tiktok.com/@aito.ia" aria-label="TikTok da Aito IA"><q-icon :name="fabTiktok" /> @Aito.ia</a>
-    <a href="https://www.instagram.com/aito.ia/" aria-label="Instagram da Aito IA"><q-icon :name="fabInstagram" /> @Aito.ia</a>
-    <a href="https://www.instagram.com/aitosoftwares/" aria-label="Instagram da AitoSoftwares"><q-icon :name="fabInstagram" /> @aitosoftwares</a>
+  <footer v-if="showPublicFooter" class="public-social-footer">
+    <AitoSocialLinks />
   </footer>
   <CosmicScene v-if="screenLoading"/>
   <AitoInstallDialog v-if="canPromoteInstall || installOpen" v-model="installOpen" :platform="platform" :native-prompt="!!installEvent" :installing="installing" @install="installAitoIA" />
-  <AitoGuestRecharge v-if="!affiliateWorkspace" :enabled="Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
+  <AitoGuestRecharge :enabled="!affiliateWorkspace && Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
   <AdminProviderAlert v-if="route.meta.requiresAuth === 'admin'" />
   <AitoSupportShortcut v-if="showSupportShortcut" :signed-in="customerSession" />
   <div v-if="canPromoteInstall && !inlineInstall" ref="floatingInstall" class="aito-install-button" :class="{ 'aito-install-button--workspace': route.name?.startsWith('aito-ia'), 'aito-install-button--video': route.name === 'aito-ia-video-studio' }" :style="installPosition ? { left: `${installPosition.x}px`, top: `${installPosition.y}px`, right: 'auto' } : undefined">
@@ -26,7 +24,7 @@
 <script setup>
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useMeta, useQuasar } from 'quasar'
-import { fabInstagram, fabTiktok } from '@quasar/extras/fontawesome-v6'
+import AitoSocialLinks from './components/AitoSocialLinks.vue'
 import CosmicScene from './components/CosmicScene.vue'
 import {screenLoading} from './services/screen-loading'
 import { installPlatform, isInstalledAito, offersAitoInstall } from './services/aitoInstall'
@@ -54,6 +52,9 @@ watch(() => [route.path, route.name], () => {
   if (typeof document !== 'undefined') applyLiquidGlassScope(document.documentElement, route)
 }, { immediate: true, flush: 'sync' })
 const { maintenance, checkingAvailability, refreshAvailability } = useAitoAvailabilityBoundary(route, router)
+const showPublicFooter = computed(() => route.matched.length > 0 && !screenLoading.value &&
+  !maintenance.value && !checkingAvailability.value && !route.meta.requiresAuth &&
+  !/^\/(admin|auth|app)(\/|$)/.test(route.path))
 const AitoInstallDialog = defineAsyncComponent(() => import('./components/AitoInstallDialog.vue'))
 const AitoGuestRecharge = defineAsyncComponent(() => import('./components/AitoGuestRecharge.vue'))
 const AdminProviderAlert = defineAsyncComponent(() => import('./components/AdminProviderAlert.vue'))
@@ -181,8 +182,6 @@ html[data-aito-ia-theme='light'] .aito-install-close { border-color: var(--aito-
 </style>
 
 <style scoped>
-.public-social-footer { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:0 24px; padding:16px; background:#151719; color:#fafafa; }
+.public-social-footer { padding:16px; background:#151719; color:#fafafa; }
 :global(body:has(.video-studio__composer) .public-social-footer) { padding-bottom:calc(85px + env(safe-area-inset-bottom)); }
-.public-social-footer a { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:inherit; font-size:.88rem; }
-.public-social-footer .q-icon { font-size:19px; }
 </style>

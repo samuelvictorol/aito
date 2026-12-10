@@ -19,6 +19,7 @@
         <q-form class="user-app__profile-form" @submit.prevent="saveProfile"><q-input v-model="profile.name" outlined label="Nome" /><q-input v-model="profile.email" outlined label="E-mail" readonly /><q-input v-model="profile.phone" outlined label="Telefone com DDI e DDD" /><q-btn unelevated no-caps type="submit" label="Salvar perfil" icon="mdi-content-save" :loading="saving" /></q-form>
         <UserCodexKey />
       </main>
+      <main v-else-if="activeMenu === 'logins'" class="user-app__main user-app__wide"><UserLoginHistory :token="sessionToken" /></main>
       <main v-else-if="activeMenu === 'finance'" class="user-app__main user-app__wide"><UserFinancePanel /></main>
       <main v-else-if="activeMenu === 'aito-tokens'" class="user-app__main user-app__wide"><UserAitoTokensPanel /></main>
       <main v-else class="user-app__main user-app__wide"><SupportTicketsPanel id="customer-support" tabindex="-1" aria-label="Chamados de suporte" /></main>
@@ -57,6 +58,7 @@ import NotificationBell from 'components/NotificationBell.vue'
 
 const UserWebhooksPanel = defineAsyncComponent(() => import('components/UserWebhooksPanel.vue'))
 const UserFinancePanel = defineAsyncComponent(() => import('components/UserFinancePanel.vue'))
+const UserLoginHistory = defineAsyncComponent(() => import('components/UserLoginHistory.vue'))
 const UserAitoTokensPanel = defineAsyncComponent(() => import('components/UserAitoTokensPanel.vue'))
 const UserCodexKey = defineAsyncComponent(() => import('components/UserCodexKey.vue'))
 const router = useRouter()
@@ -94,6 +96,7 @@ const menu = [
   { id: 'webhooks', label: 'Webhooks', icon: 'mdi-webhook' },
   { id: 'tickets', label: 'Suporte', icon: 'mdi-lifebuoy' },
   { id: 'profile', label: 'Meus dados', icon: 'mdi-account-outline' },
+  { id: 'logins', label: 'Logins', icon: 'mdi-devices' },
 ]
 const activeMenu = computed(() => menu.find(item => item.id === route.query.tab)?.id || 'products')
 const showTab = tab => router.push({ query: { ...route.query, tab } })
