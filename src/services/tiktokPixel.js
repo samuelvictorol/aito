@@ -7,6 +7,7 @@ const hosts = new Set(['aitoia.app', 'www.aitoia.app', 'aitosoftwares.com', 'www
 const publicPaths = new Set(['/', '/estudio-de-video', '/marketing-studio', '/marketingstudio', '/chat', '/aitoia', '/ia',
   '/aitotokens', '/sobre', '/quem-somos', '/links'])
 const clickIdPattern = /^[A-Za-z0-9_.~-]{1,512}$/
+const testIdPattern = new RegExp(`^${pixelId}_\\d{10}$`)
 
 function readStorage(browser, key) {
   try { return browser?.localStorage.getItem(key) } catch { return null }
@@ -43,7 +44,11 @@ export function tiktokEligiblePage(address) {
   const url = tiktokPublicLanding(address)
   if (!url) return null
   const params = [...url.searchParams]
-  if (params.length && (params.length !== 1 || params[0][0] !== 'ttclid' || !clickIdPattern.test(params[0][1]))) return null
+  if (params.length > 1) return null
+  if (params.length) {
+    const [key, value] = params[0]
+    if (!(key === 'ttclid' && clickIdPattern.test(value)) && !(key === 'tt_test_id' && testIdPattern.test(value))) return null
+  }
   return url
 }
 
@@ -147,6 +152,7 @@ export function createTikTokPixel(browser, { now = Date.now, load = installPixel
       paused = false
       lastPage = url.href
       sdk.page()
+      if (url.pathname === '/aitotokens') sdk.track('ViewContent', { contents: [{ content_id: 'aitotokens', content_type: 'product' }] })
     } catch { loading = null }
   }
 
@@ -157,7 +163,8 @@ export function createTikTokPixel(browser, { now = Date.now, load = installPixel
   }
 
   function attribution() {
-    if (consent !== 'accepted' || !websiteUrl(browser?.location.href)) return {}
+    const url = websiteUrl(browser?.location.href)
+    if (consent !== 'accepted' || !url || url.searchParams.has('tt_test_id')) return {}
     try {
       const click = JSON.parse(readStorage(browser, clickKey))
       if (click && Number.isSafeInteger(click.expires) && click.expires > now() && typeof click.ttclid === 'string' && clickIdPattern.test(click.ttclid)) {

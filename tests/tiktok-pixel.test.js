@@ -21,12 +21,14 @@ function fixture(address = 'https://aitoia.app/?ttclid=test-click') {
   return { browser, events, sdk, storage }
 }
 
-test('the pixel loader allows public routes and exactly one valid TikTok click parameter', () => {
+test('the pixel loader allows public routes and one validated TikTok click or test parameter', () => {
   assert.ok(tiktokEligiblePage('https://aitoia.app/?ttclid=click-id_123'))
   assert.ok(tiktokEligiblePage('https://aitosoftwares.com/aitotokens'))
+  assert.ok(tiktokEligiblePage('https://aitoia.app/aitotokens?tt_test_id=DCDLPTRC77U7JI3SBHR0_1796956019'))
   for (const url of [
     'https://aitoia.app/?ttclid=a&ttclid=b', 'https://aitoia.app/?ttclid=a&ttclid=', 'https://aitoia.app/?ttclid=email%40example.com',
     'https://aitoia.app/?email=example', 'https://aitoia.app/?ttclid=a#private', 'https://aitoia.app/recarga/projeto#secret',
+    'https://aitoia.app/aitotokens?tt_test_id=another-pixel_1796956019',
     'https://aitoia.app/auth/google/callback', 'https://aitoia.app/apps', 'https://aitoia.app.evil.example/',
     'https://name:password@aitoia.app/', 'http://aitoia.app/', 'https://localhost/',
   ]) assert.equal(tiktokEligiblePage(url), null, url)
@@ -66,7 +68,7 @@ test('marketing attribution survives checkout navigation without exposing a priv
 
   browser.location = new URL('https://aitoia.app/aitotokens')
   await pixel.trackPage()
-  assert.equal(events.at(-1)[0], 'page')
+  assert.deepEqual(events.slice(-2).map(event => event[0]), ['page', 'ViewContent'])
   pixel.pauseBeforeNavigation('/recarga/projeto#secret')
   assert.equal(events.at(-1)[0], 'revoke')
   browser.location = new URL('https://aitoia.app/recarga/projeto#secret')
@@ -75,6 +77,18 @@ test('marketing attribution survives checkout navigation without exposing a priv
   assert.equal(events.at(-1)[0], 'revoke')
   assert.deepEqual(pixel.attribution(), { tiktokAttribution: { consent: true, ttclid: 'valid' } })
   time += 8 * 24 * 60 * 60 * 1000
+  assert.deepEqual(pixel.attribution(), {})
+})
+
+test('TikTok test sessions report page content without recording a production checkout attribution', async () => {
+  const { browser, sdk, events } = fixture()
+  const pixel = createTikTokPixel(browser, { load: async () => sdk })
+  pixel.setConsent('accepted')
+  await pixel.trackPage()
+  assert.equal(pixel.attribution().tiktokAttribution.ttclid, 'test-click')
+  browser.location = new URL('https://aitoia.app/aitotokens?tt_test_id=DCDLPTRC77U7JI3SBHR0_1796956019')
+  await pixel.trackPage()
+  assert.equal(events.at(-1)[0], 'ViewContent')
   assert.deepEqual(pixel.attribution(), {})
 })
 
