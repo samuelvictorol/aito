@@ -24,6 +24,7 @@ import { canRetryVideoSubmission, listVideoGenerations, videoGenerationActive, v
 
 const { isDark } = useAitoIATheme()
 const props = defineProps({
+  projectTitle: String,
   references: { type: Array, default: () => [] },
   models: { type: Array, default: () => [] },
   tokensPerUsd: Number,
@@ -673,7 +674,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="aito-remake" aria-label="Refazer vídeos">
-    <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" :title="composerFullscreen ? 'Refazer vídeos' : 'Gerar cena'" :icon="composerFullscreen ? 'mdi-movie-roll' : 'mdi-movie-open-plus-outline'" model-note collapsed-action-label="Refazer vídeos"
+    <AitoStudioGenerationFooter v-if="active" :project-title="projectTitle" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" :title="composerFullscreen ? 'Refazer vídeos' : 'Gerar cena'" :icon="composerFullscreen ? 'mdi-movie-roll' : 'mdi-movie-open-plus-outline'" model-note collapsed-action-label="Refazer vídeos"
       :tools="tools" :active-tool="activeTool" :tools-disabled="toolsDisabled" @select-tool="emit('select-tool', $event)"
       :subtitle="action?.kind === 'split' ? 'Dividindo o vídeo…' : selectedFile?.name" @interact="emit('interact')">
       <template v-if="$slots.components" #components><slot name="components" /></template>

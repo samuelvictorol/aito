@@ -27,7 +27,7 @@ function start() {
   navigationTimer = setTimeout(() => {
     pending.value = false
     navigateToPaymentCheckout(props.checkout.url)
-  }, 2000)
+  }, 6000)
 }
 
 function dismiss() {

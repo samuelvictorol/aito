@@ -144,7 +144,7 @@ onBeforeUnmount(() => {
 .guest-recharge header span { color:#ffde99; font-weight:700; }
 .guest-recharge header p { font-size:.82rem; margin:6px 0 0; }
 .guest-recharge__plans { overflow:auto; padding:3px; }
-.guest-recharge__plans button[aria-pressed=true] { background:#eaf4ec; border-color:#28624e; box-shadow:0 0 0 1px #28624e; }
+.guest-recharge__plans button[aria-pressed=true] { background:#ccebd9; border-color:#28624e; box-shadow:0 0 0 1px #28624e; }
 .guest-recharge__selection { display:flex; justify-content:space-between; gap:12px; margin:12px 0 0; font-size:.9rem; }
 .guest-recharge__continue { margin-top:8px; background:#843143; color:white; flex:none; }
 </style>

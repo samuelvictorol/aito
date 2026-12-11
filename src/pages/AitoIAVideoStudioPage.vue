@@ -3873,7 +3873,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <AitoStudioVideoRemake v-show="tab === 'ai' && remakeMode" ref="remakeEditor" class="video-studio__remake-host" :key="`${accountId || ''}:${activeId || ''}:${remakeRevision}`"
+        <AitoStudioVideoRemake :project-title="projectTitle" v-show="tab === 'ai' && remakeMode" ref="remakeEditor" class="video-studio__remake-host" :key="`${accountId || ''}:${activeId || ''}:${remakeRevision}`"
           :active="tab === 'ai' && remakeMode" v-model:composer-open="composerOpen" v-model:composer-fullscreen="composerFullscreen"
           :tools="studioTools" :active-tool="activeTool" :tools-disabled="!mayEdit" @select-tool="selectStudioTool"
           :project-scope="accountId && activeId ? `${accountId}:${activeId}` : ''"
@@ -4108,7 +4108,7 @@ onBeforeUnmount(() => {
       </div>
     </main>
     </q-page-container>
-    <AitoStudioGenerationFooter v-if="auxiliaryComposerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen"
+    <AitoStudioGenerationFooter :project-title="projectTitle" v-if="auxiliaryComposerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen"
       :title="composerFullscreen ? (activeToolInfo?.label || 'Ferramenta de vídeo') : 'Gerar cena'" :icon="composerFullscreen ? (activeToolInfo?.icon || 'mdi-movie-open-outline') : 'mdi-movie-open-plus-outline'" collapsed-action-label="Abrir ferramenta"
       :tools="studioTools" :active-tool="activeTool" :tools-disabled="!mayEdit" @select-tool="selectStudioTool">
       <template #components>
@@ -4119,7 +4119,7 @@ onBeforeUnmount(() => {
       <div id="video-studio-fullscreen-content" ref="auxiliaryTarget" class="video-studio__auxiliary-content" />
       <template #shortcuts><AitoStudioFooterShortcuts :disabled="!mayEdit" @history="openGenerationHistory" @master="showMasterPreview" @storyboard="selectEditorTab('storyboard')" @voice="selectEditorTab('voice')" /></template>
     </AitoStudioGenerationFooter>
-    <AitoStudioGenerationFooter v-if="composerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" model-note
+    <AitoStudioGenerationFooter :project-title="projectTitle" v-if="composerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" model-note
       :title="ugcMode ? 'UGC Creator' : transitionMode ? 'Gerar transição' : 'Gerar cena'" :subtitle="selectedModelName"
       :icon="ugcMode ? 'mdi-account-voice' : transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
       :tools="studioTools" :active-tool="activeTool" :tools-disabled="!mayEdit" @select-tool="selectStudioTool"

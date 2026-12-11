@@ -278,7 +278,7 @@ html[data-aito-ia-theme='dark'] .aito-wallet__plans button { --package-tone: var
 .aito-wallet__plans { gap: 9px; }
 .aito-wallet__plans button, .aito-wallet__plans button:is([class*='--']) { --package-tone: var(--aito-ai-accent-strong); border-radius: 14px; padding: 11px 9px; background: linear-gradient(145deg, var(--aito-ai-panel), var(--aito-ai-accent-soft)); box-shadow: inset 0 1px 1px #ffffff50, 0 4px 10px var(--aito-ai-shadow); }
 .aito-wallet__plans button:nth-child(even) { --package-tone: var(--aito-ai-purple); background: linear-gradient(145deg, var(--aito-ai-panel), var(--aito-ai-purple-soft)); }
-.aito-wallet__plans button[aria-pressed=true] { border-color: var(--aito-ai-accent-strong); box-shadow: inset 0 0 0 1px var(--aito-ai-accent-strong), 0 4px 12px var(--aito-ai-shadow); background: linear-gradient(145deg, var(--aito-ai-panel), var(--aito-ai-accent-soft)); }
+.aito-wallet__plans button[aria-pressed=true] { border-color: var(--aito-ai-accent-strong); box-shadow: inset 0 0 0 1px var(--aito-ai-accent-strong), 0 4px 12px var(--aito-ai-shadow); background: color-mix(in srgb, var(--aito-ai-accent) 27%, var(--aito-ai-panel)); }
 .aito-wallet__plans strong, .aito-wallet__usage .q-icon, .aito-wallet__plans .aito-wallet__plan-price, .aito-wallet__summary strong { color: var(--aito-ai-accent); }
 .aito-wallet__plans .aito-wallet__bonus, .aito-wallet__action { background: var(--aito-ai-gradient); color: var(--aito-ai-on-accent); border-radius: 12px; box-shadow: inset 0 1px 1px #ffffff70, 0 4px 9px var(--aito-ai-shadow); }
 .aito-wallet__summary, .aito-wallet__pending { border-color: var(--aito-ai-line); background: var(--aito-ai-accent-soft); }

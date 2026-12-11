@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 
-const props = defineProps({ title: { type: String, required: true }, icon: { type: String, required: true }, subtitle: String, modelNote: Boolean, collapsedActionLabel: String,
+const props = defineProps({ title: { type: String, required: true }, icon: { type: String, required: true }, subtitle: String, modelNote: Boolean, collapsedActionLabel: String, projectTitle: String,
   tools: { type: Array, default: () => [] }, activeTool: String, toolsDisabled: Boolean })
 const open = defineModel('open', { type: Boolean, required: true })
 const fullscreen = defineModel('fullscreen', { type: Boolean, default: false })
@@ -98,7 +98,7 @@ function toggleFields() {
         <aside v-if="fullscreen && componentsOpen && $slots.components" :id="componentsId" class="video-studio__components"
           :class="{ 'video-studio__components--overlay': overlayComponents }" aria-labelledby="video-studio-composer-components-heading">
           <header class="video-studio__components-heading">
-            <h2 id="video-studio-composer-components-heading">Componentes</h2>
+            <div><p v-if="projectTitle" class="video-studio__components-project">{{ projectTitle }}</p><h2 id="video-studio-composer-components-heading">Componentes</h2></div>
             <button ref="componentsClose" type="button" class="video-studio__components-close" aria-label="Fechar componentes" @click="toggleComponents">
               <q-icon name="mdi-close" size="20px" />
             </button>
@@ -217,6 +217,7 @@ function toggleFields() {
   padding: 9px 14px;
   border-bottom: 1px solid var(--aito-ai-line);
 }
+.video-studio__components-project { margin: 0 0 3px; font-size: .82rem; font-weight: 700; color: var(--aito-ai-accent); overflow-wrap: anywhere; }
 .video-studio__components-heading h2 { margin: 0; font-size: 1rem; font-weight: 720; line-height: 1.35; }
 .video-studio__components-list {
   overflow-y: auto;
