@@ -10,6 +10,7 @@ import { useAitoAvailability } from 'src/composables/useAitoAvailability'
 import { chatVideoModels } from 'src/data/aitoiaVideoCatalog'
 import { downloadAitoIAFile } from 'src/services/aitoiaArchive'
 import { readAnswer } from 'src/services/aitoiaChat'
+import { studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
 import { saveVideoDraft } from 'src/services/aitoiaVideoDraft'
 import { canRetryVideoSubmission, listVideoGenerations, sameVideoGeneration, updateTrackedVideoJob, videoGenerationActive, videoGenerationExpiry } from 'src/services/aitoiaVideoJobs'
 import { createVideoReleaseMonitor, mergeVideoGeneration, releasedVideoMessage, releasePendingMessage, videoReleasePending } from 'src/services/aitoiaVideoRelease'
@@ -197,7 +198,7 @@ function estimate() {
       }
       body.imageReferenceTokens = imageReferences.tokens
     }
-    const { data } = await api.post('/aitoia/video/generations/quote', body, { signal })
+    const { data } = await api.post('/aitoia/video/generations/quote', studioPromptRequest(body), { signal })
     signal.throwIfAborted()
     if (api.current() && walletId.value === body.walletId) quote.value = { ...data.data, body, requestId: crypto.randomUUID() }
   })
@@ -293,7 +294,7 @@ function generate() {
     const job = { requestId, status: 'submitting', submittedAt: Date.now() }
     setJob(job)
     try {
-      const { data } = await api.post('/aitoia/video/generations', { ...body, quoteToken },
+      const { data } = await api.post('/aitoia/video/generations', studioPromptRequest({ ...body, quoteToken }),
         { headers: { 'X-Aito-Request-Id': requestId }, signal })
       signal.throwIfAborted()
       if (!api.current() || wasDismissed({ ...data?.data, requestId })) return

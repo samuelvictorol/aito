@@ -5,6 +5,7 @@ import { downloadAitoIAFile, exportAitoIAJson, exportAitoIAZip } from 'src/servi
 import { checkAttachment, checkoutLink, fileKind, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, readAnswer, requestMessages, videoAudioBase64 } from 'src/services/aitoiaChat'
 import { artifactReferences, fileFromArtifact, fileFromImage, prepareArtifactReferences } from 'src/services/aitoiaArtifacts'
 import { followGeneration } from 'src/services/aitoiaGenerationActivity'
+import { studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
 
 const clientSession = { tokenKey: 'aito_user_token', userKey: 'aito_user', kind: 'client' }
 const adminSession = { tokenKey: 'aito_admin_token', userKey: 'aito_admin_user', kind: 'admin' }
@@ -552,9 +553,9 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
         if (wallet !== confirmed.walletId) throw new Error('A carteira mudou. Confira o valor novamente.')
         const images = await prepareArtifactReferences(references)
         if (!stillActive()) return
-        const { data } = await owner.post('/aitoia/images/generations', {
+        const { data } = await owner.post('/aitoia/images/generations', studioPromptRequest({
           walletId: wallet, format, prompt, references: images, maxBilledUsdCents: confirmed.maxBilledUsdCents,
-        }, options)
+        }), options)
         const file = fileFromImage(data.data?.image)
         const current = chats.value.find(item => item.id === chat.id)
         if (!stillActive() || !current) return
@@ -563,7 +564,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
           billedUsdCents: (item.billedUsdCents || 0) + (data.data.billedUsdCents || 0),
         }) })
       } else {
-        const { data } = await owner.post('/aitoia/marketing/quote', { walletId: wallet, format, prompt, referenceCount: references.length }, options)
+        const { data } = await owner.post('/aitoia/marketing/quote', studioPromptRequest({ walletId: wallet, format, prompt, referenceCount: references.length }), options)
         if (!Number.isFinite(data.data?.maxBilledUsdCents)) throw new Error('Não foi possível calcular o valor da imagem.')
         if (sameChat()) imageQuote.value = { chatId: chat.id, messageId: message.id, walletId: wallet, maxBilledUsdCents: data.data.maxBilledUsdCents }
       }

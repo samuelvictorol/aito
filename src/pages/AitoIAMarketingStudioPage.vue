@@ -28,6 +28,7 @@ import { soundComponentType } from 'src/services/aitoiaStudioAudio'
 import { visualComponentFile } from 'src/services/aitoiaComponentMedia'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
 import { marketingImageModelOptions, resolveMarketingModel } from 'src/services/aitoiaMarketingModels'
+import { studioPromptLength, studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
 import { marketingCustomTypes, marketingComponentGroups, marketingComponentType, isMarketingProjectComponent } from 'src/services/aitoiaMarketingComponents'
 import 'src/css/aitoia-theme.css'
 
@@ -165,6 +166,7 @@ const modelAvailable = computed(() => catalog.value?.available && (imageModelId.
   ? catalog.value.openaiAvailable !== false : Boolean(selectedModel.value)))
 const maxReferences = computed(() => selectedModel.value?.maxReferences ?? (catalog.value?.maxReferences || 6))
 const promptLimit = computed(() => selectedModel.value?.promptLimit || 20000)
+const promptEditingLimit = computed(() => Math.max(20000, promptLimit.value))
 watch([selectedModel, modelResolution, imageQuantity], ([model]) => {
   if (!model) return
   if (!model.resolutions.includes(modelResolution.value)) modelResolution.value = model.resolutions[0] || ''
@@ -206,7 +208,7 @@ const selectionHint = computed(() => {
   if (referenceCount.value > maxReferences.value) return maxReferences.value
     ? 'Selecione até ' + maxReferences.value + ' referências para este modelo.'
     : 'Remova as referências ou escolha uma modalidade de edição.'
-  if (prompt.value.length > promptLimit.value) return 'Reduza a descrição para até ' + promptLimit.value.toLocaleString('pt-BR') + ' caracteres.'
+  if (studioPromptLength(prompt.value.trim()) > promptLimit.value) return 'O modelo selecionado aceita até ' + promptLimit.value.toLocaleString('pt-BR') + ' caracteres. Encurte a descrição ou escolha outro modelo.'
   return ''
 })
 const componentSources = computed(() => componentOrigin.value === 'url'
@@ -639,7 +641,7 @@ async function toolAddReference(file) {
 
 async function optimizePrompt(confirmed = null) {
   if (!signedIn.value) { showAuth(); return }
-  if (promptBusy.value || prompt.value.trim().length < 10 || prompt.value.length > promptLimit.value) return
+  if (promptBusy.value || prompt.value.trim().length < 10) return
   const access = wallet.access()
   const controller = new AbortController()
   const source = prompt.value
@@ -652,14 +654,14 @@ async function optimizePrompt(confirmed = null) {
   error.value = ''
   try {
     if (!confirmed) {
-      const { data } = await access.post('/aitoia/marketing/prompt/quote', input, { signal: controller.signal })
+      const { data } = await access.post('/aitoia/marketing/prompt/quote', studioPromptRequest(input), { signal: controller.signal })
       if (access.current() && !controller.signal.aborted && projectId.value === project) {
         promptQuote.value = { ...input, ...data.data, requestId: crypto.randomUUID() }
       }
       return
     }
     const { data } = await access.post('/aitoia/marketing/prompt',
-      { ...input, maxBilledUsdCents: confirmed.maxBilledUsdCents },
+      studioPromptRequest({ ...input, maxBilledUsdCents: confirmed.maxBilledUsdCents }),
       { signal: controller.signal, headers: { 'X-Aito-Request-Id': confirmed.requestId } })
     if (!access.current() || controller.signal.aborted || projectId.value !== project || prompt.value !== source) return
     const optimized = data.data.prompt
@@ -705,7 +707,7 @@ async function quoteGeneration() {
       Object.assign(input, { model: imageModelId.value, resolution: modelResolution.value, count: imageQuantity.value, imageReferenceTokens: tokens,
         components: activeKit.value.map(item => item.text || item.label), palette: [...palette.value] })
     }
-    const { data } = await access.post('/aitoia/marketing/quote', input, { signal: controller.signal })
+    const { data } = await access.post('/aitoia/marketing/quote', studioPromptRequest(input), { signal: controller.signal })
     if (access.current() && !controller.signal.aborted) quote.value = { ...input, ...data.data, requestId: crypto.randomUUID() }
   } catch (cause) {
     if (!controller.signal.aborted) error.value = cause.response?.data?.message || 'Não foi possível calcular o valor da geração.'
@@ -730,16 +732,16 @@ async function generate() {
       pendingImageJob.value = { requestId, format: { ...imageFormat }, label: confirmed.prompt.replace(/\s+/g, ' ').slice(0, 60), submittedAt: Date.now() }
       await saveProject()
       if (storageError.value) { pendingImageJob.value = null; throw Error(storageError.value) }
-      await access.post('/aitoia/marketing/generations', body, { signal: controller.signal, headers: { 'X-Aito-Request-Id': requestId } })
+      await access.post('/aitoia/marketing/generations', studioPromptRequest(body), { signal: controller.signal, headers: { 'X-Aito-Request-Id': requestId } })
       return
     }
     if (selectedReferences.length !== confirmed.referenceCount || selectedReferences.length > maxReferences.value) throw Error('As referências mudaram. Confira a seleção antes de gerar.')
     const encoded = await Promise.all(selectedReferences.map(async file => readMarketingImage(
       await prepareMarketingReference(await visualComponentFile(file), maxReferenceBytes.value))))
-    const { data } = await access.post('/aitoia/marketing/generations', {
+    const { data } = await access.post('/aitoia/marketing/generations', studioPromptRequest({
       walletId: confirmed.walletId, format: confirmed.format, maxBilledUsdCents: confirmed.maxBilledUsdCents,
       prompt: confirmed.prompt, references: encoded, components, palette: palette.value,
-    }, { signal: controller.signal, headers: { 'X-Aito-Request-Id': confirmed.requestId } })
+    }), { signal: controller.signal, headers: { 'X-Aito-Request-Id': confirmed.requestId } })
     const blob = await exportMarketingImage(data.data.image, imageFormat)
     if (!access.current() || controller.signal.aborted) return
     const id = crypto.randomUUID()
@@ -992,7 +994,7 @@ onBeforeUnmount(() => {
               <label v-if="selectedModel?.resolutions.length">Resolução<select v-model="modelResolution" :disabled="locked"><option v-for="resolution in selectedModel.resolutions" :key="resolution">{{ resolution }}</option></select></label>
               <label v-if="selectedModel?.quantityOptions.length > 1">Imagens<select v-model="imageQuantity" :disabled="locked"><option v-for="amount in selectedModel.quantityOptions" :key="amount" :value="amount">{{ amount }}</option></select></label>
             </div>
-            <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="promptLimit" :disabled="locked" @update:component-ids="selectMentionedComponents">
+            <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="promptEditingLimit" long-prompt-attachment :disabled="locked" @update:component-ids="selectMentionedComponents">
               <template v-if="prompt.trim().length >= 10" #prompt-actions>
                 <q-btn flat round dense type="button" class="marketing__prompt-ai" icon="mdi-auto-fix"
                   aria-label="Otimizar descrição com IA usando AitoTokens" :loading="promptBusy" :disable="locked || projectLoading"

@@ -62,11 +62,30 @@ export function componentMentionLabel(component) {
   return '@' + String(component?.title || 'Componente').replace(/[\r\n\t]/g, ' ').trim()
 }
 
+const ordinaryHandlePrefix = /[\p{L}\p{M}\p{N}_@.%+/-]$/u
+const ordinaryHandleSuffix = /^(?:[\p{L}\p{M}\p{N}_]|[.-][\p{L}\p{M}\p{N}_])/u
+
+export function componentMentionDraft(text, start, end = start) {
+  if (start !== end) return null
+  const before = text.slice(0, start)
+  const at = before.lastIndexOf('@')
+  if (at < 0 || ordinaryHandlePrefix.test(before.slice(0, at))) return null
+  const query = before.slice(at + 1)
+  if (!/^[\p{L}\p{M}\p{N}_.-]{0,100}$/u.test(query)) return null
+  const suffix = /^[\p{L}\p{M}\p{N}_.-]*/u.exec(text.slice(end))[0].replace(/[.-]+$/u, '')
+  return { start: at, end: end + suffix.length, query }
+}
+
+export function componentMentionAt(text, label, offset) {
+  return text.startsWith(label, offset) && !ordinaryHandlePrefix.test(text.slice(0, offset)) &&
+    !ordinaryHandleSuffix.test(text.slice(offset + label.length))
+}
+
 export function hasComponentMention(text, component) {
   const value = String(text || ''), label = componentMentionLabel(component)
   let offset = value.indexOf(label)
   while (offset !== -1) {
-    if (!/[\p{L}\p{N}_]/u.test(value[offset + label.length] || '')) return true
+    if (componentMentionAt(value, label, offset)) return true
     offset = value.indexOf(label, offset + label.length)
   }
   return false

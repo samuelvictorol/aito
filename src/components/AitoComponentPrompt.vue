@@ -1,12 +1,14 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { filesForComponent, componentMentionLabel, hasComponentMention } from 'src/services/aitoiaComponentReferences'
+import { componentMentionAt, componentMentionDraft, componentMentionLabel, filesForComponent, hasComponentMention } from 'src/services/aitoiaComponentReferences'
+import { studioPromptUsesAttachment } from 'src/services/aitoiaStudioPrompt'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 
 const props = defineProps({
   modelValue: { type: String, default: '' }, componentIds: { type: Array, default: () => [] },
   components: { type: Array, default: () => [] }, disabled: Boolean, label: String, placeholder: String,
   rows: { type: [Number, String], default: 4 }, maxlength: { type: [Number, String], default: 20000 }, inputId: String,
+  longPromptAttachment: Boolean,
 })
 const emit = defineEmits(['update:modelValue', 'update:componentIds', 'selectComponents', 'input', 'blur', 'focus'])
 const { isDark } = useAitoIATheme()
@@ -16,6 +18,12 @@ const open = ref(false)
 const query = ref('')
 const selected = ref([])
 const expandedGroups = ref([])
+const mentionMenu = ref(null)
+const mentionPanel = ref(null)
+const mentionList = ref(null)
+const mentionDraft = shallowRef(null)
+const inlineFilter = ref('')
+const activeIndex = ref(-1)
 const known = shallowRef(new Set(props.componentIds))
 const assets = shallowRef(new Map())
 const hover = shallowRef(null)
@@ -25,13 +33,25 @@ let cursor = { start: props.modelValue.length, end: props.modelValue.length }
 let hoverTimer
 let frame
 let resizeObserver
+let insertingComponents = false
 
 const limit = computed(() => Number(props.maxlength) || 20000)
+const showAttachmentHint = computed(() => props.longPromptAttachment && studioPromptUsesAttachment(props.modelValue))
 const candidateIds = computed(() => new Set([...props.componentIds, ...known.value]))
 const mentioned = computed(() => props.components.filter(component => candidateIds.value.has(component.id)))
-const cleanQuery = computed(() => (query.value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR'))
-const choices = computed(() => props.components.filter(component => !cleanQuery.value ||
-  `${component.title || ''} ${component.type || ''} ${component.prompt || ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').includes(cleanQuery.value)))
+const normalizeSearch = value => String(value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
+const cleanQuery = computed(() => normalizeSearch(query.value))
+const searchableComponents = computed(() => props.components.map(component => ({
+  component,
+  search: normalizeSearch(`${component.title || ''} ${component.type || ''} ${component.prompt || ''}`),
+})))
+const filterComponents = search => searchableComponents.value.filter(entry => entry.search.includes(search)).map(entry => entry.component)
+const choices = computed(() => filterComponents(cleanQuery.value))
+const inlineChoices = computed(() => mentionDraft.value ? filterComponents(normalizeSearch(inlineFilter.value)) : [])
+const mentionOpen = computed({
+  get: () => Boolean(mentionDraft.value) && !props.disabled && Boolean(props.components.length),
+  set: value => { if (!value) closeInlineMention() },
+})
 const choiceGroups = computed(() => {
   const groups = new Map()
   for (const component of choices.value) {
@@ -54,8 +74,7 @@ const parts = computed(() => {
   const result = []
   let plainStart = 0, offset = 0
   while (offset < text.length) {
-    const match = text[offset] === '@' && candidates.find(item => text.startsWith(item.label, offset) &&
-      !/[\p{L}\p{N}_]/u.test(text[offset + item.label.length] || ''))
+    const match = text[offset] === '@' && candidates.find(item => componentMentionAt(text, item.label, offset))
     if (!match) { offset++; continue }
     if (offset > plainStart) result.push({ text: text.slice(plainStart, offset) })
     result.push({ text: match.label, id: match.id })
@@ -78,46 +97,148 @@ function syncScroll() {
 function inputChanged(event) {
   const value = event.target.value
   emit('update:modelValue', value)
-  const ids = mentioned.value.filter(component => hasComponentMention(value, component) ||
-    (props.componentIds.includes(component.id) && !hasComponentMention(props.modelValue, component))).map(component => component.id)
-  if (ids.length !== props.componentIds.length || ids.some((item, index) => item !== props.componentIds[index])) emit('update:componentIds', ids)
+  if (!insertingComponents) {
+    const ids = mentioned.value.filter(component => hasComponentMention(value, component) ||
+      (props.componentIds.includes(component.id) && !hasComponentMention(props.modelValue, component))).map(component => component.id)
+    if (ids.length !== props.componentIds.length || ids.some((item, index) => item !== props.componentIds[index])) emit('update:componentIds', ids)
+  }
   emit('input', event)
-  rememberCursor(); nextTick(syncScroll)
+  rememberCursor()
+  if (!insertingComponents && !composition.value) updateInlineMention(event)
+  nextTick(syncScroll)
+}
+function closeInlineMention() {
+  mentionDraft.value = null
+  activeIndex.value = -1
+}
+function updateInlineMention(event) {
+  if (props.disabled || !props.components.length || event.isComposing) return
+  const value = event.target.value
+  const typedAt = (!event.inputType || event.inputType === 'insertText') && value[cursor.start - 1] === '@'
+  if (!mentionDraft.value && !typedAt) return
+  const draft = componentMentionDraft(value, cursor.start, cursor.end)
+  if (!draft) return closeInlineMention()
+  mentionDraft.value = draft
+  inlineFilter.value = draft.query
+  activeIndex.value = -1
+  clearHover()
+}
+function onCompositionEnd(event) {
+  composition.value = false
+  rememberCursor()
+  updateInlineMention(event)
+}
+function onPromptKeyup() {
+  rememberCursor()
+  if (!input.value || !mentionDraft.value || composition.value) return
+  const draft = componentMentionDraft(input.value.value, cursor.start, cursor.end)
+  if (!draft || draft.start !== mentionDraft.value.start) return closeInlineMention()
+  if (draft.query !== mentionDraft.value.query) {
+    mentionDraft.value = draft
+    inlineFilter.value = draft.query
+  }
+}
+function onPromptBlur(event) {
+  rememberCursor()
+  clearHover()
+  if (event.relatedTarget && !mentionPanel.value?.contains(event.relatedTarget)) closeInlineMention()
+  emit('blur', event)
+}
+function closeOnOutsidePointer(event) {
+  if (event.target !== input.value && !mentionPanel.value?.contains(event.target)) closeInlineMention()
+}
+function onPickerBlur(event) {
+  if (event.relatedTarget && event.relatedTarget !== input.value && !mentionPanel.value?.contains(event.relatedTarget)) closeInlineMention()
+}
+function onMentionKeydown(event, inFilter = false) {
+  if (!mentionOpen.value || event.isComposing || composition.value || event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closeInlineMention()
+    input.value?.focus({ preventScroll: true })
+    return
+  }
+  const options = inlineChoices.value
+  if (!options.length) return
+  if (event.key === 'Enter' && (inFilter || activeIndex.value >= 0) && !event.shiftKey) {
+    event.preventDefault()
+    event.stopPropagation()
+    selectInline(options[activeIndex.value] || options[0])
+    return
+  }
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  if (event.shiftKey) return
+  event.preventDefault()
+  const step = event.key === 'ArrowDown' ? 1 : -1
+  const start = activeIndex.value < 0 && step < 0 ? 0 : activeIndex.value
+  activeIndex.value = (start + options.length + step) % options.length
+  const list = mentionList.value
+  const option = list?.children[activeIndex.value]
+  if (!option) return
+  if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop
+  else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) {
+    list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight
+  }
+}
+function selectInline(component) {
+  const range = mentionDraft.value
+  if (!range || !component) return
+  if (insertComponents([component], range, true)) closeInlineMention()
 }
 function showChoices() {
   if (props.disabled) return
+  closeInlineMention()
   rememberCursor(); query.value = ''; expandedGroups.value = []; selected.value = [...props.componentIds]; open.value = true
 }
 function toggle(id) { selected.value = selected.value.includes(id) ? selected.value.filter(item => item !== id) : [...selected.value, id] }
 async function addSelected() {
   const components = selected.value.map(id => byId.value.get(id)).filter(Boolean)
-  if (!components.length || props.disabled) return
-  const before = props.modelValue.slice(0, cursor.start), after = props.modelValue.slice(cursor.end)
-  const insertion = `${before && !/\s$/.test(before) ? ' ' : ''}${components.map(componentMentionLabel).join(' ')}${after && /^\s/.test(after) ? '' : ' '}`
-  if (props.modelValue.length - (cursor.end - cursor.start) + insertion.length > limit.value) return
-  known.value = new Set([...known.value, ...components.map(component => component.id)])
+  const range = cursor
+  if (!components.length || props.disabled || !componentInsertion(components, range)) return
   open.value = false
   await nextTick()
-  input.value?.focus()
-  input.value?.setSelectionRange(cursor.start, cursor.end)
-  let native = false
-  try { native = document.execCommand('insertText', false, insertion) } catch { /* Native text editing fallback below. */ }
-  if (!native && input.value) {
-    input.value.setRangeText(insertion, cursor.start, cursor.end, 'end')
-    inputChanged({ target: input.value })
+  insertComponents(components, range)
+}
+function componentInsertion(components, range, inline = false) {
+  const before = props.modelValue.slice(0, range.start), after = props.modelValue.slice(range.end)
+  const prefix = !inline && before && !/\s$/.test(before) ? ' ' : ''
+  const suffix = after && (inline ? /^[\s,.;:!?)}\]]/.test(after) : /^\s/.test(after)) ? '' : ' '
+  const insertion = prefix + components.map(componentMentionLabel).join(' ') + suffix
+  return props.modelValue.length - (range.end - range.start) + insertion.length <= limit.value ? insertion : ''
+}
+function insertComponents(components, range, inline = false) {
+  const insertion = componentInsertion(components, range, inline)
+  if (!insertion || !input.value || props.disabled) return false
+  const previous = props.modelValue
+  const previousIds = props.componentIds
+  known.value = new Set([...known.value, ...components.map(component => component.id)])
+  input.value.focus({ preventScroll: true })
+  input.value.setSelectionRange(range.start, range.end)
+  insertingComponents = true
+  try {
+    let native = false
+    try { native = document.execCommand('insertText', false, insertion) } catch { /* Fall back to the textarea's range API. */ }
+    if (!native) {
+      input.value.setRangeText(insertion, range.start, range.end, 'end')
+      input.value.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  } finally {
+    insertingComponents = false
   }
-  const current = input.value?.value ?? before + insertion + after
+  const current = input.value.value
   emit('update:modelValue', current)
-  const ids = [...new Set([...props.componentIds, ...components.map(component => component.id)])]
+  const ids = [...new Set([...previousIds, ...components.map(component => component.id)])]
     .filter(id => { const component = byId.value.get(id); return component && (hasComponentMention(current, component) ||
-      (props.componentIds.includes(id) && !hasComponentMention(props.modelValue, component))) })
+      (previousIds.includes(id) && !hasComponentMention(previous, component))) })
   emit('update:componentIds', ids)
   emit('selectComponents', ids)
-  rememberCursor(); await nextTick(); syncScroll()
+  rememberCursor(); nextTick(syncScroll)
+  return true
 }
 function clearHover() { clearTimeout(hoverTimer); hover.value = null }
 function hoverAt(event) {
-  if (composition.value || !mirror.value) return
+  if (mentionOpen.value || composition.value || !mirror.value) return
   const { clientX: x, clientY: y } = event
   cancelAnimationFrame(frame)
   frame = requestAnimationFrame(() => {
@@ -132,7 +253,18 @@ function hoverAt(event) {
   })
 }
 function previewAssets(component) { return assets.value.get(component.id) || [] }
+function firstPreview(component) { return previewAssets(component)[0] }
+watch(inlineChoices, () => {
+  activeIndex.value = -1
+  if (mentionList.value) mentionList.value.scrollTop = 0
+  if (mentionOpen.value) nextTick(() => mentionMenu.value?.updatePosition())
+})
 watch(() => props.componentIds, ids => { known.value = new Set([...known.value, ...ids]) }, { deep: true })
+watch(() => props.disabled || !props.components.length, blocked => { if (blocked) closeInlineMention() })
+watch(mentionOpen, open => {
+  if (open) document.addEventListener('pointerdown', closeOnOutsidePointer, true)
+  else document.removeEventListener('pointerdown', closeOnOutsidePointer, true)
+})
 watch(() => props.components.map(component => ({ id: component.id, files: filesForComponent(component) })), components => {
   const previous = assets.value, next = new Map()
   components.forEach(({ id, files }) => next.set(id, files.map(file => {
@@ -143,9 +275,18 @@ watch(() => props.components.map(component => ({ id: component.id, files: filesF
   assets.value = next
 }, { immediate: true })
 watch(open, value => { if (!value) nextTick(() => { input.value?.focus(); input.value?.setSelectionRange(cursor.start, cursor.end) }) })
-watch(() => props.modelValue, () => nextTick(syncScroll))
+watch(() => props.modelValue, value => {
+  if (mentionDraft.value && value !== input.value?.value) closeInlineMention()
+  nextTick(syncScroll)
+})
 onMounted(() => { syncScroll(); if (typeof ResizeObserver !== 'undefined' && input.value) { resizeObserver = new ResizeObserver(syncScroll); resizeObserver.observe(input.value) } })
-onBeforeUnmount(() => { clearHover(); cancelAnimationFrame(frame); resizeObserver?.disconnect(); assets.value.forEach(list => list.forEach(asset => URL.revokeObjectURL(asset.url))) })
+onBeforeUnmount(() => {
+  clearHover()
+  cancelAnimationFrame(frame)
+  resizeObserver?.disconnect()
+  document.removeEventListener('pointerdown', closeOnOutsidePointer, true)
+  assets.value.forEach(list => list.forEach(asset => URL.revokeObjectURL(asset.url)))
+})
 defineExpose({ focus: () => input.value?.focus(), textarea: input })
 </script>
 
@@ -155,7 +296,7 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
       <label v-if="label" :for="id">{{ label }}</label><q-space />
       <span class="component-prompt__mention-anchor" :tabindex="!components.length ? 0 : undefined"
         :aria-label="!components.length ? 'Mencionar componente. Nenhum componente disponível neste projeto.' : undefined">
-        <q-btn flat dense no-caps size="sm" class="component-prompt__mention" icon="mdi-at" label="Mencionar componente"
+        <q-btn unelevated no-caps size="sm" class="component-prompt__mention" icon="mdi-at" label="Mencionar componente"
           :disable="disabled || !components.length" @click="showChoices" />
         <q-tooltip v-if="!components.length">Nenhum componente disponível neste projeto.</q-tooltip>
       </span>
@@ -164,9 +305,43 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
     <div class="component-prompt__field" :class="{ 'is-disabled': disabled }">
       <div ref="mirror" class="component-prompt__mirror" aria-hidden="true"><template v-for="(part, index) in parts" :key="index"><strong v-if="part.id" :data-component-id="part.id">{{ part.text }}</strong><template v-else>{{ part.text }}</template></template>{{ '\n' }}</div>
       <textarea :id="id" ref="input" :value="modelValue" :rows="Number(rows)" :maxlength="limit" :placeholder="placeholder" :disabled="disabled" :aria-label="label || 'Prompt'"
-        @input="inputChanged" @scroll="syncScroll" @click="rememberCursor" @keyup="rememberCursor" @select="rememberCursor" @focus="emit('focus', $event)" @blur="rememberCursor(); clearHover(); emit('blur', $event)"
-        @compositionstart="composition = true" @compositionend="composition = false" @mousemove="hoverAt" @mouseleave="clearHover" />
+        aria-autocomplete="list" :aria-describedby="showAttachmentHint ? `${id}-attachment` : undefined"
+        :aria-controls="mentionOpen ? `${id}-mentions` : undefined"
+        :aria-activedescendant="mentionOpen && activeIndex >= 0 ? `${id}-mention-${activeIndex}` : undefined"
+        @input="inputChanged" @scroll="syncScroll" @click="onPromptKeyup" @keydown="onMentionKeydown($event)" @keyup="onPromptKeyup"
+        @select="rememberCursor" @focus="emit('focus', $event)" @blur="onPromptBlur"
+        @compositionstart="composition = true" @compositionend="onCompositionEnd" @mousemove="hoverAt" @mouseleave="clearHover" />
+      <q-menu v-model="mentionOpen" ref="mentionMenu" persistent no-parent-event no-focus no-refocus :dark="isDark" :offset="[0, 6]"
+        :anchor="$q.screen.lt.sm ? 'top start' : 'bottom start'" :self="$q.screen.lt.sm ? 'bottom start' : 'top start'"
+        role="dialog" aria-label="Mencionar componente" class="component-prompt__picker aito-ai-theme">
+        <div ref="mentionPanel" class="component-prompt__picker-panel" @focusout="onPickerBlur">
+          <div class="component-prompt__picker-banner"><q-icon name="mdi-at" /><strong>Componentes do projeto</strong></div>
+          <label class="component-prompt__picker-search">
+            <q-icon name="mdi-magnify" aria-hidden="true" />
+            <input v-model="inlineFilter" type="search" placeholder="Buscar componente" aria-label="Buscar componente" autocomplete="off"
+              :aria-controls="`${id}-mentions`" :aria-activedescendant="activeIndex >= 0 ? `${id}-mention-${activeIndex}` : undefined"
+              @keydown="onMentionKeydown($event, true)" />
+          </label>
+          <div :id="`${id}-mentions`" ref="mentionList" role="listbox" aria-label="Componentes encontrados" class="component-prompt__picker-list">
+            <button v-for="(component, index) in inlineChoices" :id="`${id}-mention-${index}`" :key="component.id"
+              type="button" role="option" tabindex="-1" :aria-selected="activeIndex === index" class="component-prompt__picker-item"
+              @mousedown.prevent @click="selectInline(component)">
+              <span class="component-prompt__picker-thumb" aria-hidden="true">
+                <img v-if="component.poster || firstPreview(component)?.type.startsWith('image/')" :src="component.poster || firstPreview(component).url" alt="" loading="lazy" />
+                <video v-else-if="firstPreview(component)?.type.startsWith('video/')" :src="firstPreview(component).url" muted playsinline preload="metadata" />
+                <q-icon v-else :name="firstPreview(component)?.type.startsWith('audio/') ? 'mdi-file-music-outline' : 'mdi-shape-outline'" size="21px" />
+              </span>
+              <span class="component-prompt__picker-label">
+                <strong>{{ component.title || 'Componente' }}</strong>
+                <small v-if="component.type">{{ component.type }}</small>
+              </span>
+            </button>
+          </div>
+          <p v-if="!inlineChoices.length" class="component-prompt__picker-empty" role="status">Nenhum componente encontrado. O texto digitado será preservado.</p>
+        </div>
+      </q-menu>
     </div>
+    <small v-if="showAttachmentHint" :id="`${id}-attachment`" class="component-prompt__attachment"><q-icon name="mdi-paperclip" /> prompt.txt · Texto da geração</small>
     <q-dialog v-model="open">
       <q-card class="component-prompt__dialog aito-ai-theme">
         <header><h2>Mencionar componentes</h2><q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar componentes" /></header>
@@ -201,12 +376,30 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
 .component-prompt > header > label { margin: 0; color: var(--aito-ai-muted); font-size: .84rem; font-weight: 620; }
 .component-prompt__mention-anchor { display: inline-flex; border-radius: 7px; }
 .component-prompt__mention-anchor:focus-visible { outline: 2px solid var(--aito-ai-accent-strong); }
-.component-prompt__mention { color: var(--aito-ai-accent); border-radius: 7px; }
+.component-prompt__mention { min-height: 30px; padding: 3px 10px; border: 1px solid var(--aito-ai-accent-strong); border-radius: 7px; color: var(--aito-ai-on-accent); background: var(--aito-ai-gradient); font-weight: 700; }
+.component-prompt__attachment { display: flex; align-items: center; gap: 5px; color: var(--aito-ai-muted); }
+.component-prompt__picker-panel { display: grid; gap: 6px; width: min(300px, calc(100vw - 24px)); max-width: 100%; padding: 8px; color: var(--aito-ai-text); background: var(--aito-ai-surface); }
+.component-prompt__picker-banner { display: flex; align-items: center; gap: 7px; padding: 3px 5px; color: var(--aito-ai-accent); font-size: .73rem; }
+.component-prompt__picker-search { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 8px; border: 1px solid var(--aito-ai-line); border-radius: 8px; background: var(--aito-ai-panel); }
+.component-prompt__picker-search:focus-within { outline: 2px solid var(--aito-ai-accent-strong); outline-offset: -2px; }
+.component-prompt__picker-search > input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; }
+.component-prompt__picker-search > input::placeholder { color: var(--aito-ai-muted); }
+.component-prompt__picker-list { position: relative; display: grid; gap: 3px; max-height: min(215px, 36dvh); overflow: auto; overscroll-behavior: contain; }
+.component-prompt__picker-list:empty { display: none; }
+.component-prompt__picker-item { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 4px 6px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.component-prompt__picker-item:hover,.component-prompt__picker-item[aria-selected=true] { border-color: var(--aito-ai-line); background: var(--aito-ai-accent-soft); }
+.component-prompt__picker-thumb { display: grid; flex: 0 0 34px; height: 34px; place-items: center; overflow: hidden; border-radius: 5px; background: var(--aito-ai-media-bg); color: var(--aito-ai-muted); }
+.component-prompt__picker-thumb :is(img,video) { width: 100%; height: 100%; object-fit: cover; }
+.component-prompt__picker-label { display: grid; min-width: 0; }
+.component-prompt__picker-label strong { overflow: hidden; font-size: .8rem; text-overflow: ellipsis; white-space: nowrap; }
+.component-prompt__picker-label small,.component-prompt__picker-empty { color: var(--aito-ai-muted); font-size: .72rem; }
+.component-prompt__picker-empty { margin: 3px 5px 5px; }
 .component-prompt__field { position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 10px; background: var(--aito-ai-bg); }
 .component-prompt__field:focus-within { outline: 2px solid var(--aito-ai-accent-strong); outline-offset: 2px; }
 .component-prompt__mirror,.component-prompt__field textarea { box-sizing: border-box; width: 100%; margin: 0; padding: 11px 12px; font: 400 var(--component-prompt-size, 13px)/1.6 'Geist Mono', 'SFMono-Regular', Consolas, monospace !important; letter-spacing: 0; tab-size: 4; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; }
 @media (pointer: coarse), (max-width: 900px) {
   .component-prompt__field { --component-prompt-size: max(16px, 1rem); }
+  .component-prompt__picker-search > input { font-size: 16px; }
 }
 .component-prompt__mirror { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; color: var(--aito-ai-text); }
 .component-prompt__mirror strong { font-weight: 750; border-radius: 3px; color: var(--aito-ai-accent); background: var(--aito-ai-accent-soft); box-shadow: inset 0 -1px 0 var(--aito-ai-accent-strong); }

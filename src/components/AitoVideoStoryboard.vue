@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, shallowRef, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { api } from 'boot/axios'
 import AitoComponentPrompt from './AitoComponentPrompt.vue'
+import { studioPromptLength, studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
 import { aitoTokenCost, aitoTokens } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { readAnswer } from 'src/services/aitoiaChat'
@@ -11,7 +12,7 @@ import { visualComponentFile } from 'src/services/aitoiaComponentMedia'
 import { exportMarketingImage, prepareMarketingReference, readMarketingImage } from 'src/services/aitoiaMarketingLocal'
 import { downloadAitoIAFile } from 'src/services/aitoiaArchive'
 import { setMarketingJobStatus } from 'src/services/aitoiaGenerationActivity'
-import { storyboardLimits, storyboardType, storyboardFormats, storyboardStyles, storyboardLenses, storyboardShots, storyboardPanels,
+import { maxStoryboardPromptLength, storyboardLimits, storyboardType, storyboardFormats, storyboardStyles, storyboardLenses, storyboardShots, storyboardPanels,
   storyboardFormat, storyboardReferences, composeStoryboardPrompt, newStoryboardScript, newStoryboardScene } from 'src/services/aitoiaStoryboard'
 
 const props = defineProps({
@@ -70,7 +71,7 @@ const hint = computed(() => {
   if (referenceCount.value > limit.value) return limit.value ? 'Remova referências ou desmarque componentes. O modelo admite até ' + limit.value + '.'
     : 'Este modelo não aceita referências. Escolha outro modelo ou remova as imagens.'
   if (referenceCount.value < (imageModel.value?.minReferences || 0)) return 'Este modelo exige pelo menos ' + imageModel.value.minReferences + ' imagens de referência.'
-  if (composedPrompt.value.length + assets.value.componentText.join('\n\n').length > promptLimit.value) return 'Reduza a descrição, o roteiro ou os componentes para o limite de caracteres do modelo.'
+  if (studioPromptLength(composedPrompt.value) + studioPromptLength(assets.value.componentText.join('\n\n')) > promptLimit.value) return 'Reduza a descrição, o roteiro ou os componentes para o limite de caracteres do modelo.'
   return ''
 })
 const locked = computed(() => props.blocked || !!props.busy || !!quote.value || Boolean(studio.value.pending))
@@ -256,8 +257,8 @@ async function useAI() {
         update({ scripts: studio.value.scripts.map(item => item.id === targetScript.id ? { ...item, scenes } : item),
           selectedSceneId: scenes[0].id })
       } else if (action === 'scene') {
-        editScript({ scenes: targetScript.scenes.map(item => item.id === targetScene.id ? { ...item, prompt: answer.slice(0, 4000) } : item) }, targetScript.id)
-      } else edit({ prompt: answer.slice(0, 16000) })
+        editScript({ scenes: targetScript.scenes.map(item => item.id === targetScene.id ? { ...item, prompt: answer.slice(0, maxStoryboardPromptLength) } : item) }, targetScript.id)
+      } else edit({ prompt: answer.slice(0, maxStoryboardPromptLength) })
       await props.persist()
       notice.value = 'Descrição atualizada com IA.'
     } catch (cause) { if (!signal.aborted) fail(cause) }
@@ -294,7 +295,7 @@ async function prepareQuote() {
         }
         Object.assign(body, { model: model.id, resolution: editor.value.resolution, count: 1, imageReferenceTokens })
       }
-      const { data } = await access.post('/aitoia/marketing/quote', model.openai ? { ...input, prompt: body.prompt } : body, { signal })
+      const { data } = await access.post('/aitoia/marketing/quote', studioPromptRequest(model.openai ? { ...input, prompt: body.prompt } : body), { signal })
       signal.throwIfAborted()
       if (!access.current()) return
       if (!Number.isFinite(data.data?.maxBilledUsdCents)) throw Error('Preço indisponível. Atualize o catálogo.')
@@ -329,10 +330,10 @@ async function generate() {
         // The job ID must survive a lost response or reload.
         if (props.storageError) { update({ pending: null }); throw Error(props.storageError) }
         signal.throwIfAborted()
-        await access.post('/aitoia/marketing/generations', body, { signal, headers: { 'X-Aito-Request-Id': meta.requestId } })
+        await access.post('/aitoia/marketing/generations', studioPromptRequest(body), { signal, headers: { 'X-Aito-Request-Id': meta.requestId } })
         return
       }
-      const { data } = await access.post('/aitoia/marketing/generations', body, { signal, timeout: 180000,
+      const { data } = await access.post('/aitoia/marketing/generations', studioPromptRequest(body), { signal, timeout: 180000,
         headers: { 'X-Aito-Request-Id': meta.requestId } })
       const blob = await exportMarketingImage(data.data.image, storyboardFormat(meta.formatId), { fit: meta.mode === 'board' ? 'contain' : 'cover' })
       signal.throwIfAborted()
@@ -440,7 +441,7 @@ onBeforeUnmount(() => {
                   style="width:98px" :disable="locked" @update:model-value="value => editScene({ duration: Math.max(1, Math.min(15, Math.round(Number(value) || 5))) })" />
               </div>
               <AitoComponentPrompt :model-value="scene.prompt" :component-ids="scene.componentIds" :components="components" label="Descrição visual da cena"
-                :maxlength="4000" :rows="3" placeholder="Ação, câmera, elementos e cenário…" :disabled="locked"
+                :maxlength="maxStoryboardPromptLength" :rows="3" long-prompt-attachment placeholder="Ação, câmera, elementos e cenário…" :disabled="locked"
                 @update:model-value="value => editScene({ prompt: value })" @update:component-ids="value => editScene({ componentIds: value })" />
               <div class="storyboard__toolbar">
                 <q-btn flat dense no-caps icon="mdi-arrow-up" aria-label="Mover cena para cima" :disable="locked || script.scenes[0].id === scene.id" @click="moveScene(-1)"/>
@@ -479,7 +480,7 @@ onBeforeUnmount(() => {
           </div>
           <AitoComponentPrompt :model-value="editor.prompt" :component-ids="editor.componentIds" :components="components"
             label="Descreva a cena ou a sequência de quadros" placeholder="Ex.: personagem encontra um objeto, observa os detalhes e muda de direção. Mostre a sequência em planos diferentes."
-            :maxlength="Math.min(16000, promptLimit)" :rows="5" :disabled="locked" @update:model-value="value => edit({ prompt: value })"
+            :maxlength="maxStoryboardPromptLength" :rows="5" long-prompt-attachment :disabled="locked" @update:model-value="value => edit({ prompt: value })"
             @update:component-ids="value => edit({ componentIds: value })" />
           <q-btn outline dense no-caps icon="mdi-auto-fix" label="Otimizar descrição com IA" :disable="locked || !editor.prompt.trim()" @click="beginAI('image')" />
           <q-input outlined dense :dark="isDark" :model-value="editor.style" label="Estilo visual" maxlength="220"

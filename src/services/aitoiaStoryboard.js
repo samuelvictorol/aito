@@ -1,6 +1,7 @@
 import { marketingFormats } from './aitoiaMarketingLocal.js'
 import { filesForComponent } from './aitoiaComponentReferences.js'
 
+export const maxStoryboardPromptLength = 16000
 export const storyboardType = 'Storyboard'
 export const storyboardLimits = Object.freeze({ scripts: 8, scenes: 12, references: 5, components: 6, results: 40 })
 export const storyboardFormats = [
@@ -33,7 +34,7 @@ const choice = (value, values, fallback) => values.includes(value) ? value : fal
 
 export function newStoryboardScene(value = {}) {
   value ||= {}
-  return { id: id(value.id), title: text(value.title, 80), prompt: text(value.prompt, 4000), duration: duration(value.duration),
+  return { id: id(value.id), title: text(value.title, 80), prompt: text(value.prompt, maxStoryboardPromptLength), duration: duration(value.duration),
     componentIds: ids(value.componentIds, storyboardLimits.components), imageId: text(value.imageId, 128) }
 }
 
@@ -46,7 +47,7 @@ export function newStoryboardScript(value = {}) {
 function storyboardEditor(value = {}) {
   value ||= {}
   return {
-    title: text(value.title, 80), prompt: text(value.prompt, 16000), formatId: format(value.formatId),
+    title: text(value.title, 80), prompt: text(value.prompt, maxStoryboardPromptLength), formatId: format(value.formatId),
     mode: choice(value.mode, ['image', 'board'], 'board'), panels: choice(value.panels, storyboardPanels, 6),
     style: text(value.style, 220), lens: choice(value.lens, storyboardLenses.map(item => item.value), 0),
     shot: text(value.shot, 120) || 'Automático', modelId: text(value.modelId, 180) || 'openai',

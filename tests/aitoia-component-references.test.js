@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeComponent, filesForComponent, componentReferenceEntries, componentReferenceFiles, referencedComponentIds, componentFileName } from '../src/services/aitoiaComponentReferences.js'
+import { componentFileName, componentMentionDraft, componentReferenceEntries, componentReferenceFiles, filesForComponent, normalizeComponent, referencedComponentIds } from '../src/services/aitoiaComponentReferences.js'
 import { zipAitoIAFiles } from '../src/services/aitoiaArchive.js'
 import { exportMarketingProject, readStudioProject } from '../src/services/aitoiaStudioArchive.js'
 import { commonVideoType } from '../src/services/aitoiaVideoCompatibility.js'
@@ -33,6 +33,24 @@ test('selected objects flatten all their references in stable order while unsele
   assert.equal(componentReferenceFiles(components).length, 3)
   assert.deepEqual(referencedComponentIds('Use @BMW M3 e preserve a luz.', components, ['bmw']), ['bmw'])
   assert.deepEqual(referencedComponentIds('Use @BMW M33 e preserve a luz.', components, ['bmw']), [])
+})
+
+test('only a standalone @ starts a draft and selecting replaces the draft without consuming surrounding punctuation', () => {
+  const text = 'Abra (@câmera), depois continue.'
+  assert.deepEqual(componentMentionDraft(text, 'Abra (@câ'.length), { start: 6, end: 13, query: 'câ' })
+  assert.deepEqual(componentMentionDraft('@logo.', 3), { start: 0, end: 5, query: 'lo' })
+  assert.deepEqual(componentMentionDraft('Use @', 5), { start: 4, end: 5, query: '' })
+  assert.equal(componentMentionDraft('email@', 6), null)
+  assert.equal(componentMentionDraft('@@', 2), null)
+  assert.equal(componentMentionDraft('@perfil e ', 10), null)
+  assert.equal(componentMentionDraft('@perfil', 1, 7), null)
+})
+
+test('an email or longer social profile never resolves to a selected component with a shorter name', () => {
+  const logo = { id: 'logo', title: 'marca' }
+  assert.deepEqual(referencedComponentIds('Escreva para suporte@marca ou siga @marca.oficial e @marca-oficial.', [logo], ['logo']), [])
+  assert.deepEqual(referencedComponentIds('Use a imagem (@marca).', [logo], ['logo']), ['logo'])
+  assert.deepEqual(referencedComponentIds('Siga @marca.', [logo]), [])
 })
 
 test('version-six ZIP restores every image of custom objects, named files, links and twenty-thousand-character prompts', async () => {

@@ -19,6 +19,7 @@ import AitoMasterAudioTimeline from 'components/AitoMasterAudioTimeline.vue'
 import AitoStudioToolRail from 'components/AitoStudioToolRail.vue'
 import AitoProjectScenesPanel from 'components/AitoProjectScenesPanel.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
+import { studioPromptLength, studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
 import AitoMarketingStyles from 'components/AitoMarketingStyles.vue'
 import { libraryReferenceType, libraryReferenceMetadata, loadLibraryReference } from 'src/services/aitoiaLibraryReference'
 import AitoGiphyReferences from 'components/AitoGiphyReferences.vue'
@@ -34,7 +35,7 @@ import AitoStudioFooterShortcuts from 'components/AitoStudioFooterShortcuts.vue'
 import AitoVideoUpscale from 'components/AitoVideoUpscale.vue'
 import AitoVoiceClone from 'components/AitoVoiceClone.vue'
 import AitoUgcCreatorFields from 'components/AitoUgcCreatorFields.vue'
-import { normalizeUgcDraft, ugcRenderPrompt, ugcVideoModels } from 'src/services/aitoUgcCreator'
+import { maxUgcDescription, normalizeUgcDraft, ugcRenderPrompt, ugcVideoModels } from 'src/services/aitoUgcCreator'
 import { filesForComponent, normalizeComponent, componentReferenceEntries, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
 import { prepareCompatibleVideo, videoReferenceAccept } from 'src/services/aitoiaVideoCompatibility'
 import { commonVideoType } from 'src/services/aitoiaVideoCompatibility'
@@ -53,7 +54,7 @@ import { fileFromImage } from 'src/services/aitoiaArtifacts'
 import { animateMotionArtwork, fitMotionImage, maxMotionArtwork, motionArtworkFile, motionArtworkTypes, prepareMotionReference, readMotionBackground } from 'src/services/aitoiaMotionArtwork'
 import { downloadAitoIAFile, zipAitoIAFiles } from 'src/services/aitoiaArchive'
 import { readStudioProject } from 'src/services/aitoiaStudioArchive'
-import { archiveProjectStoryboards, newProjectStoryboard, normalizeProjectStoryboards, unlinkStoryboardComponent, storyboardType } from 'src/services/aitoiaStoryboard'
+import { archiveProjectStoryboards, maxStoryboardPromptLength, newProjectStoryboard, normalizeProjectStoryboards, unlinkStoryboardComponent, storyboardType } from 'src/services/aitoiaStoryboard'
 import { isStudioAudioSource, maxStudioAudioBytes, soundComponentType } from 'src/services/aitoiaStudioAudio'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
 import { useAitoAvailability } from 'src/composables/useAitoAvailability'
@@ -1405,7 +1406,7 @@ async function useComponent(item, variation = false) {
     }
     storyboardDraft.value = { ...board, editor: { ...board.editor,
       componentIds: [...new Set([...board.editor.componentIds, item.id])],
-      prompt: [board.editor.prompt, '@' + item.title].filter(Boolean).join('\n').slice(0, 16000) } }
+      prompt: [board.editor.prompt, '@' + item.title].filter(Boolean).join('\n').slice(0, maxStoryboardPromptLength) } }
     componentOpen.value = false
     chooseEditorTab('storyboard')
     return
@@ -1428,7 +1429,7 @@ async function useComponent(item, variation = false) {
   if (remakeMode.value || galleryMode.value || upscaleMode.value || storyboardMode.value || factoryMode.value) changeGenerationMode('text')
   if (!variation) {
     promptComponentIds.value = [...new Set([...promptComponentIds.value, item.id])]
-    if (ugcMode.value) ugcDescription.value = [ugcDescription.value.trim(), `@${item.title}`].filter(Boolean).join('\n').slice(0, 4000)
+    if (ugcMode.value) ugcDescription.value = [ugcDescription.value.trim(), `@${item.title}`].filter(Boolean).join('\n').slice(0, maxUgcDescription)
     else prompt.value = [prompt.value.trim(), `@${item.title}`].filter(Boolean).join('\n')
     componentOpen.value = false
     chooseEditorTab('ai')
@@ -2098,7 +2099,7 @@ async function quoteFactory() {
     for (const row of factoryRows.value) {
       const body = { model: choice.model.id, option: choice.offer.id, prompt: factoryPrompt(row), walletId: selectedWallet,
         ...(choice.model.generateAudio === true && { generateAudio: factoryAudio.value }) }
-      const { data } = await access.post('/aitoia/video/studio/generations/quote', body, { signal })
+      const { data } = await access.post('/aitoia/video/studio/generations/quote', studioPromptRequest(body), { signal })
       signal.throwIfAborted()
       if (!access.current() || project !== activeId.value || selectedWallet !== walletId.value) return
       const quote = data.data
@@ -2368,7 +2369,7 @@ function quoteCodeArtwork() {
     const format = { landscape: 'banner', portrait: 'story', square: 'feed' }[formatId.value]
     const id = walletId.value
     const description = artworkPrompt.value.trim()
-    const { data } = await access.post('/aitoia/marketing/quote', { walletId: id, format, referenceCount: references.length, prompt: description }, { signal })
+    const { data } = await access.post('/aitoia/marketing/quote', studioPromptRequest({ walletId: id, format, referenceCount: references.length, prompt: description }), { signal })
     if (!access.current()) return
     if (!Number.isFinite(data.data?.maxBilledUsdCents)) throw new Error('Não foi possível calcular o valor da arte.')
     artworkQuote.value = { format, walletId: id, references, maxBilledUsdCents: data.data.maxBilledUsdCents,
@@ -2385,10 +2386,10 @@ function generateCodeArtwork() {
     const access = wallet.access()
     const { format, walletId: id, references, maxBilledUsdCents, prompt: description, output, motion } = quote
     try {
-      const { data } = await access.post('/aitoia/images/generations', {
+      const { data } = await access.post('/aitoia/images/generations', studioPromptRequest({
         walletId: id, format, references, maxBilledUsdCents,
         prompt: `${description}\nCrie a arte de fundo de uma cena. Deixe espaço visual para o texto sobreposto. Não escreva texto na imagem.`,
-      }, { signal, timeout: 180000, headers: { 'X-Aito-Request-Id': crypto.randomUUID() } })
+      }), { signal, timeout: 180000, headers: { 'X-Aito-Request-Id': crypto.randomUUID() } })
       if (!mounted || !access.current() || signal.aborted) return
       const image = fileFromImage(data.data?.image)
       const file = new File([image.blob], image.name, { type: image.type })
@@ -2743,8 +2744,8 @@ async function submitStudioJob(quote, placement, { post, current }, signal) {
   keepJob(job)
   void saveProject()
   try {
-    const { data } = await post('/aitoia/video/studio/generations', { ...body, quoteToken, projectId,
-      sceneId: placement.scriptTarget?.sceneId || placement.scriptTarget?.id || placement.afterSceneId || undefined },
+    const { data } = await post('/aitoia/video/studio/generations', studioPromptRequest({ ...body, quoteToken, projectId,
+      sceneId: placement.scriptTarget?.sceneId || placement.scriptTarget?.id || placement.afterSceneId || undefined }),
     { headers: { 'X-Aito-Request-Id': requestId }, signal })
     signal.throwIfAborted()
     if (!current() || projectId !== activeId.value || wasRemovedGeneration({ ...data?.data, requestId })) return
@@ -3024,7 +3025,7 @@ async function createTimelineTransition() {
         if (entry.componentId) bindings.push({ componentId: entry.componentId, reference: `@image${tokens.length}` })
       }
       const body = { ...request, componentContext: componentGenerationContext(components, bindings), imageReferenceTokens: tokens }
-      const { data } = await access.post('/aitoia/video/studio/generations/quote', body, { signal })
+      const { data } = await access.post('/aitoia/video/studio/generations/quote', studioPromptRequest(body), { signal })
       signal.throwIfAborted()
       if (walletId.value === selectedWallet) updateTimelineTransition({ quote: { ...data.data, body, requestId: crypto.randomUUID() } })
     })
@@ -3145,6 +3146,9 @@ async function quoteVideo() {
   await run('quote', async signal => {
     videoQuote.value = null
     const choice = selectedConfig.value
+    if (choice.promptLimit && studioPromptLength(direction) > choice.promptLimit) {
+      throw Error(`O modelo selecionado aceita até ${choice.promptLimit.toLocaleString('pt-BR')} caracteres. Encurte a descrição ou escolha outro modelo.`)
+    }
     const preset = offer.value
     const audioSetting = supportsGeneratedAudio.value ? { generateAudio: effectiveGenerateAudio.value } : {}
     const components = [...promptComponents.value]
@@ -3207,7 +3211,7 @@ async function quoteVideo() {
       ...(audioReferenceToken && { audioReferenceToken }) }
     const body = { model: choice.id, option: preset.id, prompt: direction, ...audioSetting,
       componentContext: componentGenerationContext(components, bindings), walletId: selectedWallet, ...tokens }
-    const quote = await access.post('/aitoia/video/studio/generations/quote', body, { signal })
+    const quote = await access.post('/aitoia/video/studio/generations/quote', studioPromptRequest(body), { signal })
     signal.throwIfAborted()
     if (walletId.value === selectedWallet) videoQuote.value = { ...quote.data.data, body, requestId: crypto.randomUUID() }
   })
@@ -4166,7 +4170,7 @@ onBeforeUnmount(() => {
       </template>
       <template v-if="ugcMode">
         <AitoComponentPrompt ref="clipPrompt" v-model="ugcDescription" v-model:component-ids="promptComponentIds" :components="projectComponents"
-          rows="3" maxlength="4000" label="Descreva seu vídeo UGC" placeholder="Conte quem aparece, o que está demonstrando e como a cena começa." :disabled="!mayEdit || Boolean(busy)" />
+          rows="3" :maxlength="maxUgcDescription" long-prompt-attachment label="Descreva seu vídeo UGC" placeholder="Conte quem aparece, o que está demonstrando e como a cena começa." :disabled="!mayEdit || Boolean(busy)" />
         <AitoUgcCreatorFields v-model="ugcDraft" v-model:sample="voiceReferenceId" :project-voices="voiceComponents"
           :supports-voice="acceptsVoiceReference" :disabled="!mayEdit || Boolean(busy)" />
         <AitoTrendingVideos ugc select-only :disabled="!mayEdit || Boolean(busy)" @select-reference="selectUgcCreator" />
@@ -4183,7 +4187,7 @@ onBeforeUnmount(() => {
           {{ optionsError || 'Nenhum modelo aceita as referências e a voz escolhidas. Remova um anexo ou selecione uma voz nativa.' }}
         </p>
       </template>
-      <AitoComponentPrompt v-else ref="clipPrompt" v-model="prompt" v-model:component-ids="promptComponentIds" :components="projectComponents" rows="3" maxlength="20000"
+      <AitoComponentPrompt v-else ref="clipPrompt" v-model="prompt" v-model:component-ids="promptComponentIds" :components="projectComponents" rows="3" maxlength="20000" long-prompt-attachment
         :label="transitionMode ? 'Como a transição deve acontecer?' : 'Descrição da cena'" :placeholder="transitionMode ? 'Descreva como conectar as cenas…' : 'Descreva o cenário, o movimento, o estilo e as falas…'" :disabled="!mayEdit" />
       <div v-if="selectedReferenceVariant && !maxImageReferences" class="video-studio__actions">
         <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="selectReferenceVariant"><q-icon name="mdi-image-multiple-outline" size="18px" /> Usar referências neste modelo</button>
@@ -4337,7 +4341,7 @@ onBeforeUnmount(() => {
             @update:model-value="value => updateTimelineTransition({ modelId: value, quote: null, error: '' })" />
           <AitoVideoAudioToggle v-if="transitionDialogModel?.generateAudio" :model-value="timelineTransition.generateAudio" :disabled="Boolean(busy)"
             @update:model-value="value => updateTimelineTransition({ generateAudio: value, quote: null, error: '' })" />
-          <AitoComponentPrompt :model-value="timelineTransition.prompt" :component-ids="timelineTransition.componentIds || []" :components="projectComponents" rows="3" maxlength="20000" :disabled="Boolean(busy)"
+          <AitoComponentPrompt :model-value="timelineTransition.prompt" :component-ids="timelineTransition.componentIds || []" :components="projectComponents" rows="3" maxlength="20000" long-prompt-attachment :disabled="Boolean(busy)"
             label="Como a transição deve acontecer?" placeholder="Descreva o movimento entre as cenas…"
             @update:model-value="value => updateTimelineTransition({ prompt: value, quote: null, error: '' })"
             @update:component-ids="value => updateTimelineTransition({ componentIds: value, quote: null, error: '' })" />
@@ -4428,7 +4432,7 @@ onBeforeUnmount(() => {
                 <option v-for="seconds in studioAiSeconds" :key="seconds" :value="seconds">{{ seconds }} s</option>
               </select></label>
             </div>
-            <AitoComponentPrompt :model-value="item.prompt" :component-ids="item.componentIds" :components="projectComponents" label="Roteiro da cena" rows="3" maxlength="20000" placeholder="Ação, enquadramento, expressão e fala" :disabled="Boolean(busy)"
+            <AitoComponentPrompt :model-value="item.prompt" :component-ids="item.componentIds" :components="projectComponents" label="Roteiro da cena" rows="3" maxlength="20000" long-prompt-attachment placeholder="Ação, enquadramento, expressão e fala" :disabled="Boolean(busy)"
               @update:model-value="value => updateScriptScene(item.id, { prompt: value })" @update:component-ids="value => updateScriptScene(item.id, { componentIds: value })" />
             <q-select v-if="projectComponents.length" dense :dark="isDark" outlined multiple emit-value map-options use-chips label="Componentes da cena"
               :model-value="item.componentIds" :options="projectComponents" :max-values="12" option-label="title" option-value="id" :disable="Boolean(busy)"

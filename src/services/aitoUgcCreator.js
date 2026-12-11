@@ -17,13 +17,14 @@ export const ugcVoices = [
   { value: 'energetic', label: 'Enérgica e expressiva' },
 ]
 
+export const maxUgcDescription = 17000
 export const maxUgcLines = 5
 export const maxUgcLineLength = 400
 
 export function normalizeUgcDraft(value) {
   const draft = value && typeof value === 'object' ? value : {}
   return {
-    description: typeof draft.description === 'string' ? draft.description.slice(0, 4000) : '',
+    description: typeof draft.description === 'string' ? draft.description.slice(0, maxUgcDescription) : '',
     lines: (Array.isArray(draft.lines) ? draft.lines : []).filter(line => typeof line === 'string')
       .slice(0, maxUgcLines).map(line => line.slice(0, maxUgcLineLength)),
     language: ugcLanguages.some(item => item.value === draft.language) ? draft.language : 'pt-BR',

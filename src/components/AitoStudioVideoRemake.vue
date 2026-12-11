@@ -5,6 +5,7 @@ import AitoVideoModelSelect from './AitoVideoModelSelect.vue'
 import AitoVideoAudioToggle from './AitoVideoAudioToggle.vue'
 import AitoRemakeSubtitleRegion from './AitoRemakeSubtitleRegion.vue'
 import AitoComponentPrompt from './AitoComponentPrompt.vue'
+import { studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
 import AitoStudioGenerationFooter from './AitoStudioGenerationFooter.vue'
 import { aitoTokens } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
@@ -431,7 +432,7 @@ async function quoteScene(scene) {
       dialogue: audioDisabled(scene) ? '' : scene.dialogue.trim(), sourceDuration: scene.duration,
       ...(chosenModel.generateAudio && { generateAudio: scene.generateAudio !== false }),
       subtitles: intent.captions, removeOriginalSubtitles: intent.removeOriginalSubtitles, model, resolution: outputResolution }
-    const { data } = await post(root + '/quote', body, { signal })
+    const { data } = await post(root + '/quote', studioPromptRequest(body, ['prompt', 'master', 'scenePrompt', 'scenePlan']), { signal })
     signal.throwIfAborted()
     if (props.walletId === walletId) {
       scene.quote = { ...data.data, body, requestId: crypto.randomUUID(), caption: scene.captions ? scene.caption.trim() : '' }
@@ -606,7 +607,8 @@ async function renderScene(scene) {
     scene.requestId = quote.requestId
     trackJob(scene)
     try {
-      const { data } = await post(root, { ...quote.body, quoteToken: quote.quoteToken, projectId: projectId.value, sceneId: scene.clientSceneId },
+      const { data } = await post(root, studioPromptRequest({ ...quote.body, quoteToken: quote.quoteToken, projectId: projectId.value, sceneId: scene.clientSceneId },
+        ['prompt', 'master', 'scenePrompt', 'scenePlan']),
         { headers: { 'X-Aito-Request-Id': quote.requestId }, signal })
       signal.throwIfAborted()
       if (!current() || scene.requestId !== quote.requestId) return
@@ -715,7 +717,7 @@ onBeforeUnmount(() => {
       <p v-if="inputError" class="aito-remake__error" role="alert">{{ inputError }}</p>
       <div class="aito-remake__direction">
         <AitoComponentPrompt ref="masterPromptInput" v-model="master" v-model:component-ids="referenceIds" :components="references"
-          input-id="remake-master" label="Prompt master" rows="3" maxlength="20000" :disabled="locked"
+          input-id="remake-master" label="Prompt master" rows="3" maxlength="20000" long-prompt-attachment :disabled="locked"
           placeholder="Descreva as alterações para as cenas." />
         <div class="aito-remake__defaults">
           <q-select :model-value="referenceIds" :options="references" option-value="id" option-label="title" outlined :dark="isDark" dense
@@ -777,7 +779,7 @@ onBeforeUnmount(() => {
             :loading="isWorking(scene, 'prepare') || isWorking(scene, 'plan-price')" @click="planScene(scene)" />
         </div>
         <AitoComponentPrompt :input-id="`remake-scene-${scene.index}`" :model-value="scene.edit" :component-ids="referenceIdsFor(scene)"
-          :components="references" rows="2" maxlength="20000" :disabled="lockedScene(scene)"
+          :components="references" rows="2" maxlength="20000" long-prompt-attachment :disabled="lockedScene(scene)"
           placeholder="Ex.: Troque o cenário e traduza a conversa para português."
           @update:model-value="value => patchScene(scene, { edit: value })"
           @update:component-ids="value => patchScene(scene, { referenceIds: value })" />

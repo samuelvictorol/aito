@@ -1,5 +1,6 @@
 import { sampleVideoFrames } from './aitoiaVideoRemote.js'
 import { extractRemakeAudio } from './aitoiaVideoRemakeSplit.js'
+import { studioPromptRequest } from './aitoiaStudioPrompt.js'
 
 const endpoint = '/aitoia/video/studio/remakes/plan'
 
@@ -31,9 +32,9 @@ export async function prepareRemakePlan({
     extractRemakeAudio(file, { signal }),
   ])
   const audio = await encodeAudio(audioFile)
-  const result = await apiPost(endpoint, {
+  const result = await apiPost(endpoint, studioPromptRequest({
     walletId, master, scenePrompt, dialogue, captions, removeOriginalSubtitles, characterNames, maxBilledUsdCents,
     audio, frames: frames.map(frame => frame.url),
-  }, { signal, headers: { 'X-Aito-Request-Id': crypto.randomUUID() } })
+  }, ['master', 'scenePrompt']), { signal, headers: { 'X-Aito-Request-Id': crypto.randomUUID() } })
   return result.data?.data ?? result.data ?? result
 }
