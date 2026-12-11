@@ -6,6 +6,7 @@ import { checkAttachment, checkoutLink, fileKind, MAX_ATTACHMENTS, MAX_ATTACHMEN
 import { artifactReferences, fileFromArtifact, fileFromImage, prepareArtifactReferences } from 'src/services/aitoiaArtifacts'
 import { followGeneration } from 'src/services/aitoiaGenerationActivity'
 import { studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
+import { tiktokPixel } from 'src/services/tiktokPixel'
 
 const clientSession = { tokenKey: 'aito_user_token', userKey: 'aito_user', kind: 'client' }
 const adminSession = { tokenKey: 'aito_admin_token', userKey: 'aito_admin_user', kind: 'admin' }
@@ -629,7 +630,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     walletError.value = ''
     paymentNotice.value = ''
     try {
-      const { data } = await generationApi.post('/aitoia/checkout', { usdCents: plan.usdCents, walletId: id,
+      const { data } = await generationApi.post('/aitoia/checkout', { usdCents: plan.usdCents, walletId: id, ...tiktokPixel.attribution(),
         ...(couponQuote ? { couponCode: couponQuote.couponCode, expectedBrlCents: couponQuote.brlCents } : {}) })
       if (sessionEpoch !== epoch || walletId.value !== id) return
       const order = data.data
@@ -639,6 +640,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
       }
       pending.value = { ...order, url, walletId: id, usdCents: plan.usdCents,
         brlCents: Number.isSafeInteger(order.brlCents) && order.brlCents > 0 ? order.brlCents : plan.brlCents }
+      void tiktokPixel.trackCheckout({ orderNsu: order.orderNsu, brlCents: order.brlCents })
       loadHistory()
       return true
     } catch (cause) {

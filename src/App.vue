@@ -9,7 +9,20 @@
   </router-view>
   <footer v-if="showPublicFooter" class="public-social-footer">
     <AitoSocialLinks />
+    <button v-if="adPreferencesAvailable" type="button" class="public-social-footer__preferences" @click="adPreferencesOpen = true">Preferências de publicidade</button>
   </footer>
+  <aside v-if="adPreferencesAvailable && (adPreferencesOpen || (!adConsent && adPage && !screenLoading))"
+    class="ad-preferences" aria-labelledby="ad-preferences-title">
+    <div>
+      <strong id="ad-preferences-title">Medição de anúncios</strong>
+      <p>Com sua permissão, a Aito compartilha visitas, identificadores de anúncios e eventos de checkout com o TikTok para medir campanhas.</p>
+      <RouterLink to="/politica-privacidade">Política de privacidade</RouterLink>
+    </div>
+    <div class="ad-preferences__actions">
+      <q-btn outline no-caps label="Recusar" @click="chooseAdConsent('rejected')" />
+      <q-btn outline no-caps label="Permitir" @click="chooseAdConsent('accepted')" />
+    </div>
+  </aside>
   <CosmicScene v-if="screenLoading"/>
   <AitoInstallDialog v-if="canPromoteInstall || installOpen" v-model="installOpen" :platform="platform" :native-prompt="!!installEvent" :installing="installing" @install="installAitoIA" />
   <AitoGuestRecharge :enabled="!affiliateWorkspace && Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
@@ -41,6 +54,7 @@ import { applyLiquidGlassScope } from './services/liquidGlassScope'
 import { useRoute, useRouter } from 'vue-router'
 import { publicPageSeo } from './data/publicPagesSeo'
 import { closePaymentCheckout, paymentCheckout } from './services/paymentCheckoutNotice'
+import { tiktokPublicLanding, tiktokMeasurementHost, tiktokPixel } from './services/tiktokPixel'
 
 const $q = useQuasar()
 const router = useRouter()
@@ -57,6 +71,19 @@ const { maintenance, checkingAvailability, refreshAvailability } = useAitoAvaila
 const showPublicFooter = computed(() => route.matched.length > 0 && !screenLoading.value &&
   !maintenance.value && !checkingAvailability.value && !route.meta.requiresAuth &&
   !/^\/(admin|auth|app)(\/|$)/.test(route.path))
+const adConsent = ref(tiktokPixel.consent())
+const adPreferencesOpen = ref(false)
+const adPage = computed(() => typeof window !== 'undefined' && Boolean(tiktokPublicLanding(new URL(route.fullPath, window.location.href).href)))
+const adPreferencesAvailable = computed(() => showPublicFooter.value && typeof window !== 'undefined' &&
+  tiktokMeasurementHost(window.location.href) && (adPage.value || route.name === 'privacy-policy'))
+const unbindAdNavigation = router.beforeEach(to => tiktokPixel.pauseBeforeNavigation(to.fullPath))
+function chooseAdConsent(value) {
+  tiktokPixel.setConsent(value)
+  adConsent.value = value
+  adPreferencesOpen.value = false
+}
+function refreshAdConsent() { adConsent.value = tiktokPixel.syncConsent() }
+watch(() => route.fullPath, () => tiktokPixel.trackPage(), { immediate: true, flush: 'post' })
 const AitoInstallDialog = defineAsyncComponent(() => import('./components/AitoInstallDialog.vue'))
 const AitoGuestRecharge = defineAsyncComponent(() => import('./components/AitoGuestRecharge.vue'))
 const AitoPaymentCheckoutNotice = defineAsyncComponent(() => import('./components/AitoPaymentCheckoutNotice.vue'))
@@ -154,15 +181,18 @@ if (typeof window !== 'undefined') {
   window.addEventListener('aito:session-expired', handleSessionExpired)
   window.addEventListener('aito:session-changed', refreshCustomerSession)
   window.addEventListener('storage', refreshCustomerSession)
+  window.addEventListener('storage', refreshAdConsent)
   window.addEventListener('beforeinstallprompt', captureInstall)
   window.addEventListener('appinstalled', markInstalled)
   window.addEventListener('resize', clampInstallPosition)
 }
 onBeforeUnmount(() => {
+  unbindAdNavigation()
   if (typeof document !== 'undefined') applyLiquidGlassScope(document.documentElement, null)
   window.removeEventListener('aito:session-expired', handleSessionExpired)
   window.removeEventListener('aito:session-changed', refreshCustomerSession)
   window.removeEventListener('storage', refreshCustomerSession)
+  window.removeEventListener('storage', refreshAdConsent)
   window.removeEventListener('beforeinstallprompt', captureInstall)
   window.removeEventListener('appinstalled', markInstalled)
   window.removeEventListener('resize', clampInstallPosition)
@@ -187,5 +217,10 @@ html[data-aito-ia-theme='light'] .aito-install-close { border-color: var(--aito-
 
 <style scoped>
 .public-social-footer { padding:16px; background:#151719; color:#fafafa; }
+.public-social-footer__preferences { display:block; margin:8px auto 0; padding:6px 12px; border:0; background:transparent; color:inherit; font:inherit; font-size:.8rem; text-decoration:underline; cursor:pointer; }
+.ad-preferences { position:fixed; z-index:600; inset:auto auto calc(68px + env(safe-area-inset-bottom)) 12px; display:grid; gap:12px; width:min(420px, calc(100vw - 24px)); padding:14px; border:1px solid #52625e; border-radius:12px; background:#172321; color:#fff; box-shadow:0 8px 30px #0004; }
+.ad-preferences p { margin:4px 0; font-size:.83rem; line-height:1.45; }
+.ad-preferences a { color:#c7efe5; font-size:.8rem; }
+.ad-preferences__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 :global(body:has(.video-studio__composer) .public-social-footer) { padding-bottom:calc(85px + env(safe-area-inset-bottom)); }
 </style>

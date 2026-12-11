@@ -2,7 +2,13 @@
   <q-layout view="lHh Lpr lFf" class="legal-page">
     <q-page-container><q-page class="legal-page__page"><main class="legal-page__shell">
       <header class="legal-page__header"><router-link to="/sobre" class="legal-page__brand"><img src="/aito-logo-restored.png" alt="" /> AITO<span>SOFTWARES</span></router-link><router-link to="/sobre" class="legal-page__back"><q-icon name="mdi-arrow-left" /> Voltar</router-link></header>
-      <article class="legal-page__article"><p class="legal-page__eyebrow">AitoSoftwares / {{ type === 'privacy' ? 'LGPD' : 'Termos' }}</p><h1>{{ policy.title }}</h1><p class="legal-page__updated">Versao {{ policy.version || '1.0' }}</p><div class="legal-page__content">{{ policy.content }}</div><p class="legal-page__contact">Para solicitar acesso, correcao ou exclusao de dados, fale com a AitoSoftwares pelo canal oficial de atendimento.</p></article>
+      <article class="legal-page__article"><p class="legal-page__eyebrow">AitoSoftwares / {{ type === 'privacy' ? 'LGPD' : 'Termos' }}</p><h1>{{ policy.title }}</h1><p class="legal-page__updated">Versao {{ policy.version || '1.0' }}</p><div class="legal-page__content">{{ policy.content }}</div>
+        <section v-if="type === 'privacy'" class="legal-page__content" aria-labelledby="advertising-measurement">
+          <h2 id="advertising-measurement" class="text-h6 q-mt-none">Medição de anúncios no TikTok</h2>
+          <p>Com sua autorização, usamos o TikTok Pixel para medir visitas e inícios de checkout. Quando uma recarga vinculada a um anúncio é confirmada, enviamos ao TikTok o identificador do clique, o valor em reais e um identificador da conversão para medir o resultado da campanha e evitar contagens duplicadas.</p>
+          <p class="q-mb-none">Para alterar sua escolha neste navegador, use <strong>Preferências de publicidade</strong> no rodapé. A recarga funciona independentemente da sua escolha.</p>
+        </section>
+        <p class="legal-page__contact">Para solicitar acesso, correcao ou exclusao de dados, fale com a AitoSoftwares pelo canal oficial de atendimento.</p></article>
     </main></q-page></q-page-container>
   </q-layout>
 </template>
