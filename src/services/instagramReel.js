@@ -9,8 +9,10 @@ export function instagramLink(text) {
   try {
     const url = new URL(/^https:\/\//i.test(shared) ? shared : 'https://' + shared)
     const post = postPath.exec(url.pathname)
-    if (!post || url.protocol !== 'https:' || !['instagram.com', 'www.instagram.com'].includes(url.hostname) ||
+    const share = /^\/share\/([A-Za-z0-9_-]{1,100})\/?$/.exec(url.pathname)
+    if ((!post && !share) || url.protocol !== 'https:' || !['instagram.com', 'www.instagram.com'].includes(url.hostname) ||
         url.port || url.username || url.password) return ''
+    if (share) return 'https://www.instagram.com/share/' + share[1] + '/'
     return 'https://www.instagram.com/' + post[1].toLowerCase() + '/' + post[2] + '/'
   } catch { return '' }
 }

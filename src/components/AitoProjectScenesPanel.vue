@@ -41,7 +41,7 @@ const clipName = clip => clip.title?.trim() || clip.file?.name || `Cena ${clip.n
 const expired = clip => Boolean(clip.expired || (clip.expiresAt && Number(clip.expiresAt) <= now.value))
 const playable = clip => Boolean(!expired(clip) && clip.url)
 const isOpen = clip => openRows.value.has(String(clip.id))
-const poster = clip => posters.value.get(String(clip.id))?.url
+const poster = clip => clip.poster || posters.value.get(String(clip.id))?.url
 const failedPlayback = clip => playbackErrors.value.get(String(clip.id)) === clip.url
 function playbackFailed(clip) { playbackErrors.value = new Map(playbackErrors.value).set(String(clip.id), clip.url) }
 function loadMorePosters(event) {
@@ -212,7 +212,7 @@ async function syncPosters() {
   posterAbort?.abort()
   const controller = new AbortController()
   posterAbort = controller
-  const rows = props.clips.filter(clip => !expired(clip) && (clip.file instanceof Blob || clip.url)).slice(0, posterLimit.value)
+  const rows = props.clips.filter(clip => !clip.poster && !expired(clip) && (clip.file instanceof Blob || clip.url)).slice(0, posterLimit.value)
   const cache = new Map(posters.value)
   for (const [id, cached] of cache) {
     const clip = rows.find(item => String(item.id) === id)

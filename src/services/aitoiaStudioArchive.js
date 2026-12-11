@@ -13,6 +13,7 @@ import { maxStudioAudioBytes, soundComponentType } from './aitoiaStudioAudio.js'
 import { giphyAttribution } from './aitoiaGiphyAttribution.js'
 import { sceneFileStem } from './aitoiaMasterEdit.js'
 
+const jpegPoster = poster => typeof poster === 'string' && poster.length <= 120000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(poster) ? poster : undefined
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
 const artworkTypes = [...imageTypes, 'image/gif']
 const videoTypes = ['video/mp4', 'video/quicktime', 'video/x-m4v', 'video/webm', 'video/x-matroska', 'video/x-msvideo', 'video/3gpp']
@@ -137,6 +138,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
   const clips = (await Promise.all(rows(manifest.clips, 200).map(async (item, index) => {
     const attribution = giphyAttribution(item.attribution)
     return { originalId: item.id, id: uuid(), number: index + 1, kind: text(item.kind, 40), title: text(item.title, 80), expiresAt,
+      poster: jpegPoster(item.poster),
       attribution, duration: Number.isFinite(item.duration) && item.duration > 0 ? item.duration : undefined,
       file: attribution?.id ? undefined : await file(item.media, videoTypes) }
   }))).filter(item => item.file || item.attribution?.id)
@@ -185,6 +187,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     const assets = (await Promise.all(names.map((name, index) => file(name, allowed, false, types[index])))).filter(Boolean)
     const normalized = voiceComponent && manifest.version < 6 ? await Promise.all(assets.map(normalizeVoiceReference)) : assets
     return normalizeComponent({ id: componentIds.get(item.id) || uuid(), type, title: text(item.title, 80), prompt: text(item.prompt, 20000),
+      poster: jpegPoster(item.poster),
       files: normalized, voiceId: componentIds.get(item.voiceId), sourceClipId: clipIds.get(item.sourceClipId), kind: text(item.kind, 40),
       attribution: giphyAttribution(item.attribution) })
   }))

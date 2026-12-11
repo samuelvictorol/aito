@@ -40,3 +40,7 @@ test('importing an existing conversion reads the MP4 and rejects an empty or inv
     await assert.rejects(fetchReelFile({ get: async () => ({ data }) }, 'job'), /incompleto/)
   }
 })
+
+test('recognizes the Instagram share URL for server-side resolution', () => {
+  assert.equal(instagramLink('https://www.instagram.com/share/FY0uTzoPS '), 'https://www.instagram.com/share/FY0uTzoPS/');
+});

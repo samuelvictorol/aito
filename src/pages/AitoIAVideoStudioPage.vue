@@ -70,7 +70,7 @@ import { closeStudioMedia, cutDuration, cutStudioScene, drawStudioFrame, maxStud
 import { cleanSceneScript, normalizeVoiceReference, parseVideoPlan, sceneScriptSeconds, studioAiSeconds, voiceComponentType } from 'src/services/aitoiaVideoPlan'
 import { factoryOffers, factoryQuoteTotal, factorySceneCount, parseFactoryPlan, factoryStyles, factoryPlanPrompt, factoryScenePrompt, normalizeFactoryDraft } from 'src/services/aitoContentFactory'
 import { sortVideoModelsByPrice } from 'src/services/aitoVideoModelSorting'
-import { captureTransitionFrame, checkImageReference, normalizeVideoReference, putImageReference, putVideoReference, putVoiceReference, readGeneratedClipForJob, safeVideoUrl, sampleVideoFrames } from 'src/services/aitoiaVideoRemote'
+import { sampleLocalVideoFrames, captureTransitionFrame, checkImageReference, normalizeVideoReference, putImageReference, putVideoReference, putVoiceReference, readGeneratedClipForJob, safeVideoUrl, sampleVideoFrames } from 'src/services/aitoiaVideoRemote'
 import 'src/css/aitoia-theme.css'
 
 const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'))
@@ -787,7 +787,13 @@ async function saveReelScene(asset) {
     throw Error('Abra o projeto para salvar a cena.')
   }
   if (clipLibrary.value.length >= 200 || projectComponents.value.length >= 200) throw Error('Remova uma cena ou componente antes de salvar outro vídeo.')
-  const clip = storeClip({ ...asset, expiresAt: activeProject.value.expiresAt })
+  const [frame] = await sampleLocalVideoFrames(asset.file, AbortSignal.timeout(8000), {
+    fractions: [0.001], maxSide: 240, jpegQuality: .72,
+  }).catch(() => [])
+  if (reel !== reelToCut.value || reel.owner !== accountId.value || reel.projectId !== activeId.value) {
+    throw Error('O projeto mudou antes de salvar a cena.')
+  }
+  const clip = storeClip({ ...asset, poster: frame?.url, expiresAt: activeProject.value.expiresAt })
   addClipComponent(clip, asset.analysis || '')
   await saveProject()
   return storageError.value || ''
@@ -2494,7 +2500,7 @@ function addClipComponent(asset, direction = '') {
   if (projectComponents.value.length >= 200) return false
   const title = asset.title || `Clipe ${asset.number || projectComponents.value.length + 1}`
   projectComponents.value = [...projectComponents.value, { id: crypto.randomUUID(), sourceClipId: asset.id,
-    type: 'Cenas', title: title.slice(0, 80), prompt: direction, file: asset.file, kind: asset.kind,
+    type: 'Cenas', title: title.slice(0, 80), prompt: direction, file: asset.file, kind: asset.kind, poster: asset.poster,
     ...(linkedGiphyScene(asset) && { attribution: giphyAttribution(asset.attribution), linkedGiphyLoaded: Boolean(asset.file) }) }]
   return true
 }
@@ -3336,7 +3342,7 @@ async function archiveProject() {
         transition: transitionClips.value.map((clip, index) => add(clip?.file, `transicao-${index + 1}`)),
         transitionTypes: transitionClips.value.map(clip => clip?.file?.type || null), videoType: reference.value?.file?.type || null,
         keyframes: sourceFrames.value.map((frame, index) => add(frame.file, `quadro-${index + 1}`)) },
-      clips: clipLibrary.value.map(({ id, number, file, title, kind, expiresAt, attribution, duration }) => ({ id, number, title, kind, expiresAt, attribution, duration,
+      clips: clipLibrary.value.map(({ id, number, file, title, kind, expiresAt, attribution, duration, poster }) => ({ id, number, title, kind, expiresAt, attribution, duration, poster,
         media: expiresAt > Date.now() && !linkedGiphyScene({ attribution }) ? add(file, `clipe-${number}`) : undefined })) }
     if (recording.value) {
       metadata.recordingStem = recording.value.stem
@@ -4504,7 +4510,7 @@ onBeforeUnmount(() => {
             <audio v-if="componentVoicePreview && componentType === voiceComponentType" class="video-studio__audio" controls preload="metadata" :src="componentVoicePreview" aria-label="Ouvir voz de referência" />
             <div v-for="(file, index) in filesForComponent(componentForm)" :key="index" class="video-studio__component-asset">
               <img v-if="file.type.startsWith('image/')" :src="componentPosters.get(file)" :alt="file.name" />
-              <video v-else-if="file.type.startsWith('video/')" :src="componentPosters.get(file)" controls playsinline preload="metadata" />
+              <video v-else-if="file.type.startsWith('video/')" :src="componentPosters.get(file)" :poster="file === componentForm.file ? componentForm.poster : undefined" controls playsinline preload="metadata" />
               <audio v-else-if="file.type.startsWith('audio/')" :src="componentPosters.get(file)" controls preload="metadata" />
               <span>{{ componentForm.title || file.name }}<small>{{ file.name }}</small></span>
               <q-btn flat round dense icon="mdi-close" :aria-label="`Remover anexo ${index + 1}`" @click="updateComponentForm({ files: filesForComponent(componentForm).filter((_, at) => at !== index), file: filesForComponent(componentForm).filter((_, at) => at !== index)[0] || null })" />
@@ -4527,7 +4533,7 @@ onBeforeUnmount(() => {
               <small>Tipos de componente ordenados alfabeticamente.</small>
             </div>
             <div v-for="item in matchingComponents" :key="item.id" class="video-studio__inventory-item">
-              <video v-if="componentVideo(item)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" muted playsinline preload="metadata" :aria-label="item.title" />
+              <video v-if="componentVideo(item)" :src="componentPosters.get(item.file)" :poster="item.poster" class="video-studio__component-thumb" muted playsinline preload="metadata" :aria-label="item.title" />
               <img v-else-if="item.file?.type.startsWith('image/') && componentPosters.has(item.file)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" alt="" loading="lazy" /><q-icon v-else :name="item.file?.type.startsWith('audio/') ? 'mdi-waveform' : 'mdi-image-text'" size="23px" />
               <span><strong>{{ item.title }}</strong><small>{{ filesForComponent(item).length }} anexo(s)</small><small>{{ item.type === libraryReferenceType && item.prompt?.length > 120 ? item.prompt.slice(0, 120) + '…' : item.prompt }}</small><small v-if="item.voiceId">{{ voiceComponents.find(voice => voice.id === item.voiceId)?.title }}</small></span>
               <button type="button" class="video-studio__secondary" @click="useComponent(item)">{{ remakeMode && isRemakeReference(item) ? 'Usar em Refazer vídeos' : 'Usar' }}</button>

@@ -112,6 +112,7 @@ async function loadPreview() {
       previous && Date.parse(previous.expiresAt) > Date.now() ? previous : item
     const metadata = { previewToken, title, costTokens, expiresAt }
     const thumbnailUrl = /^data:image\/(?:jpeg|jpg|png|webp);base64,/i.test(item.thumbnailUrl || '') ? item.thumbnailUrl : ''
+    if (isStudio.value && item.url) input.value = instagramLink(item.url) || input.value
     preview.value = { ...metadata, thumbnailUrl }
     job.value = null
     emit('preview', metadata)
@@ -226,6 +227,12 @@ function init() {
 }
 watch([() => props.signedIn, () => props.accountId, () => props.url], init, { immediate: true })
 watch(() => props.jobId, id => { if (id && id !== job.value?.id) init() })
+let autoPreviewJob
+watch([() => job.value?.id, () => job.value?.status, busy], ([id, status, action]) => {
+  if (!id || status !== 'ready' || action || id === autoPreviewJob || videoFile.value) return
+  autoPreviewJob = id
+  void loadFile('view')
+})
 onBeforeUnmount(stop)
 </script>
 

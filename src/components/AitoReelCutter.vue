@@ -38,7 +38,7 @@ function metadata() {
   if (!Number.isFinite(seconds) || seconds <= sourceOffset) { error.value = 'Não foi possível ler o intervalo do vídeo.'; return }
   const sceneDuration = Number(props.reel.duration)
   duration.value = Math.min(seconds - sourceOffset, sceneDuration > 0 ? sceneDuration : Infinity)
-  selection.value = { min: 0, max: Math.min(50, ticks.value) }
+  selection.value = { min: 0, max: ticks.value }
   video.value.currentTime = sourceOffset
   const fractions = [.04, .18, .32, .46, .60, .74, .88, .96].map(part => (sourceOffset + part * duration.value) / seconds)
   sampleLocalVideoFrames(props.reel.file, lifetime.signal, { maxSide: 120, fractions, jpegQuality: .65 })
