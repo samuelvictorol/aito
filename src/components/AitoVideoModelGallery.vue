@@ -4,20 +4,24 @@ import AitoVideoModelPreview from './AitoVideoModelPreview.vue'
 import { videoModelTagOptions } from 'src/data/aitoiaVideoCatalog'
 
 const opened = defineModel({ type: Boolean, default: false })
-const props = defineProps({ cards: { type: Array, required: true }, loading: Boolean, disabled: Boolean, error: String })
+const generation = defineModel('generation', { type: String, default: '' })
+const props = defineProps({ cards: { type: Array, required: true }, generationTypes: { type: Array, default: () => [] },
+  loading: Boolean, disabled: Boolean, error: String })
 const emit = defineEmits(['choose', 'retry'])
 const search = ref('')
 const maxPrice = ref('')
 const priceOrder = ref('asc')
 const selectedTags = ref([])
 const filtersOpen = ref(false)
-const activeFilters = computed(() => selectedTags.value.length + Number(maxPrice.value !== '') + Number(priceOrder.value !== 'asc'))
+const activeFilters = computed(() => selectedTags.value.length + Number(maxPrice.value !== '') + Number(priceOrder.value !== 'asc') + Number(Boolean(generation.value)))
+const generationLabel = computed(() => props.generationTypes.find(item => item.id === generation.value)?.label)
 
 function resetFilters() {
   search.value = ''
   maxPrice.value = ''
   priceOrder.value = 'asc'
   selectedTags.value = []
+  generation.value = ''
 }
 
 function toggleTag(id) {
@@ -47,11 +51,10 @@ function modePrice(mode) {
   const unit = priceUnits[mode.unit || 'second']
   return Number.isFinite(mode.estimatedAitoTokens) && unit ? `≈ ${tokens.format(mode.estimatedAitoTokens)} ${unit}` : 'Preço sob consulta'
 }
-watch([search, maxPrice, priceOrder, selectedTags], () => results.value?.scrollTo({ top: 0 }))
+watch([search, maxPrice, priceOrder, selectedTags, generation], () => results.value?.scrollTo({ top: 0 }))
 watch(opened, value => {
   if (value) return
   filtersOpen.value = false
-  resetFilters()
 })
 </script>
 
@@ -61,7 +64,7 @@ watch(opened, value => {
       <header class="model-gallery__header">
         <div>
           <h2 id="model-gallery-title">Catálogo de modelos de vídeo</h2>
-          <span aria-live="polite">{{ visibleCards.length }}<template v-if="visibleCards.length !== cards.length"> de {{ cards.length }}</template> {{ cards.length === 1 ? 'modelo' : 'modelos' }}</span>
+          <span aria-live="polite">{{ visibleCards.length }}<template v-if="visibleCards.length !== cards.length"> de {{ cards.length }}</template> {{ cards.length === 1 ? 'modelo' : 'modelos' }}<template v-if="generationLabel"> · {{ generationLabel }}</template></span>
         </div>
         <q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar catálogo" />
       </header>
@@ -79,6 +82,12 @@ watch(opened, value => {
         <div v-show="filtersOpen" id="model-gallery-filters" class="model-gallery__filter-panel">
           <div class="model-gallery__filter-fields">
             <div class="model-gallery__filters">
+              <label v-if="generationTypes.length" class="model-gallery__price-filter model-gallery__generation">Tipo de geração
+                <select v-model="generation">
+                  <option value="">Todos os tipos</option>
+                  <option v-for="type in generationTypes" :key="type.id" :value="type.id">{{ type.label }}</option>
+                </select>
+              </label>
               <label class="model-gallery__price-filter">Máximo (AitoTokens/s)
                 <input v-model="maxPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="Sem limite" />
               </label>
@@ -164,6 +173,7 @@ watch(opened, value => {
 .model-gallery input::placeholder { color: var(--aito-ai-muted); opacity: 1; }
 .model-gallery__price-filter { min-width: 0; display: grid; gap: 4px; font-size: .8rem; color: var(--aito-ai-muted); }
 .model-gallery__price-filter input, .model-gallery__price-filter select { width: 100%; font-size: .9rem; }
+.model-gallery__generation { grid-column: 1 / -1; }
 .model-gallery__price-filter :is(input, select):focus-visible,
 .model-gallery__search:focus-within { outline: 2px solid var(--aito-ai-purple); }
 .model-gallery__scroll { flex: 1; overflow: auto; min-height: 0; overscroll-behavior: contain; }

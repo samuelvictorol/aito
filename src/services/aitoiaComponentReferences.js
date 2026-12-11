@@ -13,6 +13,12 @@ export function filesForComponent(component) {
   return [...new Set(source.filter(file => file instanceof Blob))]
 }
 
+export function componentTitleFromFilename(filename, limit = 80) {
+  if (typeof filename !== 'string') return ''
+  return filename.normalize('NFC').replace(/\.[a-z\d]{1,8}$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, limit).trim()
+}
+
 export function componentFileName(title, file, index = 0, total = 1) {
   const original = typeof file?.name === 'string' ? file.name : ''
   const extension = extensions[file?.type] || /\.([a-z\d]{1,8})$/i.exec(original)?.[1]?.toLowerCase() || 'bin'

@@ -25,25 +25,30 @@ const output = shallowRef(null)
 const outputUrl = ref('')
 const incomplete = ref(false)
 const uploadProgress = ref(0)
+const preparingAudio = ref(false)
 const recording = ref('')
 const recordSeconds = ref(0)
 let recorder, recordingStream, recordingTimer, controller
 let enrollmentId = crypto.randomUUID(), speechId = crypto.randomUUID()
 let disposed = false
+let audioPreparation
 const apiPath = '/aitoia/video/voice-clone'
+const audioMimeByExtension = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac', webm: 'audio/webm', m4a: 'audio/mp4', mp4: 'audio/mp4' }
+const supportedAudioMimes = new Set(Object.values(audioMimeByExtension))
 const maxBytes = computed(() => options.value?.maxSampleBytes || 10 * 1024 * 1024)
 const maxSeconds = computed(() => options.value?.maxSampleSeconds || 60)
 const maxCharacters = computed(() => options.value?.maxCharacters || 2000)
 const enabled = computed(() => options.value?.enabled === true)
+const audioAccept = ['audio/*', ...Object.keys(audioMimeByExtension).map(extension => `.${extension}`)].join(',')
 const voices = computed(() => options.value?.voices || [])
 const selectedVoice = computed(() => voices.value.find(item => item.id === voiceId.value))
-const canEnroll = computed(() => !props.disabled && enabled.value && options.value?.consentPhrase && name.value.trim() && sample.value && consent.value && rights.value && !busy.value && !recording.value)
-const canSpeak = computed(() => !props.disabled && enabled.value && voiceId.value && text.value.trim() && text.value.length <= maxCharacters.value && !busy.value && !recording.value)
+const canEnroll = computed(() => !props.disabled && enabled.value && options.value?.consentPhrase && name.value.trim() && sample.value && consent.value && rights.value && !busy.value && !recording.value && !preparingAudio.value)
+const canSpeak = computed(() => !props.disabled && enabled.value && voiceId.value && text.value.trim() && text.value.length <= maxCharacters.value && !busy.value && !recording.value && !preparingAudio.value)
 const notify = message => $q.notify({ type: 'warning', position: 'top', message })
 const message = cause => cause.response?.data?.message || cause.message || 'Não foi possível concluir esta etapa.'
 
 function setOpen(value) {
-  if (busy.value && !value) return
+  if ((busy.value || preparingAudio.value) && !value) return
   opened.value = value
   emit('update:modelValue', value)
   if (value) return loadOptions()
@@ -142,21 +147,31 @@ async function audioDuration(file) {
 async function chooseAudio(kind, file) {
   if (!file) { if (kind === 'sample') sample.value = null; else consent.value = null; return }
   if (file.size > maxBytes.value) return notify('Cada áudio pode ter até 10 MB.')
-  if (!file.type.startsWith('audio/') && !/\.(?:wav|mp3|m4a|mp4|ogg|webm|aac)$/i.test(file.name)) return notify('Escolha um áudio MP3, M4A, WAV, AAC, OGG ou WebM.')
+  const baseType = file.type.split(';')[0].toLowerCase()
+  const extension = file.name.split('.').at(-1).toLowerCase()
+  const mime = supportedAudioMimes.has(baseType) ? baseType : Object.hasOwn(audioMimeByExtension, extension) ? audioMimeByExtension[extension] : ''
+  if (!mime) return notify('Escolha um áudio MP3, M4A, WAV, AAC, OGG, FLAC ou WebM.')
+  const preparation = audioPreparation = Symbol()
+  const current = () => !disposed && opened.value && audioPreparation === preparation
+  preparingAudio.value = true
   try {
-    if (file.type.startsWith('audio/webm') || /\.webm$/i.test(file.name)) file = await recordingWave(file)
+    if (file.type !== mime) file = new File([file], file.name, { type: mime, lastModified: file.lastModified })
+    if (mime === 'audio/webm') file = await recordingWave(file)
     const seconds = await audioDuration(file)
+    if (!current()) return
     if (kind === 'sample' && seconds < 5) return notify('A amostra de voz precisa ter pelo menos 5 segundos.')
     if (seconds > maxSeconds.value + .1) return notify(`Use um áudio de até ${maxSeconds.value} segundos.`)
     if (kind === 'sample') sample.value = file; else consent.value = file
-  } catch (cause) { notify(cause.message) }
+  } catch (cause) { if (current()) notify(cause.message) }
+  finally { if (audioPreparation === preparation) preparingAudio.value = false }
 }
 async function toggleRecording(kind) {
   if (recording.value) return stopRecording()
-  if (!enabled.value || busy.value || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return notify('A gravação não está disponível neste navegador. Envie um arquivo de áudio.')
+  if (!enabled.value || busy.value || preparingAudio.value || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return notify('A gravação não está disponível neste navegador. Envie um arquivo de áudio.')
+  const account = props.accountId
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    if (disposed || !opened.value) { stream.getTracks().forEach(track => track.stop()); return }
+    if (disposed || !opened.value || props.accountId !== account) { stream.getTracks().forEach(track => track.stop()); return }
     recordingStream = stream
     const chunks = []
     const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(type => MediaRecorder.isTypeSupported(type))
@@ -167,7 +182,7 @@ async function toggleRecording(kind) {
       const type = activeRecorder.mimeType?.split(';')[0] || mime?.split(';')[0] || 'audio/webm'
       const file = new File(chunks, `${kind === 'sample' ? 'amostra' : 'consentimento'}.${type === 'audio/mp4' ? 'm4a' : 'webm'}`, { type })
       stream.getTracks().forEach(track => track.stop()); if (recordingStream === stream) recordingStream = null
-      if (!disposed && file.size) void chooseAudio(kind, file)
+      if (!disposed && opened.value && props.accountId === account && file.size) void chooseAudio(kind, file)
     }
     recordSeconds.value = 0; recording.value = kind
     activeRecorder.start(300)
@@ -272,6 +287,7 @@ async function recoverSpeech() {
 }
 watch(() => props.accountId, () => {
   controller?.abort(); controller = null; busy.value = ''; emit('busy', false); stopRecording()
+  audioPreparation = null; preparingAudio.value = false
   options.value = output.value = sample.value = consent.value = null
   name.value = text.value = voiceId.value = ''; rights.value = false; clearQuote()
   if (outputUrl.value) URL.revokeObjectURL(outputUrl.value)
@@ -283,24 +299,28 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); stopRecording(); f
 
 <template>
   <q-btn no-caps outline class="voice-clone__open" icon="mdi-microphone-plus" label="Clonar Voz" :disable="disabled" @click="setOpen(true)" />
-  <q-dialog :model-value="opened" :persistent="Boolean(busy || recording)" @update:model-value="setOpen">
+  <q-dialog :model-value="opened" :persistent="Boolean(busy || recording || preparingAudio)" @update:model-value="setOpen">
     <q-card class="voice-clone aito-ai-theme">
-      <header><div><span>LOCUÇÃO COM A SUA IDENTIDADE</span><h2><q-icon name="mdi-microphone-plus" /> Clonar Voz</h2></div><q-btn flat round dense icon="mdi-close" aria-label="Fechar clonagem de voz" :disable="Boolean(busy || recording)" @click="setOpen(false)" /></header>
+      <header><div><span>LOCUÇÃO COM A SUA IDENTIDADE</span><h2><q-icon name="mdi-microphone-plus" /> Clonar Voz</h2></div><q-btn flat round dense icon="mdi-close" aria-label="Fechar clonagem de voz" :disable="Boolean(busy || recording || preparingAudio)" @click="setOpen(false)" /></header>
       <div class="voice-clone__body">
         <div v-if="busy === 'options'" class="voice-clone__state"><q-spinner size="28px" /> Conferindo disponibilidade…</div>
-        <q-banner v-else-if="options && !enabled" rounded class="voice-clone__info">{{ options.reason || 'A clonagem de voz ainda não está habilitada para esta conexão. As vozes de locução do estúdio continuam disponíveis.' }}</q-banner>
+        <q-banner v-else-if="options && !enabled" rounded class="voice-clone__info">
+          {{ options.reason || 'A clonagem de voz ainda não está habilitada para esta conexão. As vozes de locução do estúdio continuam disponíveis.' }}
+          <template v-if="options.retryable" #action><q-btn flat no-caps icon="mdi-refresh" label="Tentar novamente" @click="loadOptions" /></template>
+        </q-banner>
         <template v-if="enabled">
           <div v-if="voices.length" class="voice-clone__select-row"><q-select v-model="voiceId" :options="voices" option-value="id" option-label="name" emit-value map-options :dark="isDark" outlined dense label="Sua voz cadastrada" :disable="Boolean(busy || recording)" /><div class="voice-clone__voice-actions"><q-btn no-caps flat icon="mdi-plus" label="Nova voz" :disable="Boolean(busy || recording)" @click="adding = !adding" /><q-btn flat round dense icon="mdi-delete-outline" aria-label="Remover voz cadastrada" :loading="busy === 'remove'" :disable="Boolean(busy || recording || !selectedVoice)" @click="removeVoice"><q-tooltip>Remover voz cadastrada</q-tooltip></q-btn></div></div>
           <section v-if="adding" class="voice-clone__enroll">
             <h3>Cadastre uma voz autorizada</h3>
             <q-input v-model="name" :dark="isDark" outlined dense label="Nome da voz" maxlength="80" :disable="Boolean(busy || recording)" />
-            <div class="voice-clone__upload-row"><q-file :model-value="sample" :dark="isDark" outlined dense clearable label="Amostra de voz · até 60 segundos" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.aac" :disable="Boolean(busy || recording)" @update:model-value="chooseAudio('sample', $event)"><template #prepend><q-icon name="mdi-file-music-outline" /></template></q-file><q-btn outline no-caps :icon="recording === 'sample' ? 'mdi-stop' : 'mdi-microphone'" :label="recording === 'sample' ? `Parar · ${recordSeconds} s` : 'Gravar'" :disable="Boolean(busy || (recording && recording !== 'sample'))" @click="toggleRecording('sample')" /></div>
+            <div class="voice-clone__upload-row"><q-file :model-value="sample" :dark="isDark" outlined dense clearable label="Amostra de voz · até 60 segundos" :accept="audioAccept" :disable="Boolean(busy || recording || preparingAudio)" @update:model-value="chooseAudio('sample', $event)"><template #prepend><q-icon name="mdi-file-music-outline" /></template></q-file><q-btn outline no-caps :icon="recording === 'sample' ? 'mdi-stop' : 'mdi-microphone'" :label="recording === 'sample' ? `Parar · ${recordSeconds} s` : 'Gravar'" :disable="Boolean(busy || preparingAudio || (recording && recording !== 'sample'))" @click="toggleRecording('sample')" /></div>
+            <small>Grave algumas frases em 10 a 60 segundos, em um ambiente silencioso.</small>
             <audio v-if="sampleUrl" :src="sampleUrl" controls preload="metadata" aria-label="Conferir amostra de voz" />
-            <div class="voice-clone__consent"><strong>Consentimento de quem está falando</strong><p>Grave a frase abaixo com a mesma voz da amostra.</p><blockquote>{{ options.consentPhrase }}</blockquote><q-btn flat dense no-caps icon="mdi-content-copy" label="Copiar frase" @click="copyConsent" /></div>
-            <div class="voice-clone__upload-row"><q-file :model-value="consent" :dark="isDark" outlined dense clearable label="Áudio de consentimento" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.aac" :disable="Boolean(busy || recording)" @update:model-value="chooseAudio('consent', $event)"><template #prepend><q-icon name="mdi-account-voice" /></template></q-file><q-btn outline no-caps :icon="recording === 'consent' ? 'mdi-stop' : 'mdi-microphone'" :label="recording === 'consent' ? `Parar · ${recordSeconds} s` : 'Gravar'" :disable="Boolean(busy || (recording && recording !== 'consent'))" @click="toggleRecording('consent')" /></div>
+            <div class="voice-clone__consent"><strong>Consentimento de quem está falando</strong><p>Quem gravou a amostra deve gravar apenas a frase abaixo em um segundo áudio.</p><blockquote>{{ options.consentPhrase }}</blockquote><q-btn flat dense no-caps icon="mdi-content-copy" label="Copiar frase" @click="copyConsent" /></div>
+            <div class="voice-clone__upload-row"><q-file :model-value="consent" :dark="isDark" outlined dense clearable label="Áudio de consentimento" :accept="audioAccept" :disable="Boolean(busy || recording || preparingAudio)" @update:model-value="chooseAudio('consent', $event)"><template #prepend><q-icon name="mdi-account-voice" /></template></q-file><q-btn outline no-caps :icon="recording === 'consent' ? 'mdi-stop' : 'mdi-microphone'" :label="recording === 'consent' ? `Parar · ${recordSeconds} s` : 'Gravar'" :disable="Boolean(busy || preparingAudio || (recording && recording !== 'consent'))" @click="toggleRecording('consent')" /></div>
             <audio v-if="consentUrl" :src="consentUrl" controls preload="metadata" aria-label="Conferir gravação de consentimento" />
             <q-checkbox v-model="rights" :dark="isDark" :disable="Boolean(busy || recording)" label="Esta voz é minha ou tenho autorização para usá-la." />
-            <q-linear-progress v-if="busy === 'enroll'" :value="uploadProgress" :indeterminate="!uploadProgress" :color="isDark ? 'grey-4' : 'teal-7'" />
+            <q-linear-progress v-if="busy === 'enroll' || preparingAudio" :value="uploadProgress" :indeterminate="preparingAudio || !uploadProgress" :color="isDark ? 'grey-4' : 'teal-7'" />
             <q-btn unelevated no-caps class="voice-clone__primary" icon="mdi-account-check-outline" label="Cadastrar voz" :disable="!canEnroll" :loading="busy === 'enroll'" @click="enroll" />
           </section>
           <section v-if="voices.length" class="voice-clone__speech">

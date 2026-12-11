@@ -51,6 +51,7 @@ test('remake mode shows Trending and GIPHY and can select a source without runni
   assert.match(page, /:preserve-animation="remakeMode"/)
   assert.match(page, /remakeEditor.value\?\.chooseFile\(remakeFile\)/)
   assert.match(page, /remakeEditor.value\?\.chooseFile\(file\)/)
-  assert.match(remake, /defineExpose\(\{ addProjectReference, chooseFile, sourceLocked \}\)/)
+  assert.match(remake, /defineExpose\(\{[^}]*\bchooseFile\b[^}]*\bhasSource:/)
+  assert.match(remake, /label="Usar componente como vídeo-base"/)
   assert.match(giphy, /if \(scene \|\| \(!sticker && props.preserveAnimation\)\)[\s\S]*?prepareGiphyScene\(file/)
 })

@@ -10,7 +10,7 @@ import AitoVideoModelSelect from './AitoVideoModelSelect.vue'
 const props = defineProps({ clips: { type: Array, default: () => [] }, components: { type: Array, default: () => [] },
   models: { type: Array, default: () => [] }, access: Function, submit: Function, allowCredits: Function,
   walletId: String, aitoTokensPerUsd: { type: Number, default: 50000 }, disabled: Boolean, signedIn: Boolean, fullscreen: Boolean })
-const emit = defineEmits(['busy', 'login'])
+const emit = defineEmits(['busy', 'login', 'browse-models'])
 const $q = useQuasar()
 const file = shallowRef(null), preview = ref(''), resolution = ref('1080p'), enhancement = ref('balanced'), processing = ref(false), chosen = ref(''), modelId = ref(''), quote = shallowRef(null)
 const generateAudio = ref(true)
@@ -67,7 +67,10 @@ async function upscale() {
     }
   } finally { processing.value = false; emit('busy', false); controller = null }
 }
-defineExpose({ chooseFile })
+function chooseCatalogModel(id) {
+  if (!props.disabled && !processing.value && props.models.some(item => item.id === id)) modelId.value = id
+}
+defineExpose({ chooseFile, chooseCatalogModel })
 onBeforeUnmount(() => { controller?.abort(); if (preview.value) URL.revokeObjectURL(preview.value) })
 </script>
 
@@ -78,7 +81,8 @@ onBeforeUnmount(() => { controller?.abort(); if (preview.value) URL.revokeObject
       <div class="video-upscale__controls">
         <label class="video-upscale__upload"><q-icon name="mdi-file-video-outline" size="30px" /><strong>{{ file?.name || 'Anexar uma cena' }}</strong><small>MP4, MOV, WebM, MKV, AVI ou 3GP · até 60 MB · {{ model?.sourceSecondsMin || 4 }}–{{ model?.sourceSecondsMax || 30 }} segundos</small><input type="file" :accept="videoReferenceAccept" :disabled="disabled || processing" @change="chooseFile($event.target.files[0]); $event.target.value = ''" /></label>
         <label v-if="sources.length">Ou escolha uma cena do projeto<select v-model="chosen" :disabled="disabled || processing" @change="chooseFile(sources.find(item => item.id === chosen)?.file)"><option value="">Selecionar cena</option><option v-for="item in sources" :key="item.id" :value="item.id">{{ item.title }}</option></select></label>
-        <AitoVideoModelSelect v-model="modelId" :models="models" label="Modelo de restauração" :carousel="fullscreen" :tokens-per-usd="aitoTokensPerUsd" :disable="disabled || processing" />
+        <AitoVideoModelSelect v-model="modelId" :models="models" label="Modelo de restauração" :carousel="fullscreen" :tokens-per-usd="aitoTokensPerUsd"
+          :disable="disabled || processing" shared-catalog @browse="emit('browse-models')" />
         <AitoVideoAudioToggle v-if="model?.generateAudio" v-model="generateAudio" :disabled="disabled || processing" />
         <div class="video-upscale__options"><label>Resolução<select v-model="resolution" :disabled="disabled || processing"><option v-for="value in choices" :key="value.id" :value="value.id">{{ value.resolution || value.id }}</option></select></label><label>Acabamento<select v-model="enhancement" :disabled="disabled || processing"><option value="preserve">Preservar aparência</option><option value="balanced">Equilibrado</option><option value="detail">Realçar detalhes</option></select></label></div>
         <p class="video-upscale__hint">A IA pode reconstruir detalhes; confira a cena gerada antes de usar.</p>

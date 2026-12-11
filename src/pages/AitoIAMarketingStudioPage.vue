@@ -23,7 +23,7 @@ import { checkImageReference, putImageReference } from 'src/services/aitoiaVideo
 import { setMarketingJobStatus } from 'src/services/aitoiaGenerationActivity'
 import { accessMarketingKit, exportMarketingImage, loadMarketingReferenceUrl, marketingFormats, prepareMarketingReference, readMarketingImage } from 'src/services/aitoiaMarketingLocal'
 import { exportMarketingProject, readStudioProject } from 'src/services/aitoiaStudioArchive'
-import { filesForComponent, hasComponentMention, normalizeComponent, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
+import { componentTitleFromFilename, filesForComponent, hasComponentMention, normalizeComponent, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
 import { soundComponentType } from 'src/services/aitoiaStudioAudio'
 import { visualComponentFile } from 'src/services/aitoiaComponentMedia'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
@@ -191,6 +191,7 @@ const drawerKitGroups = computed(() => [
   { name: 'Componentes de marca', type: 'Marca', icon: 'mdi-palette-swatch-outline', canCreate: kit.value.length < maxComponents.value, items: brandKit.value },
   { name: libraryReferenceType, icon: 'mdi-image-multiple-outline', items: referenceKit.value },
 ].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')))
+const componentDialogIcon = computed(() => drawerKitGroups.value.find(entry => (entry.type || entry.name) === componentType.value)?.icon || 'mdi-shape-outline')
 const toolComponentGroups = computed(() => [{
   name: 'Componentes de marca', singular: 'componente', icon: 'mdi-palette-swatch-outline',
   canCreate: kit.value.length < maxComponents.value && !kitLoading.value,
@@ -245,6 +246,11 @@ function resetComponentPreview() {
   componentImageError.value = ''
   componentPreview.value.forEach(disposeAsset)
   componentPreview.value = []
+}
+function setComponentFiles(files) {
+  const incoming = files?.find(file => !componentFiles.value?.includes(file))
+  componentFiles.value = files
+  if (incoming && !componentLabel.value.trim()) componentLabel.value = componentTitleFromFilename(incoming.name, 60)
 }
 watch([componentFiles, componentOrigin, componentUrl], resetComponentPreview, { flush: 'sync' })
 watch(componentDialog, open => { if (!open) resetComponentPreview() })
@@ -1092,7 +1098,7 @@ onBeforeUnmount(() => {
 
     <q-dialog :model-value="!!group" @update:model-value="open => { if (!open) groupName = '' }" :aria-label="groupName">
       <q-card v-if="group" :dark="isDark" class="aito-ai-theme marketing__dialog">
-        <header class="row items-center justify-between"><h2>{{ group.name }}</h2><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar" /></header>
+        <header class="row items-center justify-between no-wrap"><h2 class="marketing__component-dialog-title"><q-icon :name="group.icon" size="22px" aria-hidden="true" /> <span>{{ group.name }}</span></h2><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar" /></header>
         <p v-if="group.description" class="marketing__kit-description">{{ group.description }}</p>
         <q-btn v-if="group.name !== libraryReferenceType" outline no-caps class="marketing__add-component full-width" icon="mdi-plus" :label="'Adicionar ' + (group.singular || 'componente')"
           :disable="locked || kitBusy || kitLoading || projectLoading || (signedIn && (!accountId || !group.canCreate || (group.singular && !projectId)))"
@@ -1110,14 +1116,14 @@ onBeforeUnmount(() => {
         <p v-else class="marketing__kit-description">Nenhum item neste grupo.</p>
       </q-card>
     </q-dialog>
-    <q-dialog v-model="componentDialog" persistent>
+    <q-dialog v-model="componentDialog" persistent aria-labelledby="marketing-component-dialog-title">
       <q-card :dark="isDark" class="aito-ai-theme marketing__dialog">
-        <h2>{{ componentEditingId ? 'Editar componente' : 'Novo componente' }}<template v-if="componentType !== 'Marca'"> · {{ componentType }}</template></h2>
+        <h2 id="marketing-component-dialog-title" class="marketing__component-dialog-title"><q-icon :name="componentDialogIcon" size="22px" aria-hidden="true" /> <span>{{ componentEditingId ? 'Editar componente' : 'Novo componente' }}<template v-if="componentType !== 'Marca'"> · {{ componentType }}</template></span></h2>
         <q-form class="marketing__form" @submit.prevent="addComponent">
           <q-input v-model="componentLabel" :dark="isDark" outlined label="Nome" :placeholder="componentDefinition?.example || 'Ex. slogan principal'" maxlength="60" :disable="kitBusy" />
           <q-input v-model="componentText" :dark="isDark" outlined type="textarea" autogrow :label="componentDefinition?.textLabel || 'Texto reutilizável'" :placeholder="componentDefinition?.textPlaceholder || 'Orientações para reutilizar nas peças'" :maxlength="catalog?.maxComponentCharacters || 500" :disable="kitBusy" />
           <q-btn-toggle v-model="componentOrigin" no-caps unelevated spread :color="isDark ? 'grey-9' : 'teal-1'" :text-color="isDark ? 'white' : 'teal-10'" toggle-color="teal-8" toggle-text-color="white" :options="[{ label: 'Upload', value: 'upload' }, { label: 'Link da imagem', value: 'url' }]" />
-          <q-file v-if="componentOrigin === 'upload'" v-model="componentFiles" :dark="isDark" outlined clearable multiple append use-chips counter :max-files="MAX_COMPONENT_FILES" label="Imagens e GIFs do mesmo objeto" accept="image/jpeg,image/png,image/webp,image/gif" :disable="kitBusy" @rejected="componentImageError = `Adicione até ${MAX_COMPONENT_FILES} anexos por componente.`" />
+          <q-file v-if="componentOrigin === 'upload'" :model-value="componentFiles" :dark="isDark" outlined clearable multiple append use-chips counter :max-files="MAX_COMPONENT_FILES" label="Imagens e GIFs do mesmo objeto" accept="image/jpeg,image/png,image/webp,image/gif" :disable="kitBusy" @update:model-value="setComponentFiles" @rejected="componentImageError = `Adicione até ${MAX_COMPONENT_FILES} anexos por componente.`" />
           <q-input v-else v-model="componentUrl" :dark="isDark" outlined clearable type="textarea" autogrow label="Links HTTPS das imagens, um por linha" :disable="kitBusy" />
           <small class="marketing__reference-note">Até {{ MAX_COMPONENT_FILES }} referências por objeto. Os arquivos recebem o nome do componente. Cada geração aceita {{ maxReferences }} imagens no total.</small>
           <q-btn v-if="componentSources.length" flat no-caps icon="mdi-image-search-outline" label="Conferir referências" :loading="componentPreviewBusy" :disable="kitBusy" @click="previewComponent" />
@@ -1205,6 +1211,8 @@ onBeforeUnmount(() => {
 .marketing h2, .marketing legend, .marketing__dialog h2 { margin: 0; color: var(--aito-ai-text); font-size: 1rem; font-weight: 730; line-height: 1.4; }
 .marketing__dialog { width: min(430px, 100%); }
 .marketing__dialog h2 { margin-bottom: 12px; font-size: 1.25rem; }
+.marketing__component-dialog-title { display: flex; align-items: center; gap: 9px; min-width: 0; overflow-wrap: anywhere; }
+.marketing__component-dialog-title .q-icon { flex: none; color: var(--aito-ai-accent); }
 .marketing legend { margin-bottom: 8px; }
 .marketing__formats { display: grid; grid-template-columns: repeat(auto-fit, minmax(85px, 1fr)); gap: 6px; }
 .marketing__formats label { position: relative; display: grid; place-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--aito-ai-line); border-radius: 9px; background: var(--aito-ai-panel); text-align: center; cursor: pointer; }

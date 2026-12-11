@@ -108,6 +108,21 @@ export function videoModelPreview(model) {
 
 export const studioGenerationMode = mode => mode === 'genjutsu-light' ? 'genjutsu' : mode
 
+export function videoSourceRange(model, limit = Infinity) {
+  const min = model?.sourceSecondsMin
+  const max = Math.min(model?.sourceSecondsMax ?? Infinity, limit)
+  return Number.isFinite(min) && Number.isFinite(max) && min > 0 && max >= min ? { min, max } : null
+}
+
+export function videoModelDurationLabel(model, { sourceLimit = Infinity } = {}) {
+  const source = videoSourceRange(model, sourceLimit)
+  if (source) return `${model.sourceDuration ? 'Duração do vídeo-base' : 'Vídeo-base'} ${source.min === source.max ? source.min : `${source.min}–${source.max}`} s`
+  const seconds = [...new Set((model?.options || []).map(option => option.seconds).filter(value => Number.isInteger(value) && value > 0))].sort((a, b) => a - b)
+  if (!seconds.length) return ''
+  const contiguous = seconds.length > 1 && seconds.at(-1) - seconds[0] + 1 === seconds.length
+  return `${contiguous ? `${seconds[0]}–${seconds.at(-1)}` : seconds.join(' / ')} s por cena`
+}
+
 export const upcomingVideoModels = [
   { id: 'isekai', name: 'Higgsfield Isekai', maker: 'Higgsfield', cover: '/aitoia-model-previews/isekai-illustration.webp', description: 'Personalize animações em estilo anime e cartoon com fotos de personagens, cenários e vídeos de referência de 4 a 30 segundos.' },
   { id: 'gemini-omni-flash-1.2', name: 'Gemini Omni Flash 1.2', maker: 'Google DeepMind', cover: '/marketing-estilos/dark-fantasy.webp', description: 'Vídeos com referências visuais, áudio nativo e continuidade de cenas, com resolução de até 4K conforme o modo.' },

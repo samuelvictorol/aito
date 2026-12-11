@@ -28,6 +28,7 @@ async function toggleComponents() {
   const target = componentsOpen.value ? componentsClose.value : componentsToggle.value
   target?.focus({ preventScroll: true })
 }
+defineExpose({ openComponentsMenu: () => { if (fullscreen.value && !componentsOpen.value) void toggleComponents() } })
 function escapeFullscreen(event) {
   if (!fullscreen.value || event.defaultPrevented) return
   event.stopPropagation()

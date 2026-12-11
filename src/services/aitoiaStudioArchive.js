@@ -12,6 +12,7 @@ import { normalizeUgcDraft } from './aitoUgcCreator.js'
 import { maxStudioAudioBytes, soundComponentType } from './aitoiaStudioAudio.js'
 import { giphyAttribution } from './aitoiaGiphyAttribution.js'
 import { sceneFileStem } from './aitoiaMasterEdit.js'
+import { normalizeStudioReferenceRoles } from './aitoiaStudioReferenceRoles.js'
 
 const jpegPoster = poster => typeof poster === 'string' && poster.length <= 120000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(poster) ? poster : undefined
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
@@ -233,6 +234,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     ugc: normalizeUgcDraft(manifest.configuration?.ugc),
     voiceReferenceId: componentIds.get(manifest.configuration?.voiceReferenceId) || '',
     promptComponentIds: mappedComponents(manifest.promptComponentIds), masterComponentIds: mappedComponents(manifest.masterComponentIds),
+    componentRoles: normalizeStudioReferenceRoles(manifest.componentRoles, id => componentIds.get(id)),
     prompt: text(manifest.configuration?.prompt, 20000), scriptPrompt: text(manifest.configuration?.scriptPrompt, 20000),
     generationMode: text(manifest.configuration?.mode, 30), videoModel: text(manifest.configuration?.model, 80),
     generateAudio: manifest.configuration?.generateAudio !== false,

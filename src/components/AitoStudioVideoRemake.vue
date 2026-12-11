@@ -7,13 +7,15 @@ import AitoRemakeSubtitleRegion from './AitoRemakeSubtitleRegion.vue'
 import AitoComponentPrompt from './AitoComponentPrompt.vue'
 import { studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
 import AitoStudioGenerationFooter from './AitoStudioGenerationFooter.vue'
+import AitoStudioReferenceCards from './AitoStudioReferenceCards.vue'
 import { aitoTokens } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import AitoDeviceMediaDownload from './AitoDeviceMediaDownload.vue'
 import { AITOIA_RETENTION_MS } from 'src/services/aitoiaLocal'
 import { removedGeneration } from 'src/services/aitoiaGenerationActivity'
 import { confirmStudioRemoval } from 'src/services/aitoiaStudioConfirm'
-import { filesForComponent, componentReferenceEntries } from 'src/services/aitoiaComponentReferences'
+import { filesForComponent, componentReferenceEntries, componentMentionLabel, hasComponentMention } from 'src/services/aitoiaComponentReferences'
+import { removeStudioReferenceMention } from 'src/services/aitoiaStudioReferenceRoles'
 import { visualComponentFile } from 'src/services/aitoiaComponentMedia'
 import { prepareCompatibleVideo } from 'src/services/aitoiaVideoCompatibility'
 import { checkImageReference, putImageReference, putVideoReference, readGeneratedClipForJob } from 'src/services/aitoiaVideoRemote'
@@ -44,7 +46,7 @@ const props = defineProps({
   exportResults: { type: Function, required: true },
   exportProgress: { type: Number, default: 0 },
 })
-const emit = defineEmits(['busy', 'balance', 'wallet', 'login', 'append', 'recover', 'draft', 'component', 'ready', 'interact', 'select-tool'])
+const emit = defineEmits(['busy', 'balance', 'wallet', 'login', 'append', 'recover', 'draft', 'component', 'ready', 'interact', 'select-tool', 'browse-models', 'open-components-menu'])
 const composerOpen = defineModel('composerOpen', { type: Boolean, required: true })
 const composerFullscreen = defineModel('composerFullscreen', { type: Boolean, default: false })
 const root = '/aitoia/video/studio/remakes'
@@ -70,6 +72,7 @@ const master = ref('')
 const masterPromptInput = ref(null)
 const referenceIds = ref([])
 const resolution = ref('480p')
+const preferredModelId = ref('')
 let controller
 let restoreDraft = false
 let draftLoaded = false
@@ -140,7 +143,56 @@ function revealSection(element) {
   if (!element?.isConnected || !element.getClientRects().length || document.visibilityState === 'hidden') return
   element.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
-defineExpose({ addProjectReference, chooseFile, sourceLocked })
+const projectVideoSources = computed(() => props.references.flatMap(component => {
+  const file = filesForComponent(component).find(file => file.type.startsWith('video/'))
+  return file ? [{ file, label: component.title, value: component.id }] : []
+}))
+const remakeFooter = ref(null)
+const remakePosters = computed(() => new Map(props.references.filter(component => component.file && component.url).map(component => [component.file, component.url])))
+const projectBaseId = computed(() => projectVideoSources.value.find(source => source.file === selectedFile.value)?.value)
+const remakeReferenceRows = computed(() => selectedReferences([...new Set([projectBaseId.value, ...referenceIds.value])]).map(component => {
+  const visual = filesForComponent(component).some(file => /^(image|video)\//.test(file.type))
+  const isBase = component.id === projectBaseId.value
+  const role = isBase ? 'base' : visual ? 'reference' : 'context'
+  return { component, role, options: [{ value: role, label: isBase ? 'Vídeo-base' : visual ? 'Referência visual' : 'Só no texto' }] }
+}))
+function addRemakeComponent(id) {
+  const source = projectVideoSources.value.find(item => item.value === id)
+  if (source && !selectedFile.value && !scenes.value.length && chooseFile(source.file)) return
+  const component = props.references.find(item => item.id === id)
+  if (!component || !addProjectReference(id) || hasComponentMention(master.value, component)) return
+  const next = [master.value.trimEnd(), componentMentionLabel(component)].filter(Boolean).join('\n')
+  if (next.length <= 20000) master.value = next
+}
+function updateRemakeMentions(ids) {
+  const firstVideo = projectVideoSources.value.find(item => ids.includes(item.value) && !referenceIds.value.includes(item.value))
+  if (firstVideo && !selectedFile.value && !scenes.value.length) chooseFile(firstVideo.file)
+  referenceIds.value = ids
+}
+function removeRemakeComponent(id) {
+  if (locked.value || (projectBaseId.value === id && sourceLocked.value)) return
+  if (projectBaseId.value === id) selectedFile.value = null
+  referenceIds.value = referenceIds.value.filter(value => value !== id)
+  const component = props.references.find(item => item.id === id)
+  if (component) master.value = removeStudioReferenceMention(master.value, component)
+}
+function openRemakeComponentMenu() {
+  if (composerFullscreen.value) remakeFooter.value?.openComponentsMenu()
+  else emit('open-components-menu')
+}
+function chooseCatalogModel(id, sceneIndex = null) {
+  if (locked.value || !props.models.some(model => model.id === id)) return
+  const scene = scenes.value.find(item => item.index === sceneIndex)
+  if (!scene) { preferredModelId.value = id; return }
+  if (lockedScene(scene) || !modelsFor(scene).some(model => model.id === id)) return
+  patchScene(scene, { modelId: id, resolution: '' })
+}
+function catalogModelsFor(sceneIndex) {
+  const scene = scenes.value.find(item => item.index === sceneIndex)
+  return scene ? modelsFor(scene) : props.models
+}
+defineExpose({ addProjectReference, catalogModelsFor, chooseCatalogModel, chooseFile, sourceLocked,
+  hasSource: () => Boolean(selectedFile.value || scenes.value.length) })
 
 function pendingScene(scene) {
   if (!scene.job?.id && !scene.submittedAt) return null
@@ -355,6 +407,7 @@ async function splitSource(file, duration) {
     discardedJobs.value = [...discardedJobs.value, ...results.value.map(result => result.id)].slice(-300)
     scenes.value = clips.map(clip => reactive({ ...clip, clientSceneId: crypto.randomUUID(), url: URL.createObjectURL(clip.file), edit: '', dialogue: '', generateAudio: true,
       referenceIds: null, captions: false, caption: '', plan: '', planGenerated: false, planQuote: null, planSpend: 0,
+      modelId: modelsFor(clip).find(model => model.id === preferredModelId.value)?.id || '',
       quote: null, submitted: false, job: null, result: null, error: '' }))
     if (props.active) composerOpen.value = true
     await nextTick()
@@ -396,11 +449,8 @@ function promptFor(references, entries) {
 }
 function sceneReferences(scene) {
   const references = referencesFor(scene)
-  const entries = componentReferenceEntries(references)
+  const entries = componentReferenceEntries(references).filter(entry => entry.file !== selectedFile.value && /^(image|video)\//.test(entry.file.type))
   if (entries.length > maxReferences) throw new Error(`Os componentes selecionados possuem ${entries.length} anexos. Esta geração aceita até ${maxReferences} referências visuais por cena. Remova componentes ou anexos antes de cotar.`)
-  for (const entry of entries) {
-    if (!/^(image|video)\//.test(entry.file.type)) throw new Error(`O anexo ${entry.file.name} do componente ${entry.title} não é uma referência visual. Use áudio em Locução ou selecione um componente de imagem, vídeo ou somente texto.`)
-  }
   for (const value of [master.value, scene.edit, scene.plan, scene.dialogue]) {
     if (String(value || '').length > 20000) throw new Error('Cada prompt ou campo de falas pode ter até 20.000 caracteres.')
   }
@@ -676,7 +726,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="aito-remake" aria-label="Refazer vídeos">
-    <AitoStudioGenerationFooter v-if="active" :project-title="projectTitle" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" :title="composerFullscreen ? 'Refazer vídeos' : 'Gerar cena'" :icon="composerFullscreen ? 'mdi-movie-roll' : 'mdi-movie-open-plus-outline'" model-note collapsed-action-label="Refazer vídeos"
+    <AitoStudioGenerationFooter v-if="active" ref="remakeFooter" :project-title="projectTitle" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" :title="composerFullscreen ? 'Refazer vídeos' : 'Gerar cena'" :icon="composerFullscreen ? 'mdi-movie-roll' : 'mdi-movie-open-plus-outline'" model-note collapsed-action-label="Refazer vídeos"
       :tools="tools" :active-tool="activeTool" :tools-disabled="toolsDisabled" @select-tool="emit('select-tool', $event)"
       :subtitle="action?.kind === 'split' ? 'Dividindo o vídeo…' : selectedFile?.name" @interact="emit('interact')">
       <template v-if="$slots.components" #components><slot name="components" /></template>
@@ -696,6 +746,7 @@ onBeforeUnmount(() => {
           <q-icon name="mdi-file-video-outline" size="18px" /> Selecionar vídeo
         </button>
       </template>
+      <div class="row justify-end"><q-btn outline no-caps icon="mdi-view-grid-outline" label="Ver todos os modelos" @click="emit('browse-models', null)" /></div>
       <div class="aito-remake__upload">
         <input ref="input" type="file" :accept="remakeInputAccept" hidden
           @change="chooseFile($event.target.files?.[0]); $event.target.value = ''" />
@@ -704,6 +755,9 @@ onBeforeUnmount(() => {
           <q-icon name="mdi-file-video-outline" size="25px" />
           <span><strong>{{ selectedFile?.name || 'Selecionar vídeo' }}</strong><small>MP4, MOV, WebM, MKV ou 3GP, até 60 MB</small></span>
         </button>
+        <q-select v-if="projectVideoSources.length" :model-value="projectVideoSources.find(source => source.file === selectedFile)?.value || null"
+          :options="projectVideoSources" emit-value map-options dense outlined label="Usar componente como vídeo-base" :disable="sourceLocked"
+          @update:model-value="id => chooseFile(projectVideoSources.find(source => source.value === id)?.file)" />
         <label class="aito-remake__quality">Duração dos cortes
           <select v-model="splitDuration" :disabled="sourceLocked">
             <option v-for="duration in remakeSplitDurations" :key="duration" :value="duration">De {{ duration }} em {{ duration }} s</option>
@@ -716,21 +770,12 @@ onBeforeUnmount(() => {
       </div>
       <p v-if="inputError" class="aito-remake__error" role="alert">{{ inputError }}</p>
       <div class="aito-remake__direction">
-        <AitoComponentPrompt ref="masterPromptInput" v-model="master" v-model:component-ids="referenceIds" :components="references"
+        <AitoComponentPrompt ref="masterPromptInput" v-model="master" :component-ids="referenceIds" :components="references" @update:component-ids="updateRemakeMentions"
           input-id="remake-master" label="Prompt master" rows="3" maxlength="20000" long-prompt-attachment :disabled="locked"
           placeholder="Descreva as alterações para as cenas." />
+        <AitoStudioReferenceCards :rows="remakeReferenceRows" :components="references" :posters="remakePosters"
+          :dark="isDark" :disabled="locked" @add="addRemakeComponent" @remove="removeRemakeComponent" @open-menu="openRemakeComponentMenu" />
         <div class="aito-remake__defaults">
-          <q-select :model-value="referenceIds" :options="references" option-value="id" option-label="title" outlined :dark="isDark" dense
-            multiple emit-value map-options use-chips :disable="locked" label="Componentes do projeto"
-            @update:model-value="value => referenceIds = value || []">
-            <template #option="scope">
-              <q-item v-bind="scope.itemProps">
-                <q-item-section avatar><q-avatar square size="33px"><img v-if="componentImageUrl(scope.opt)" :src="componentImageUrl(scope.opt)" alt="" /><q-icon v-else :name="componentIcon(scope.opt)" /></q-avatar></q-item-section>
-                <q-item-section><q-item-label>{{ scope.opt.title }}</q-item-label><q-item-label caption>{{ scope.opt.type }}</q-item-label></q-item-section>
-              </q-item>
-            </template>
-            <template #no-option><q-item><q-item-section>Adicione um objeto pelo menu do projeto.</q-item-section></q-item></template>
-          </q-select>
           <label class="aito-remake__quality">Resolução preferida
             <select v-model="resolution" :disabled="locked">
               <option value="480p">480p · econômico</option>
@@ -739,12 +784,7 @@ onBeforeUnmount(() => {
             </select>
           </label>
         </div>
-        <ul v-if="referenceIds.length" class="aito-remake__references" aria-label="Referências do vídeo">
-          <li v-for="item in selectedReferences(referenceIds)" :key="item.id">
-            <button type="button" class="aito-remake__reference" :aria-label="`Ver componente ${item.title}`"
-              @click="referencePreview = item"><img v-if="componentImageUrl(item)" :src="componentImageUrl(item)" alt="" /><q-icon v-else :name="componentIcon(item)" size="22px" />{{ item.title }}<small v-if="filesForComponent(item).length > 1">{{ filesForComponent(item).length }} anexos</small></button>
-          </li>
-        </ul>
+
       </div>
       <div id="remake-fullscreen-panels" ref="fullscreenPanels" class="aito-remake__fullscreen-panels" />
     </AitoStudioGenerationFooter>
@@ -788,6 +828,7 @@ onBeforeUnmount(() => {
           placeholder="Ex.: Ana (sorrindo): ‘Hoje é a nossa vez.’" @input="patchScene(scene, { dialogue: $event.target.value })" />
         <div v-if="modelsFor(scene).length" class="aito-remake__defaults">
           <AitoVideoModelSelect :model-value="modelFor(scene)?.id" :models="modelsFor(scene)" :disable="lockedScene(scene)" :carousel="composerFullscreen" :tokens-per-usd="tokensPerUsd"
+            shared-catalog @browse="emit('browse-models', scene.index)"
             @update:model-value="value => patchScene(scene, { modelId: value, resolution: '' })" />
           <label class="aito-remake__quality">Resolução da cena
             <select :value="resolutionFor(scene)" :disabled="lockedScene(scene)" @change="patchScene(scene, { resolution: $event.target.value })">

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
-import { videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
+import { videoModelDurationLabel, videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
 import { sortVideoModelsByPrice, videoModelRate } from 'src/services/aitoVideoModelSorting'
 import AitoVideoModelCarousel from './AitoVideoModelCarousel.vue'
 
@@ -15,18 +15,26 @@ const props = defineProps({
   rateText: String,
   carousel: Boolean,
   tokensPerUsd: Number,
+  sourceLimit: Number,
+  sharedCatalog: Boolean,
 })
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'browse'])
 const { isDark } = useAitoIATheme()
 const selectedModel = computed(() => props.models.find(model => model.id === props.modelValue))
 const priceOrder = ref('asc')
 const allOpen = ref(false)
 const search = ref('')
 const sortedModels = computed(() => sortVideoModelsByPrice(props.models, props.tokensPerUsd, props.carousel ? priceOrder.value : 'asc'))
+const duration = model => videoModelDurationLabel(model, { sourceLimit: props.sourceLimit })
+function browse() {
+  if (props.sharedCatalog) return emit('browse')
+  allOpen.value = true
+  search.value = ''
+}
 const cards = computed(() => sortedModels.value.map(model => {
   const rate = videoModelRate(model, props.tokensPerUsd)
   return { id: model.id, name: model.label || model.id, maker: 'Higgsfield', type: 'video', preview: videoModelPreview(model),
-    summary: videoModelSpecialty(model), tags: videoModelTags(model), perSecond: Number.isFinite(rate) ? `≈ ${Math.ceil(rate).toLocaleString('pt-BR')} AitoTokens` : '', requirement: '' }
+    summary: videoModelSpecialty(model), tags: videoModelTags(model), perSecond: Number.isFinite(rate) ? `≈ ${Math.ceil(rate).toLocaleString('pt-BR')} AitoTokens` : '', durationLabel: duration(model) }
 }))
 const visibleCards = computed(() => {
   const term = String(search.value || '').trim().toLocaleLowerCase('pt-BR')
@@ -38,7 +46,7 @@ const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
 
 <template>
   <section v-if="carousel" class="aito-video-model-select__carousel">
-    <div class="row items-center justify-between q-gutter-sm"><strong>{{ label }}</strong><select v-model="priceOrder" aria-label="Ordenar modelos por preço"><option value="asc">Mais barato → mais caro</option><option value="desc">Mais caro → mais barato</option></select><q-btn outline no-caps icon="mdi-view-grid-outline" label="Ver todos" @click="allOpen = true; search = ''" /></div>
+    <div class="row items-center justify-between q-gutter-sm"><strong>{{ label }}</strong><select v-model="priceOrder" aria-label="Ordenar modelos por preço"><option value="asc">Mais barato → mais caro</option><option value="desc">Mais caro → mais barato</option></select><q-btn outline no-caps icon="mdi-view-grid-outline" label="Ver todos" @click="browse" /></div>
     <AitoVideoModelCarousel :cards="cards" :selected-id="modelValue" active start-at-beginning :disabled="disable" @select="emit('update:modelValue', $event)" />
     <q-dialog v-model="allOpen" :maximized="$q.screen.lt.sm" aria-label="Todos os modelos compatíveis">
       <q-card class="aito-ai-theme aito-model-picker-dialog" :dark="isDark">
@@ -46,7 +54,7 @@ const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
         <q-card-section class="q-pt-none"><q-input v-model="search" outlined dense clearable label="Buscar modelo" :dark="isDark"><template #prepend><q-icon name="mdi-magnify" /></template></q-input></q-card-section>
         <q-list separator><q-item v-for="card in visibleCards" :key="card.id" clickable :disable="disable" @click="emit('update:modelValue', card.id); allOpen = false">
           <q-item-section avatar><q-avatar rounded size="64px"><img v-if="card.preview?.cover" :src="card.preview.cover" alt="" loading="lazy" /><q-icon v-else name="mdi-filmstrip" /></q-avatar></q-item-section>
-          <q-item-section><q-item-label>{{ card.name }}</q-item-label><q-item-label caption>{{ card.summary }}</q-item-label><q-item-label class="aito-model-picker-dialog__rate">{{ card.perSecond ? card.perSecond + '/s' : 'Preço sob consulta' }}</q-item-label></q-item-section>
+          <q-item-section><q-item-label>{{ card.name }}</q-item-label><q-item-label caption>{{ card.summary }}</q-item-label><q-item-label v-if="card.durationLabel" caption>{{ card.durationLabel }}</q-item-label><q-item-label class="aito-model-picker-dialog__rate">{{ card.perSecond ? card.perSecond + '/s' : 'Preço sob consulta' }}</q-item-label></q-item-section>
           <q-item-section side><q-icon :name="modelValue === card.id ? 'mdi-check-circle' : 'mdi-chevron-right'" color="teal-7" /></q-item-section>
         </q-item><q-item v-if="!visibleCards.length"><q-item-section>Nenhum modelo encontrado.</q-item-section></q-item></q-list>
       </q-card>
@@ -55,10 +63,10 @@ const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
   <q-select v-else class="aito-video-model-select" :class="{ 'aito-video-model-select--detailed': detailed }" :model-value="modelValue" :options="sortedModels" :label="label" :stack-label="detailed"
     option-value="id" emit-value map-options outlined dense :dark="isDark" :disable="disable"
     @update:model-value="emit('update:modelValue', $event)">
-    <template v-if="detailed && selectedModel" #selected>
+    <template v-if="selectedModel" #selected>
       <div class="aito-video-model-select__selected">
-        <img v-if="videoModelPreview(selectedModel)?.cover" :src="videoModelPreview(selectedModel).cover" width="68" height="40" alt="" />
-        <span class="aito-video-model-select__selected-label">{{ selectedModel.label }}</span>
+        <img v-if="detailed && videoModelPreview(selectedModel)?.cover" :src="videoModelPreview(selectedModel).cover" width="68" height="40" alt="" />
+        <span class="aito-video-model-select__selected-label">{{ selectedModel.label }}<small v-if="duration(selectedModel)">{{ duration(selectedModel) }}</small></span>
       </div>
     </template>
     <template #option="scope">
@@ -69,12 +77,14 @@ const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
         <q-item-section>
           <q-item-label>{{ scope.opt.label }}</q-item-label>
           <q-item-label v-if="videoModelSpecialty(scope.opt)" caption>{{ videoModelSpecialty(scope.opt) }}</q-item-label>
+          <q-item-label v-if="duration(scope.opt)" caption>{{ duration(scope.opt) }}</q-item-label>
           <q-item-label v-if="tokenRate(scope.opt)" caption>{{ tokenRate(scope.opt) }}</q-item-label>
         </q-item-section>
         <q-tooltip v-if="videoModelSpecialty(scope.opt)" :delay="350">{{ videoModelSpecialty(scope.opt) }}</q-tooltip>
       </q-item>
     </template>
   </q-select>
+  <q-btn v-if="sharedCatalog && !carousel" class="aito-video-model-select__browse" outline no-caps icon="mdi-view-grid-outline" label="Ver todos os modelos" @click="browse" />
   <label v-if="showDescription && selectedModel && videoModelSpecialty(selectedModel)" class="aito-video-model-select__description">
     Especialidade do modelo
     <textarea readonly :value="videoModelSpecialty(selectedModel)" rows="3" />
@@ -89,6 +99,7 @@ const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
 
 <style scoped>
 .aito-video-model-select { min-width: 0; align-self: start; }
+.aito-video-model-select__browse { justify-self: start; }
 .aito-video-model-select__carousel { display:grid; gap:10px; min-width:0; grid-column:1/-1; }
 :global(.aito-model-picker-dialog) { width:min(650px,94vw); background:var(--aito-ai-surface); color:var(--aito-ai-text); }
 :global(.aito-model-picker-dialog__rate) { color:var(--aito-ai-accent); font-weight:700; font-size:.8rem; }
@@ -99,6 +110,7 @@ const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
 .aito-video-model-select :deep(.aito-video-model-select__selected) { display: flex; align-items: center; width: 100%; min-width: 0; gap: 14px; padding-block: 2px; font-weight: 650; }
 .aito-video-model-select :deep(.aito-video-model-select__selected img) { display: block; flex: 0 0 68px; width: 68px; height: 40px; border-radius: 6px; object-fit: cover; }
 .aito-video-model-select :deep(.aito-video-model-select__selected-label) { min-width: 0; overflow-wrap: anywhere; white-space: normal; line-height: 1.35; }
+.aito-video-model-select :deep(.aito-video-model-select__selected-label small) { display: block; color: var(--aito-ai-muted); font-weight: 500; }
 /* QSelect menus are teleported outside the component tree. */
 :global(.aito-video-model-select__option) { align-items: center; min-width: 0; padding-block: 10px; }
 :global(.aito-video-model-select__option-media) { padding-right: 14px; }

@@ -1,12 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { componentFileName, componentMentionDraft, componentReferenceEntries, componentReferenceFiles, filesForComponent, normalizeComponent, referencedComponentIds } from '../src/services/aitoiaComponentReferences.js'
+import { componentFileName, componentMentionDraft, componentReferenceEntries, componentReferenceFiles, componentTitleFromFilename, filesForComponent, normalizeComponent, referencedComponentIds } from '../src/services/aitoiaComponentReferences.js'
 import { zipAitoIAFiles } from '../src/services/aitoiaArchive.js'
 import { exportMarketingProject, readStudioProject } from '../src/services/aitoiaStudioArchive.js'
 import { commonVideoType } from '../src/services/aitoiaVideoCompatibility.js'
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+rLf0AAAAASUVORK5CYII=', 'base64')
 const image = name => new File([png], name, { type: 'image/png', lastModified: 1234 })
+
+test('an unnamed component uses the safe stem of its original attachment', () => {
+  assert.equal(componentTitleFromFilename('lucia-dancing-gta6.MP4'), 'lucia-dancing-gta6')
+  assert.equal(componentTitleFromFilename('  Personagem: Ana.wav'), 'Personagem Ana')
+  assert.equal(componentTitleFromFilename('a'.repeat(100) + '.png', 60), 'a'.repeat(60))
+  assert.equal(componentTitleFromFilename(' .png'), '')
+})
 
 test('a component retains several independent references and renames files without altering bytes or shared inputs', async () => {
   const front = image('frente.png'), back = image('costas.png')
