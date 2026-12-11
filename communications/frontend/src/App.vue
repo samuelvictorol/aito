@@ -1,7 +1,7 @@
 <script setup>
 import {desktopSlug} from './services/desktop-public.js'
 import LanguageSwitcher from './components/LanguageSwitcher.vue'
-import { computed, onMounted, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { isPrototypePath } from './services/prototype-mode.js'
 import { configureInstallManifest } from './services/install-app.js'
@@ -14,8 +14,11 @@ import WhiteLabelFooter from './components/WhiteLabelFooter.vue'
 import { useWhiteLabel } from './services/whitelabel.js'
 import { disableBrowserPush } from './services/browser-push.js'
 import { stopAppSounds } from './services/sounds.js'
+import { closePaymentCheckout, paymentCheckout } from '../../../src/services/paymentCheckoutNotice.js'
 
 const route = useRoute()
+const AitoPaymentCheckoutNotice = defineAsyncComponent(() => import('../../../src/components/AitoPaymentCheckoutNotice.vue'))
+watch(() => route.fullPath, () => closePaymentCheckout(paymentCheckout.value?.id))
 const screenLoading = useRouteLoading()
 watch(screenLoading.visible,visible=>{if(!visible&&window.parent!==window)window.parent.postMessage({type:'aito.communication.screen-ready'},location.origin)},{immediate:true})
 const whiteLabel = useWhiteLabel()
@@ -44,6 +47,7 @@ watch(() => route.fullPath, () => {
     <div class="app-route" :aria-busy="screenLoading.active.value" :inert="screenLoading.active.value || licenseBlocked || undefined"><router-view /></div>
     <LanguageSwitcher v-if="!route.meta.requiresAuth" class="public-language-switcher"/><ProductLicenseGate v-if="licenseBlocked" />
     <WhiteLabelFooter v-if="!layoutOwnsFooter" />
+    <AitoPaymentCheckoutNotice v-if="paymentCheckout" :key="paymentCheckout.id" :checkout="paymentCheckout" @dismiss="closePaymentCheckout" />
     <Transition name="spa-loading-fade"><ScreenLoading v-if="screenLoading.visible.value" :label="screenLoading.label.value" /></Transition>
   </div>
 </template>

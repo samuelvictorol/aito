@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   base: '/comunicacao/app/',
+  resolve: { dedupe: ['vue', 'quasar'] },
   define: {
     'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/comunicacao/api'),
     'import.meta.env.VITE_SOCKET_URL': JSON.stringify('https://api.aitosoftwares.com'),

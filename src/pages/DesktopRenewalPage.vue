@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../boot/axios'
 import { safeReceiptUrl } from '../services/purchase-history'
+import { openPaymentCheckout } from '../services/paymentCheckoutNotice'
 
 const route = useRoute()
 const details = ref(null)
@@ -36,9 +37,7 @@ async function checkout() {
   error.value = ''
   try {
     const { url: checkoutUrl } = (await api.post('/desktop-renewals/checkout', { months: selected.value })).data.data
-    const url = new URL(checkoutUrl)
-    if (url.protocol !== 'https:' || url.username || url.password || url.port || !/(^|\.)infinitepay\.io$/.test(url.hostname)) throw Error('Checkout inválido.')
-    location.assign(url.href)
+    if (!openPaymentCheckout(checkoutUrl)) throw new Error('O link de pagamento não está disponível.')
   } catch (cause) {
     error.value = cause.response?.data?.message || cause.message
   } finally {

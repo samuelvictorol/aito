@@ -7,6 +7,7 @@ import AitoIAModeSwitch from 'components/AitoIAModeSwitch.vue'
 import AitoGenerationIndicator from 'components/AitoGenerationIndicator.vue'
 import AitoAboutLink from 'components/AitoAboutLink.vue'
 import AitoStudioProjectPicker from 'components/AitoStudioProjectPicker.vue'
+import AitoStudioComponentMenu from 'components/AitoStudioComponentMenu.vue'
 import AitoIAThemeToggle from 'components/AitoIAThemeToggle.vue'
 import AitoStudioVideoRemake from 'components/AitoStudioVideoRemake.vue'
 import AitoVideoModelCarousel from 'components/AitoVideoModelCarousel.vue'
@@ -295,6 +296,7 @@ const builtInComponentNames = {
 const builtInComponentTypes = Object.keys(builtInComponentNames)
 const componentTypes = ref([...builtInComponentTypes])
 const sortedComponentTypes = computed(() => [...componentTypes.value].sort((a,b) => a.localeCompare(b,'pt-BR',{sensitivity:'base'})))
+const menuComponentTypes = computed(() => sortedComponentTypes.value.filter(type => type !== storyboardType))
 const componentIcons = {
   Personagens: 'mdi-account-outline',
   Cenas: 'mdi-filmstrip',
@@ -552,6 +554,7 @@ const canQuoteVideo = computed(() => Boolean(offer.value && (ugcMode.value ? ugc
       (generationMode.value === 'text' || ((cartoonMode.value || ugcMode.value) && !selectedConfig.value?.mode) || hasReference.value) &&
       (!referenceModel.value?.requiresVideo || reference.value || componentVideos.value.length) && (!(reference.value || componentVideos.value.length) || supportsVideoReference.value) &&
       referenceImages.value.length + componentImages.value.length >= minimumImageReferences.value)))
+const videoQuoteActionDisabled = computed(() => !mayEdit.value || Boolean(busy.value) || !canQuoteVideo.value || scriptInQueue(scriptTarget.value?.id))
 const modelOptions = computed(() => selectedConfig.value?.options || [])
 const offer = computed(() => modelOptions.value.find(item => item.id === videoOption.value) || modelOptions.value[0])
 const selectedModelName = computed(() => selectedConfig.value?.label.replace(/ · Higgsfield$/, ''))
@@ -3698,19 +3701,10 @@ onBeforeUnmount(() => {
             @create="chooseProject()" @open="chooseProject" @remove="deleteProject" @renew="renewProject"
             @login="showAuth('login')" @import="importArchive" @export="archiveProject" />
         </div>
-        <div class="video-studio__drawer-section">
-          <h3>Componentes</h3>
-          <q-list :dark="isDark" bordered separator class="video-studio__drawer-list">
-            <q-item v-for="type in sortedComponentTypes.filter(type => type !== storyboardType)" :key="type" clickable :disable="!mayEdit" @click="openComponents(type)">
-              <q-item-section avatar><q-icon :name="componentIcons[type] || 'mdi-folder-outline'" size="20px" /></q-item-section>
-              <q-item-section>{{ type }}</q-item-section><q-item-section side><q-icon name="mdi-chevron-right" size="18px" /></q-item-section>
-            </q-item>
-          </q-list>
-          <q-form class="video-studio__drawer-add" @submit.prevent="addComponentType">
-            <q-input v-model.trim="componentTypeName" :dark="isDark" outlined dense label="Novo tipo" maxlength="32" :disable="!mayEdit" />
-            <q-btn outline class="video-studio__accent-btn" type="submit" round dense icon="mdi-plus" aria-label="Criar tipo de componente" :disable="!mayEdit || !componentTypeName" />
-          </q-form>
-        </div>
+        <AitoStudioComponentMenu v-model="componentTypeName" class="video-studio__drawer-section"
+          :types="menuComponentTypes" :icons="componentIcons" :dark="isDark" :disabled="!mayEdit" @open="openComponents" @add="addComponentType">
+          <template #heading><h3>Componentes</h3></template>
+        </AitoStudioComponentMenu>
         </div>
         <footer class="video-studio__drawer-footer">
           <q-btn v-if="signedIn" flat no-caps align="left" :icon="adminMode ? 'mdi-shield-account-outline' : 'mdi-account-circle-outline'" :label="adminMode ? 'Aito Admin' : 'Minha conta'"
@@ -3891,6 +3885,10 @@ onBeforeUnmount(() => {
           @busy="remakeBusy = $event; if (!$event) blockedExit = false"
           @recover="generationMode = 'remake'; tab = 'ai'"
           @balance="wallet.refreshStatus({ silent: true })" @wallet="showWallet" @login="showAuth('login')" @append="appendRemakes" @component="saveClipComponent">
+          <template #components>
+            <AitoStudioComponentMenu v-model="componentTypeName" :types="menuComponentTypes" :icons="componentIcons" :dark="isDark"
+              :disabled="!mayEdit" @open="openComponents" @add="addComponentType" />
+          </template>
           <template #navigation><AitoStudioToolRail :items="studioTools" :active="activeTool" :disabled="!mayEdit" @select="selectFullscreenStudioTool" /></template>
           <template #shortcuts><AitoStudioFooterShortcuts :disabled="!mayEdit" @history="openGenerationHistory" @master="showMasterPreview" @storyboard="selectEditorTab('storyboard')" @voice="selectEditorTab('voice')" /></template>
         </AitoStudioVideoRemake>
@@ -4113,6 +4111,10 @@ onBeforeUnmount(() => {
     <AitoStudioGenerationFooter v-if="auxiliaryComposerVisible" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen"
       :title="composerFullscreen ? (activeToolInfo?.label || 'Ferramenta de vídeo') : 'Gerar cena'" :icon="composerFullscreen ? (activeToolInfo?.icon || 'mdi-movie-open-outline') : 'mdi-movie-open-plus-outline'" collapsed-action-label="Abrir ferramenta"
       :tools="studioTools" :active-tool="activeTool" :tools-disabled="!mayEdit" @select-tool="selectStudioTool">
+      <template #components>
+        <AitoStudioComponentMenu v-model="componentTypeName" :types="menuComponentTypes" :icons="componentIcons" :dark="isDark"
+          :disabled="!mayEdit" @open="openComponents" @add="addComponentType" />
+      </template>
       <template #navigation><AitoStudioToolRail :items="studioTools" :active="activeTool" :disabled="!mayEdit" @select="selectFullscreenStudioTool" /></template>
       <div id="video-studio-fullscreen-content" ref="auxiliaryTarget" class="video-studio__auxiliary-content" />
       <template #shortcuts><AitoStudioFooterShortcuts :disabled="!mayEdit" @history="openGenerationHistory" @master="showMasterPreview" @storyboard="selectEditorTab('storyboard')" @voice="selectEditorTab('voice')" /></template>
@@ -4122,15 +4124,33 @@ onBeforeUnmount(() => {
       :icon="ugcMode ? 'mdi-account-voice' : transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
       :tools="studioTools" :active-tool="activeTool" :tools-disabled="!mayEdit" @select-tool="selectStudioTool"
       @paste="pasteStudioMedia">
+      <template #components>
+        <AitoStudioComponentMenu v-model="componentTypeName" :types="menuComponentTypes" :icons="componentIcons" :dark="isDark"
+          :disabled="!mayEdit" @open="openComponents" @add="addComponentType" />
+      </template>
       <template #navigation><AitoStudioToolRail :items="studioTools" :active="activeTool" :disabled="!mayEdit" @select="selectFullscreenStudioTool" /></template>
       <template #shortcuts><AitoStudioFooterShortcuts :disabled="!mayEdit" @history="openGenerationHistory" @master="showMasterPreview" @storyboard="selectEditorTab('storyboard')" @voice="selectEditorTab('voice')" /></template>
+      <template #action>
+        <button v-if="!signedIn" class="video-studio__primary video-studio__quote-compact" type="button" @click="showAuth()">
+          <q-icon name="mdi-login" size="18px" aria-hidden="true" /> Entrar
+        </button>
+        <button v-else class="video-studio__primary video-studio__quote-compact" type="button"
+          :disabled="videoQuoteActionDisabled" @click="makeVideo">
+          <q-spinner v-if="busy === 'video' || busy === 'quote'" size="18px" />
+          <q-icon v-else :name="videoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="18px" aria-hidden="true" />
+          <span class="video-studio__quote-compact-label">
+            {{ busy === 'video' ? 'Enviando…' : busy === 'quote' ? 'Consultando…' : videoQuote ? 'Confirmar' : 'Consultar preço' }}
+            <small v-if="quoteCost && !busy">Até {{ quoteCost }}</small>
+          </span>
+        </button>
+      </template>
       <template #after-note>
         <div class="video-studio__quote-action">
           <button v-if="!signedIn" class="video-studio__primary video-studio__quote-button" type="button" @click="showAuth()">
             <q-icon name="mdi-login" size="21px" /> Criar conta para usar IA
           </button>
           <button v-else class="video-studio__primary video-studio__quote-button" type="button"
-            :disabled="!mayEdit || Boolean(busy) || !canQuoteVideo || scriptInQueue(scriptTarget?.id)" @click="makeVideo">
+            :disabled="videoQuoteActionDisabled" @click="makeVideo">
             <q-spinner v-if="busy === 'video' || busy === 'quote'" size="21px" />
             <q-icon v-else :name="videoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="21px" />
             <span>{{ busy === 'video' ? 'Enviando para a fila…' : busy === 'quote' ? 'Consultando preço…' : videoQuote?.estimated ? 'Confirmar reserva e gerar' : videoQuote ? 'Confirmar e gerar' : 'Consultar preço antes de gerar' }}</span>
@@ -4626,10 +4646,6 @@ onBeforeUnmount(() => {
 .video-studio__drawer-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .video-studio__drawer-heading span { display: block; margin-bottom: 4px; font-size: .76rem; color: var(--aito-ai-muted); }
 .video-studio__drawer-section { display: grid; gap: 12px; padding-bottom: 19px; border-bottom: 1px solid var(--aito-ai-line); }
-.video-studio__drawer-list { overflow: hidden; border-radius: 10px; border-color: var(--aito-ai-line); background: var(--aito-ai-panel); }
-.video-studio__drawer-list :deep(.q-item) { min-height: 44px; padding: 7px 10px; }
-.video-studio__drawer-list :deep(.q-item__section--avatar) { min-width: 33px; color: var(--aito-ai-accent); }
-.video-studio__drawer-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 9px; }
 .video-studio__drawer-footer { display: grid; gap: 8px; padding-top: 4px; margin-top: auto; }
 .video-studio__drawer-footer .q-btn { width: 100%; border: 1px solid var(--aito-ai-line); color: var(--aito-ai-accent); }
 .video-studio__editor { grid-column: 2; grid-row: 2; overflow: hidden; }
@@ -4702,6 +4718,8 @@ onBeforeUnmount(() => {
   font-size: 1rem;
 }
 .video-studio__quote-button small { flex-basis: 100%; font-size: .8rem; }
+.video-studio__quote-compact-label { display: grid; min-width: 0; text-align: left; }
+.video-studio__quote-compact-label small { font-size: .68em; }
 .video-studio__catalog-refresh { position: absolute; inset: 5px 5px auto auto; width: 44px; height: 44px; color: var(--aito-ai-accent); }
 .video-studio__catalog-refresh:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .video-studio__composition summary { padding:12px; cursor:pointer; font-weight:700; }

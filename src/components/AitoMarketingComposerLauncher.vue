@@ -51,7 +51,9 @@ function activate(event) {
     <button type="button" class="marketing__compose-fab" :class="{ moving: dragging }" :style="style"
       aria-haspopup="dialog" @pointerdown="start" @pointermove="move" @pointerup="finish"
       @pointercancel="finish" @lostpointercapture="finish" @touchend.prevent @click="activate">
-      <q-icon name="mdi-image-plus-outline" size="22px" /> Gerar imagem <q-icon class="marketing-launcher__ai" name="mdi-auto-awesome" size="18px" />
+      <q-icon name="mdi-image-plus-outline" size="22px" aria-hidden="true" />
+      Gerar imagem
+      <q-icon class="marketing-launcher__ai" name="mdi-creation" size="18px" aria-hidden="true" />
     </button>
   </div>
 </template>
@@ -72,6 +74,6 @@ function activate(event) {
 }
 .marketing__compose-fab.moving { cursor: grabbing; }
 .marketing__compose-fab:focus-visible { outline: 3px solid var(--aito-ai-accent); outline-offset: 3px; }
-.marketing-launcher__ai { margin-inline-start: 2px; color: #ffffffd9; }
+.marketing-launcher__ai { flex: none; margin-inline-start: 2px; color: #f2fffe; filter: drop-shadow(0 0 4px #cdfff58c); }
 :global(html[data-aito-ia-theme='dark'] .marketing__compose-fab) { background: linear-gradient(145deg, #34343a, #111115); }
 </style>

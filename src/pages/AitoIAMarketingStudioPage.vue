@@ -991,16 +991,6 @@ onBeforeUnmount(() => {
               </div>
               <label v-if="selectedModel?.resolutions.length">Resolução<select v-model="modelResolution" :disabled="locked"><option v-for="resolution in selectedModel.resolutions" :key="resolution">{{ resolution }}</option></select></label>
               <label v-if="selectedModel?.quantityOptions.length > 1">Imagens<select v-model="imageQuantity" :disabled="locked"><option v-for="amount in selectedModel.quantityOptions" :key="amount" :value="amount">{{ amount }}</option></select></label>
-              <Teleport v-if="!mobileComposer || mobileQuoteFooter" :to="mobileQuoteFooter" :disabled="!mobileComposer">
-                <div class="marketing__quote-actions">
-                  <p v-if="mobileComposer && error" role="alert" class="marketing__notice marketing__notice--error">{{ error }}</p>
-                  <q-btn unelevated no-caps class="marketing__primary" type="submit" form="marketing-image-form"
-                    :icon="quote ? 'mdi-auto-fix' : 'mdi-calculator-variant-outline'"
-                    :label="quote ? 'Confirmar e gerar' : 'Consultar preço antes de gerar'"
-                    :loading="busy || quoting" :disable="locked || !!pendingImageJob || projectLoading || catalogLoading || !!selectionHint || activeKit.length > maxComponents || (signedIn && (!modelAvailable || !prompt.trim()))" />
-                  <small v-if="quote" class="marketing__quote-cost" role="status">Limite de débito de <strong>{{ quoteCost }}</strong>{{ quote.count > 1 ? ' para ' + quote.count + ' imagens' : '' }}.</small>
-                </div>
-              </Teleport>
             </div>
             <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="promptLimit" :disabled="locked" @update:component-ids="selectMentionedComponents">
               <template v-if="prompt.trim().length >= 10" #prompt-actions>
@@ -1029,6 +1019,16 @@ onBeforeUnmount(() => {
               </div>
               <small v-if="activeKit.some(item => filesForComponent(item).some(file => file.type === 'image/gif'))" class="marketing__reference-note">GIFs ficam animados na biblioteca; a geração de imagem usa o primeiro quadro como referência.</small>
             </section>
+            <Teleport v-if="!mobileComposer || mobileQuoteFooter" :to="mobileQuoteFooter" :disabled="!mobileComposer">
+              <div class="marketing__quote-actions">
+                <p v-if="mobileComposer && error" role="alert" class="marketing__notice marketing__notice--error">{{ error }}</p>
+                <q-btn unelevated no-caps class="marketing__primary" type="submit" form="marketing-image-form"
+                  :icon="quote ? 'mdi-auto-fix' : 'mdi-calculator-variant-outline'"
+                  :label="quote ? 'Confirmar e gerar' : 'Consultar preço antes de gerar'"
+                  :loading="busy || quoting" :disable="locked || !!pendingImageJob || projectLoading || catalogLoading || !!selectionHint || activeKit.length > maxComponents || (signedIn && (!modelAvailable || !prompt.trim()))" />
+                <small v-if="quote" class="marketing__quote-cost" role="status">Limite de débito de <strong>{{ quoteCost }}</strong>{{ quote.count > 1 ? ' para ' + quote.count + ' imagens' : '' }}.</small>
+              </div>
+            </Teleport>
 
             <q-btn v-if="!drawerOpen" flat no-caps icon="mdi-palette-outline" class="marketing__brand-link" label="Paleta e kit de marca" @click="showWorkspace" />
           </q-form>

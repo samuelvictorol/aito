@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { ASSISTANT_CONFIG_EVENT, assistantApi, assistantCreditsApi } from '../services/admin-assistant.js'
 import { errorMessage } from '../services/http.js'
+import { openPaymentCheckout } from '../../../../src/services/paymentCheckoutNotice.js'
 
 const $q = useQuasar()
 const account = ref(null)
@@ -71,9 +72,7 @@ async function checkout(plan) {
   error.value = ''
   try {
     const result = await assistantCreditsApi.checkout(plan.usdCents)
-    const url = paymentLink(result.url)
-    if (!url) throw Error('O link de pagamento não está disponível.')
-    window.open(url, '_blank', 'noopener,noreferrer')
+    if (!openPaymentCheckout(result.url)) throw new Error('O link de pagamento não está disponível.')
     await load()
   } catch (cause) { error.value = errorMessage(cause, 'Não foi possível iniciar a recarga.') }
   finally { busy.value = '' }

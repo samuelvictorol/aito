@@ -67,6 +67,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { api } from 'boot/axios'
 import AuthDialog from 'components/AuthDialog.vue'
+import { openPaymentCheckout } from 'src/services/paymentCheckoutNotice'
 
 const route = useRoute()
 const router = useRouter()
@@ -133,9 +134,9 @@ async function startCourse () {
   try {
     const response = await api.post(`/courses/${route.params.slug}/checkout`, {}, headers())
     if (response.data.data?.alreadyOwned || response.data.data?.free) { owned.value = true; router.push(`/cursos/${route.params.slug}/aulas`); return }
-    window.location.href = response.data.data.checkoutUrl
+    if (!openPaymentCheckout(response.data.data?.checkoutUrl)) throw new Error('O link de pagamento não está disponível.')
   } catch (error) {
-    $q.notify({ type: 'negative', message: error.response?.data?.message || 'Nao foi possivel iniciar o pagamento.' })
+    $q.notify({ type: 'negative', message: error.response?.data?.message || error.message || 'Não foi possível iniciar o pagamento.' })
   } finally {
     buying.value = false
   }

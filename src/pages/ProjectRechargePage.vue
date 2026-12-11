@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useMeta } from 'quasar'
 import { api } from 'boot/axios'
 import { purchaseMoney, safeReceiptUrl } from 'src/services/purchase-history'
+import { openPaymentCheckout } from 'src/services/paymentCheckoutNotice'
 
 const route = useRoute()
 useMeta({ title: 'Recarga do projeto · AitoTokens', meta: {
@@ -76,14 +77,16 @@ async function buy() {
   try {
     const result = await call(current, 'checkout', { usdCents: selected.value })
     if (session !== current) return
-    const url = safeReceiptUrl(result.url)
-    if (!url || !result.orderNsu) throw Error('checkout')
+    const url = safeReceiptUrl(result?.url)
+    if (!url || !result?.orderNsu) throw new Error('O link de pagamento não está disponível.')
     order.value = { orderNsu: result.orderNsu, status: 'pending' }
     checkError.value = ''
     try { if (current.storageKey) sessionStorage.setItem(current.storageKey, result.orderNsu) } catch { /* Optional. */ }
-    window.location.assign(url)
+    if (!openPaymentCheckout(url)) throw new Error('O link de pagamento não está disponível.')
   } catch (cause) {
-    if (session === current) error.value = cause.response?.data?.message || 'Não foi possível gerar o pagamento.'
+    if (session === current) error.value = cause.response?.data?.message
+      || (cause.code === 'ERR_NETWORK' ? 'Não foi possível gerar o pagamento.' : cause.message)
+      || 'Não foi possível gerar o pagamento.'
   } finally { if (session === current) buying.value = false }
 }
 

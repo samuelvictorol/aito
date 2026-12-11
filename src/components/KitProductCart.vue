@@ -7,6 +7,7 @@ import { api, apiBaseURL } from 'boot/axios'
 import AuthDialog from './AuthDialog.vue'
 import { attribution, trackJourney } from 'src/services/lead-attribution'
 import { safeReceiptUrl } from 'src/services/purchase-history'
+import { openPaymentCheckout } from 'src/services/paymentCheckoutNotice'
 import { defaultProductCatalog, normalizeProductCatalog, productSubtotal, useProductCart } from 'src/services/product-cart'
 
 const props = defineProps({ productType: { type: String, default: 'desktop' }, catalog: { type: Object, default: null } })
@@ -24,6 +25,7 @@ const acceptanceContext = computed(() => JSON.stringify(cart.selected.value.map(
 const subtotal = computed(() => productSubtotal(cart.selected.value, effectiveCatalog.value))
 const cartTotal = subtotal
 const total = computed(() => order.value?.amountCents ?? cartTotal.value)
+const checkoutUrl = computed(() => safeReceiptUrl(order.value?.checkoutUrl))
 const checkoutReturn = computed(() => typeof route.query.order_nsu === 'string' && typeof route.query.transaction_nsu === 'string' && typeof (route.query.slug || route.query.invoice_slug) === 'string')
 const returnPath = computed(() => loginOnly.value ? '/app' : checkoutReturn.value ? route.fullPath : route.path + '?comprar=1')
 const money = cents => (Number(cents || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -57,8 +59,15 @@ async function checkout() {
   try {
     const acceptedTerms = Object.fromEntries(cart.selected.value.map(type => [type, catalog.value[type].kitTerms.version]))
     order.value = (await api.post('/products/aitonotify/checkout', { productTypes: [...cart.selected.value], acceptedTerms,desktopPlanMonths:cart.desktopMonths.value, attribution: attribution() }, headers())).data.data
-    paid.value = order.value.status === 'paid'; if (paid.value) { cart.clear(); emit('purchased') }
-    clearInterval(timer); timer = setInterval(() => { if (open.value) refresh() }, 15000)
+    clearInterval(timer)
+    paid.value = order.value.status === 'paid'
+    if (paid.value) {
+      cart.clear()
+      emit('purchased')
+      return
+    }
+    timer = setInterval(() => { if (open.value) refresh() }, 15000)
+    if (!openPaymentCheckout(order.value.checkoutUrl)) error.value = 'O link de pagamento não está disponível.'
   } catch (cause) { error.value = cause.response?.data?.message || 'Não foi possível preparar a compra. Tente novamente.' }
   finally { busy.value = false }
 }
@@ -108,7 +117,7 @@ defineExpose({ openCart, openLogin })
         <q-select v-if="cart.selected.value.includes('desktop')" dark outlined emit-value map-options :model-value="cart.desktopMonths.value" :options="(catalog.desktop.desktopPlans||[]).filter(p=>p.enabled).map(p=>({value:p.months,label:p.label+' · '+p.months+' mês(es) · '+money(p.priceCents)}))" label="Plano Desktop" @update:model-value="value=>{cart.setDesktopMonths(value);changed()}"/>
         <div class="kit-cart__summary"><span>{{entries.length}} produto(s)</span><strong>{{money(cartTotal)}}</strong></div>
       </template>
-      <template v-else><div class="kit-cart__provider"><q-icon name="mdi-lock-check-outline" size="34px"/><div><h3>Checkout InfinitePay</h3><p>{{money(total)}} · {{order.items?.length || entries.length}} produto(s). Revise os itens no provedor antes de pagar.</p></div></div><q-btn v-if="order.checkoutUrl" class="full-width" unelevated color="teal-7" no-caps size="lg" label="Abrir pagamento seguro" :href="order.checkoutUrl" target="_blank" rel="noopener noreferrer"/><p class="kit-cart__note">A liberação acontece após a confirmação do pagamento. Não é necessário pagar novamente ao voltar para esta tela.</p><q-btn flat no-caps label="Consultar pagamento" :loading="confirming" @click="checkoutReturn?confirm():refresh()"/><q-btn flat no-caps label="Voltar ao carrinho" @click="changed"/></template>
+      <template v-else><div class="kit-cart__provider"><q-icon name="mdi-lock-check-outline" size="34px"/><div><h3>Checkout InfinitePay</h3><p>{{money(total)}} · {{order.items?.length || entries.length}} produto(s). Revise os itens no provedor antes de pagar.</p></div></div><q-btn v-if="checkoutUrl" class="full-width" unelevated color="teal-7" no-caps size="lg" label="Abrir pagamento seguro" :href="checkoutUrl" target="_blank" rel="noopener noreferrer"/><p class="kit-cart__note">A liberação acontece após a confirmação do pagamento. Não é necessário pagar novamente ao voltar para esta tela.</p><q-btn flat no-caps label="Consultar pagamento" :loading="confirming" @click="checkoutReturn?confirm():refresh()"/><q-btn flat no-caps label="Voltar ao carrinho" @click="changed"/></template>
       <p v-if="error" class="kit-cart__error" role="alert">{{error}}</p>
       <p v-if="confirming" class="kit-cart__note"><q-spinner/> Confirmando seu pagamento…</p>
     </q-card-section>

@@ -676,6 +676,7 @@ onBeforeUnmount(() => {
     <AitoStudioGenerationFooter v-if="active" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" :title="composerFullscreen ? 'Refazer vídeos' : 'Gerar cena'" :icon="composerFullscreen ? 'mdi-movie-roll' : 'mdi-movie-open-plus-outline'" model-note collapsed-action-label="Refazer vídeos"
       :tools="tools" :active-tool="activeTool" :tools-disabled="toolsDisabled" @select-tool="emit('select-tool', $event)"
       :subtitle="action?.kind === 'split' ? 'Dividindo o vídeo…' : selectedFile?.name" @interact="emit('interact')">
+      <template v-if="$slots.components" #components><slot name="components" /></template>
       <template #navigation><slot name="navigation" /></template>
       <template #shortcuts><slot name="shortcuts" /></template>
       <template #action>

@@ -13,6 +13,7 @@
   <CosmicScene v-if="screenLoading"/>
   <AitoInstallDialog v-if="canPromoteInstall || installOpen" v-model="installOpen" :platform="platform" :native-prompt="!!installEvent" :installing="installing" @install="installAitoIA" />
   <AitoGuestRecharge :enabled="!affiliateWorkspace && Boolean(route.name) && !screenLoading && !maintenance && !checkingAvailability" />
+  <AitoPaymentCheckoutNotice v-if="paymentCheckout" :key="paymentCheckout.id" :checkout="paymentCheckout" @dismiss="closePaymentCheckout" />
   <AdminProviderAlert v-if="route.meta.requiresAuth === 'admin'" />
   <AitoSupportShortcut v-if="showSupportShortcut" :signed-in="customerSession" />
   <div v-if="canPromoteInstall && !inlineInstall" ref="floatingInstall" class="aito-install-button" :class="{ 'aito-install-button--workspace': route.name?.startsWith('aito-ia'), 'aito-install-button--video': route.name === 'aito-ia-video-studio' }" :style="installPosition ? { left: `${installPosition.x}px`, top: `${installPosition.y}px`, right: 'auto' } : undefined">
@@ -39,6 +40,7 @@ import './css/liquid-glass-public.css'
 import { applyLiquidGlassScope } from './services/liquidGlassScope'
 import { useRoute, useRouter } from 'vue-router'
 import { publicPageSeo } from './data/publicPagesSeo'
+import { closePaymentCheckout, paymentCheckout } from './services/paymentCheckoutNotice'
 
 const $q = useQuasar()
 const router = useRouter()
@@ -57,6 +59,8 @@ const showPublicFooter = computed(() => route.matched.length > 0 && !screenLoadi
   !/^\/(admin|auth|app)(\/|$)/.test(route.path))
 const AitoInstallDialog = defineAsyncComponent(() => import('./components/AitoInstallDialog.vue'))
 const AitoGuestRecharge = defineAsyncComponent(() => import('./components/AitoGuestRecharge.vue'))
+const AitoPaymentCheckoutNotice = defineAsyncComponent(() => import('./components/AitoPaymentCheckoutNotice.vue'))
+watch(() => route.fullPath, () => closePaymentCheckout(paymentCheckout.value?.id))
 const AdminProviderAlert = defineAsyncComponent(() => import('./components/AdminProviderAlert.vue'))
 const AitoSupportShortcut = defineAsyncComponent(() => import('./components/AitoSupportShortcut.vue'))
 const installEvent = shallowRef(null)

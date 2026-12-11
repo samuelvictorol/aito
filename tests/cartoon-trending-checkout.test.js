@@ -24,9 +24,18 @@ test('Trending confirms before import, offers fullscreen, random order, scrollin
   assert.match(src, /function shuffle\(/)
 })
 
-test('Checkout opens a window during the click and navigates only to the verified pending URL', async () => {
-  const source = await readFile(new URL('../src/components/AitoIAWallet.vue', import.meta.url), 'utf8')
-  assert.match(source, /window\.open\('about:blank', '_blank'\)[\s\S]*?await props\.state\.checkout\(selected\.value, usedQuote\)[\s\S]*?if \(success && pending\.value\?\.url\)/)
-  assert.match(source, /paymentWindow\.location\.replace\(pending\.value\.url\)/)
-  assert.match(source, /window\.location\.assign\(pending\.value\.url\)/)
+test('new payment links go through the checkout notice after a successful response', async () => {
+  const checkouts = [
+    ['src/components/AitoIAWallet.vue', /await props\.state\.checkout\(selected\.value, usedQuote\)[\s\S]*?if \(success && pending\.value\?\.url\)[\s\S]*?openPaymentCheckout\(pending\.value\.url\)/],
+    ['src/components/KitProductCart.vue', /await api\.post\('\/products\/aitonotify\/checkout'[\s\S]*?openPaymentCheckout\(order\.value\.checkoutUrl\)/],
+    ['src/pages/CoursePreviewPage.vue', /await api\.post\(\x60\/courses\/[\s\S]*?\/checkout\x60[\s\S]*?openPaymentCheckout\(response\.data\.data\?\.checkoutUrl\)/],
+    ['src/pages/DesktopRenewalPage.vue', /await api\.post\('\/desktop-renewals\/checkout'[\s\S]*?openPaymentCheckout\(checkoutUrl\)/],
+    ['src/pages/ProjectRechargePage.vue', /await call\(current, 'checkout'[\s\S]*?sessionStorage\.setItem\(current\.storageKey, result\.orderNsu\)[\s\S]*?openPaymentCheckout\(url\)/],
+    ['communications/frontend/src/pages/AitoCreditsPage.vue', /await assistantCreditsApi\.checkout\(plan\.usdCents\)[\s\S]*?openPaymentCheckout\(result\.url\)/],
+  ]
+  for (const [file, expected] of checkouts) {
+    const source = await readFile(new URL('../' + file, import.meta.url), 'utf8')
+    assert.match(source, expected, file)
+    assert.doesNotMatch(source, /window\.open\(|location\.assign\(|location\.href\s*=/, file)
+  }
 })

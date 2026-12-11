@@ -5,6 +5,7 @@ import { useQuasar } from 'quasar'
 import { aitoTokens, brl, usd } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { aitoTokenPackagePresentation } from 'src/services/aitoTokenPackagePresentation'
+import { openPaymentCheckout } from 'src/services/paymentCheckoutNotice'
 
 const props = defineProps({ modelValue: Boolean, state: { type: Object, required: true }, initialPackage: Number })
 const { isDark } = useAitoIATheme()
@@ -119,20 +120,13 @@ async function removeCoupon() {
 async function createCheckout() {
   if (!selected.value || loadingCouponPreference.value || couponBusy.value || couponNeedsValidation.value || checkoutBusy.value) return
   const usedQuote = effectiveQuote.value
-  // Reserve the tab during the user's click, before the asynchronous checkout.
-  // If a browser blocks it, use the current tab once the verified URL arrives.
-  const paymentWindow = window.open('about:blank', '_blank')
-  if (paymentWindow) paymentWindow.opener = null
-  let success = false
-  try {
-    success = await props.state.checkout(selected.value, usedQuote)
-    if (!success && usedQuote) couponQuote.value = null
-    if (success && pending.value?.url) {
-      if (paymentWindow && !paymentWindow.closed) paymentWindow.location.replace(pending.value.url)
-      else window.location.assign(pending.value.url)
-      await nextTick(); pendingPanel.value?.scrollIntoView({ block: 'nearest' })
-    }
-  } finally { if (!success && paymentWindow && !paymentWindow.closed) paymentWindow.close() }
+  const success = await props.state.checkout(selected.value, usedQuote)
+  if (!success && usedQuote) couponQuote.value = null
+  if (success && pending.value?.url) {
+    if (!openPaymentCheckout(pending.value.url)) walletError.value = 'O link de pagamento não está disponível.'
+    await nextTick()
+    pendingPanel.value?.scrollIntoView({ block: 'nearest' })
+  }
 }
 watch([() => props.modelValue, props.state.accountId, () => route.query.cupom], loadCoupon, { immediate: true, flush: 'post' })
 watch([selectedAmount, walletId], () => {

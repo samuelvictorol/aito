@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useQuasar } from 'quasar'
 
 const props = defineProps({ title: { type: String, required: true }, icon: { type: String, required: true }, subtitle: String, modelNote: Boolean, collapsedActionLabel: String,
   tools: { type: Array, default: () => [] }, activeTool: String, toolsDisabled: Boolean })
@@ -10,10 +11,29 @@ const selectedTool = computed(() => props.tools.find(item => item.id === props.a
 const footerToggle = ref(null)
 const modelNoteDismissed = ref(false)
 const fieldsId = 'video-studio-composer-fields'
+const componentsId = 'video-studio-composer-components'
+const { screen } = useQuasar()
+const overlayComponents = computed(() => screen.width <= 900)
+const componentsOpen = ref(false)
+const componentsToggle = ref(null)
+const componentsClose = ref(null)
 watch(open, value => { if (!value) fullscreen.value = false })
+watch(fullscreen, value => { if (!value) componentsOpen.value = false })
 watch([fullscreen, footerToggle], ([value, toggle]) => {
   if (value && toggle && !toggle.closest('footer')?.contains(document.activeElement)) toggle.focus({ preventScroll: true })
 }, { flush: 'post', immediate: true })
+async function toggleComponents() {
+  componentsOpen.value = !componentsOpen.value
+  await nextTick()
+  const target = componentsOpen.value ? componentsClose.value : componentsToggle.value
+  target?.focus({ preventScroll: true })
+}
+function escapeFullscreen(event) {
+  if (!fullscreen.value || event.defaultPrevented) return
+  event.stopPropagation()
+  if (componentsOpen.value) void toggleComponents()
+  else toggleFields()
+}
 function toggleFullscreen() {
   emit('interact')
   if (fullscreen.value) {
@@ -33,18 +53,25 @@ function toggleFields() {
 
 <template>
   <q-footer class="video-studio__composer" :class="{ 'video-studio__composer--full': fullscreen, 'video-studio__composer--closed': !open }" :aria-label="title"
-    @keydown.esc="fullscreen && toggleFields()">
+    @keydown.esc="escapeFullscreen">
     <Transition name="composer-surface">
       <div v-if="fullscreen" class="video-studio__composer-surface" aria-hidden="true" />
     </Transition>
     <div class="video-studio__composer-inner" @focusin="emit('interact')" @pointerdown="emit('interact')">
       <div class="video-studio__composer-header aito-ai-theme-inverse">
         <div class="video-studio__composer-bar">
-          <button ref="footerToggle" type="button" class="video-studio__composer-toggle" :aria-expanded="open" :aria-controls="fieldsId" :aria-label="`${open ? 'Recolher' : 'Abrir'} ${title.toLocaleLowerCase('pt-BR')}`" @click="toggleFields">
-            <q-icon class="video-studio__composer-icon" :name="selectedTool?.id === 'ugc-creator' ? selectedTool.icon : icon" size="22px" />
-            <span><strong>{{ title }}</strong><small v-if="subtitle">{{ subtitle }}</small></span>
-            <q-icon :name="open ? 'mdi-chevron-down' : 'mdi-chevron-up'" size="20px" />
-          </button>
+          <div class="video-studio__composer-leading">
+            <button v-if="fullscreen && $slots.components" ref="componentsToggle" type="button" class="video-studio__components-toggle"
+              :aria-label="componentsOpen ? 'Fechar menu de componentes' : 'Abrir menu de componentes'"
+              :aria-controls="componentsOpen ? componentsId : undefined" :aria-expanded="componentsOpen" @click="toggleComponents">
+              <q-icon name="mdi-view-dashboard-edit-outline" size="22px" />
+            </button>
+            <button ref="footerToggle" type="button" class="video-studio__composer-toggle" :aria-expanded="open" :aria-controls="fieldsId" :aria-label="`${open ? 'Recolher' : 'Abrir'} ${title.toLocaleLowerCase('pt-BR')}`" @click="toggleFields">
+              <q-icon class="video-studio__composer-icon" :name="selectedTool?.id === 'ugc-creator' ? selectedTool.icon : icon" size="22px" />
+              <span><strong>{{ title }}</strong><small v-if="subtitle">{{ subtitle }}</small></span>
+              <q-icon :name="open ? 'mdi-chevron-down' : 'mdi-chevron-up'" size="20px" />
+            </button>
+          </div>
           <q-select v-if="!fullscreen && tools.length" class="video-studio__composer-picker" :model-value="activeTool" :options="tools"
             option-value="id" option-label="label" emit-value map-options dense outlined dark :disable="toolsDisabled"
             aria-label="Escolher ferramenta de geração" :behavior="$q.screen.lt.sm ? 'dialog' : 'menu'" popup-content-class="aito-ai-theme video-studio-tool-menu"
@@ -66,19 +93,34 @@ function toggleFields() {
           </div>
         </div>
       </div>
-      <div v-if="fullscreen && $slots.navigation" class="video-studio__composer-navigation">
-        <slot name="navigation" />
-      </div>
-      <div v-show="open" :id="fieldsId" class="video-studio__composer-fields">
-        <slot />
-        <div v-if="modelNote && !modelNoteDismissed" class="video-studio__composer-note">
-          <q-icon name="mdi-information-outline" size="18px" />
-          <span>Formato, resolução, duração e referências disponíveis variam conforme o modelo e a modalidade selecionados.</span>
-          <q-btn flat round dense icon="mdi-close" size="sm" aria-label="Fechar aviso sobre os modelos" @click="modelNoteDismissed = true" />
+      <div class="video-studio__composer-body">
+        <div v-if="fullscreen && componentsOpen && overlayComponents" class="video-studio__components-scrim" aria-hidden="true" @click="toggleComponents" />
+        <aside v-if="fullscreen && componentsOpen && $slots.components" :id="componentsId" class="video-studio__components"
+          :class="{ 'video-studio__components--overlay': overlayComponents }" aria-labelledby="video-studio-composer-components-heading">
+          <header class="video-studio__components-heading">
+            <h2 id="video-studio-composer-components-heading">Componentes</h2>
+            <button ref="componentsClose" type="button" class="video-studio__components-close" aria-label="Fechar componentes" @click="toggleComponents">
+              <q-icon name="mdi-close" size="20px" />
+            </button>
+          </header>
+          <div class="video-studio__components-list"><slot name="components" /></div>
+        </aside>
+        <div class="video-studio__composer-workspace" :inert="(fullscreen && componentsOpen && overlayComponents) || undefined">
+          <div v-if="fullscreen && $slots.navigation" class="video-studio__composer-navigation">
+            <slot name="navigation" />
+          </div>
+          <div v-show="open" :id="fieldsId" class="video-studio__composer-fields">
+            <slot />
+            <div v-if="modelNote && !modelNoteDismissed" class="video-studio__composer-note">
+              <q-icon name="mdi-information-outline" size="18px" />
+              <span>Formato, resolução, duração e referências disponíveis variam conforme o modelo e a modalidade selecionados.</span>
+              <q-btn flat round dense icon="mdi-close" size="sm" aria-label="Fechar aviso sobre os modelos" @click="modelNoteDismissed = true" />
+            </div>
+            <slot name="after-note" />
+          </div>
+          <div v-if="fullscreen && $slots.shortcuts" class="video-studio__composer-shortcuts"><slot name="shortcuts" /></div>
         </div>
-        <slot name="after-note" />
       </div>
-      <div v-if="fullscreen && $slots.shortcuts" class="video-studio__composer-shortcuts"><slot name="shortcuts" /></div>
     </div>
   </q-footer>
 </template>
@@ -111,6 +153,89 @@ function toggleFields() {
 }
 .video-studio__composer--full .video-studio__composer-inner { display: flex; flex-direction: column; height: 100%; }
 .video-studio__composer--full .video-studio__composer-bar { flex: none; padding-block: clamp(10px, 2vh, 22px); }
+.video-studio__composer-leading { display: contents; }
+.video-studio__composer--full .video-studio__composer-leading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: clamp(5px, 1vw, 12px);
+  min-width: 0;
+}
+.video-studio__composer--full .video-studio__composer-toggle strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.video-studio__composer--full .video-studio__composer-body,
+.video-studio__composer--full .video-studio__composer-workspace {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.video-studio__composer--full .video-studio__composer-body { position: relative; }
+.video-studio__composer--full .video-studio__composer-workspace { flex-direction: column; }
+.video-studio__components-toggle, .video-studio__components-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--aito-ai-line);
+  border-radius: 50%;
+  background: var(--aito-ai-panel);
+  color: inherit;
+  cursor: pointer;
+}
+.video-studio__components-toggle {
+  border-color: var(--composer-toolbar-line);
+  background: var(--composer-toolbar-control);
+  box-shadow: 0 3px 12px #0003, inset 0 1px 0 #fff3;
+}
+.video-studio__components-toggle[aria-expanded="true"] { background: #fff3; }
+.video-studio__components-toggle:focus-visible, .video-studio__components-close:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.video-studio__components {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: clamp(245px, 27vw, 306px);
+  min-height: 0;
+  background: var(--aito-ai-surface);
+  color: var(--aito-ai-text);
+  border-inline-end: 1px solid var(--aito-ai-line);
+  box-shadow: 6px 0 22px #0002;
+}
+.video-studio__components-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--aito-ai-line);
+}
+.video-studio__components-heading h2 { margin: 0; font-size: 1rem; font-weight: 720; line-height: 1.35; }
+.video-studio__components-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 14px max(14px, env(safe-area-inset-bottom, 0px));
+}
+.video-studio__components-scrim {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: rgb(0 0 0 / 48%);
+}
+.video-studio__components--overlay {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: min(306px, calc(100% - 42px));
+}
 .video-studio__composer-navigation { flex: none; width: min(var(--composer-content-width), calc(100% - 20px)); min-width: 0; margin: 8px auto 0; padding: 4px; border: 1px solid var(--aito-glass-stroke, var(--aito-ai-line)); border-radius: 999px; overflow: hidden; background: var(--aito-glass-float, var(--aito-ai-surface)); box-shadow: var(--aito-glass-shadow); }
 .video-studio__composer--full .video-studio__composer-fields { flex: 1; align-content: start; min-height: 0; max-height: none; padding-block: 18px 30px; gap: 16px; }
 .video-studio__composer-shortcuts { display:flex; flex:none; justify-content:center; align-items:center; gap:10px; width:100%; padding:10px max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); border-top:1px solid var(--aito-ai-line); background:var(--composer-body); }
@@ -125,6 +250,9 @@ function toggleFields() {
 .video-studio__composer-fields :deep(label:has(> select)) { display: grid; gap: 5px; min-width: 0; }
 .video-studio__composer-fields :deep(select) { min-height: 40px; min-width: 0; padding: 7px 10px; border: 1px solid var(--aito-ai-line); border-radius: 8px; background: var(--aito-ai-bg); color: var(--aito-ai-text); font: inherit; }
 @media (max-width: 600px) {
+  .video-studio__composer--full .video-studio__composer-leading .video-studio__composer-toggle > .q-icon:last-child { display: none; }
+  .video-studio__composer--full .video-studio__composer-leading .video-studio__composer-toggle strong { font-size: 1rem; }
+  .video-studio__composer--full .video-studio__composer-leading .video-studio__composer-icon { width: 30px; height: 30px; }
   .video-studio__composer-bar, .video-studio__composer-fields { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
   .video-studio__composer-bar,.video-studio__composer-toggle { gap: 6px; }
   .video-studio__composer-tools { max-width: 58%; gap: 4px; }
@@ -186,6 +314,7 @@ function toggleFields() {
   border-color: #f3e6ff !important;
   background: var(--aito-ai-gradient) !important;
   box-shadow: 0 3px 8px #21113738, inset 0 1px 1px #fff;
+  white-space: nowrap;
 }
 @media (max-width: 600px) {
   .video-studio__composer--closed { padding-inline: max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-left)); }
@@ -244,10 +373,10 @@ function toggleFields() {
 :global(.video-studio-tool-menu__item .text-positive) { color:var(--aito-ai-accent) !important; }
 @media (max-width:760px) {
   .video-studio__composer-bar:has(.video-studio__composer-picker) { flex-wrap:wrap; gap:7px; }
-  .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-tools { display:contents; }
+  .video-studio__composer-bar .video-studio__composer-tools { flex:none; max-width:none; margin-inline-start:auto; }
   .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-toggle { max-width:40%; flex:none; }
   .video-studio__composer-picker { flex:1 1 100px; max-width:none; }
-  .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-action { flex:1 0 100%; display:flex; justify-content:flex-end; }
+  .video-studio__composer-bar:has(.video-studio__composer-action) .video-studio__composer-picker { order:1; flex-basis:100%; }
   .video-studio__composer-bar:has(.video-studio__composer-picker) .video-studio__composer-toggle > .q-icon:last-child { display:none; }
   .video-studio__composer-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 6px; padding-block:6px max(6px, env(safe-area-inset-bottom)); }
   .video-studio__composer-shortcuts :deep(.q-btn) { width:100%; max-width:none; min-height:34px; padding:2px 5px; font-size:.72rem; line-height:1.2; }
