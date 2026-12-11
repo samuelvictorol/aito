@@ -34,7 +34,9 @@ import { ugcCreator } from 'src/data/ugcCreators'
 import AitoStudioGenerationFooter from 'components/AitoStudioGenerationFooter.vue'
 import AitoStudioFooterShortcuts from 'components/AitoStudioFooterShortcuts.vue'
 import AitoVideoUpscale from 'components/AitoVideoUpscale.vue'
+import AitoElevenLabsVideo from 'components/AitoElevenLabsVideo.vue'
 import AitoVoiceClone from 'components/AitoVoiceClone.vue'
+import AitoElevenLabsAudio from 'components/AitoElevenLabsAudio.vue'
 import AitoUgcCreatorFields from 'components/AitoUgcCreatorFields.vue'
 import { maxUgcDescription, normalizeUgcDraft, ugcRenderPrompt, ugcVideoModels } from 'src/services/aitoUgcCreator'
 import { filesForComponent, normalizeComponent, componentReferenceEntries, componentMentionLabel, hasComponentMention, componentTitleFromFilename, MAX_COMPONENT_FILES } from 'src/services/aitoiaComponentReferences'
@@ -172,6 +174,7 @@ const masterAudioInput = ref(null)
 let masterAudioTarget = null
 const voicePreview = shallowRef(null)
 const voiceCloneEditor = ref(null)
+const voiceProvider = ref('elevenlabs')
 const recording = shallowRef(null)
 const generated = shallowRef(null)
 const clipLibrary = shallowRef([])
@@ -426,6 +429,7 @@ const generationModes = [
   { id: 'remake', label: 'Refazer vídeos', icon: 'mdi-movie-roll', description: 'Divida um vídeo em trechos e recrie cada cena.' },
   { id: 'content-factory', label: 'Content Factory', icon: 'mdi-movie-open-star-outline', description: 'Fluxo automático da Aito para roteiro e três cenas verticais via API.' },
   { id: 'upscale', label: 'Upscale Video', icon: 'mdi-arrow-expand-all', description: 'Aumente a resolução e restaure detalhes de um vídeo.' },
+  { id: 'elevenlabs-video', label: 'Vídeos ElevenLabs', icon: 'mdi-movie-open-star-outline', description: 'Gere cenas com Veo usando a ElevenLabs.' },
   { id: 'edit', label: 'Editar vídeo-base', icon: 'mdi-filmstrip-box-multiple', description: 'Altere um vídeo existente seguindo sua descrição.' },
   { id: 'reference', label: 'Remixar com referência', icon: 'mdi-movie-open-edit-outline', description: 'Combine referências visuais e crie um novo vídeo.' },
   { id: 'transition', label: 'Transição entre vídeos', icon: 'mdi-transition', description: 'Crie uma transição de um trecho para o próximo.' },
@@ -456,9 +460,10 @@ const remakeMode = computed(() => generationMode.value === 'remake')
 const storyboardMode = computed(() => tab.value === 'storyboard')
 const galleryMode = computed(() => generationMode.value === 'gallery')
 const upscaleMode = computed(() => generationMode.value === 'upscale')
+const elevenVideoMode = computed(() => generationMode.value === 'elevenlabs-video')
 const cartoonMode = computed(() => generationMode.value === 'cartoon')
 const factoryMode = computed(() => generationMode.value === 'content-factory')
-const composerVisible = computed(() => tab.value === 'ai' && !remakeMode.value && !galleryMode.value && !upscaleMode.value && !factoryMode.value)
+const composerVisible = computed(() => tab.value === 'ai' && !remakeMode.value && !galleryMode.value && !upscaleMode.value && !factoryMode.value && !elevenVideoMode.value)
 const auxiliaryComposerVisible = computed(() => primaryTab.value === 'ai' && !composerVisible.value && !(tab.value === 'ai' && remakeMode.value))
 const auxiliaryComposerActive = computed(() => auxiliaryComposerVisible.value && (!testerMode.value || composerOpen.value))
 const auxiliaryTarget = ref(null)
@@ -1143,12 +1148,15 @@ async function saveLibraryReference({ collection, id }) {
     }
   } finally { libraryReferenceSaving.value = false }
 }
-async function saveExtractedSound({ file, title }) {
-  if (!signedIn.value || !accountId.value || !activeId.value || projectLoading.value) throw Error('Abra um projeto para salvar o som.')
+async function saveStudioAudio({ file, title, kind = 'sound' }) {
+  if (!signedIn.value || !accountId.value || !activeId.value || projectLoading.value) throw Error('Abra um projeto para salvar o áudio.')
   if (!file?.type.startsWith('audio/') || !file.size || file.size > maxStudioAudioBytes) throw Error('O áudio precisa ter até 10 MB.')
   if (projectComponents.value.length >= 200) throw Error('Remova um componente antes de salvar outro.')
   const owner = accountId.value, project = activeId.value
-  const item = normalizeComponent({ id: crypto.randomUUID(), title: title.slice(0, 80), type: soundComponentType, prompt: '', files: [file] })
+  const type = kind === 'voice' ? voiceComponentType : soundComponentType
+  const attachment = kind === 'voice' ? await normalizeVoiceReference(file, { takeSample: true }) : file
+  if (accountId.value !== owner || project !== activeId.value) throw Error('O projeto foi alterado.')
+  const item = normalizeComponent({ id: crypto.randomUUID(), title: title.slice(0, 80), type, prompt: '', files: [attachment] })
   projectComponents.value = [...projectComponents.value, item]
   await saveProject()
   if (accountId.value !== owner || project !== activeId.value) throw Error('O projeto foi alterado.')
@@ -1157,16 +1165,18 @@ async function saveExtractedSound({ file, title }) {
     throw Error(storageError.value)
   }
 }
-async function saveCurrentNarration() {
+function saveExtractedSound(input) { return saveStudioAudio(input) }
+async function saveCurrentNarration(kind = 'sound') {
   const file = narration.value?.file
   if (!file || !mayEdit.value || busy.value) return
   if (!signedIn.value) { showAuth('login'); return }
-  if (projectComponents.value.some(item => item.type === soundComponentType && filesForComponent(item).some(asset => asset === file || (asset.name === file.name && asset.size === file.size && asset.lastModified === file.lastModified)))) {
+  if (kind === 'sound' && projectComponents.value.some(item => item.type === soundComponentType && filesForComponent(item).some(asset => asset === file || (asset.name === file.name && asset.size === file.size && asset.lastModified === file.lastModified)))) {
     notify({ type: 'info', position: 'top', message: 'Esta locução já está nos Sons do projeto.' }); return
   }
   await run('media', async () => {
-    await saveExtractedSound({ file, title: file.name.replace(/\.[^.]+$/, '') || 'Locução do projeto' })
-    notify({ type: 'positive', position: 'top', message: 'Locução salva nos Sons do projeto.', actions: [{ icon: 'mdi-close', color: 'white' }] })
+    await saveStudioAudio({ file, title: file.name.replace(/\.[^.]+$/, '') || 'Locução do projeto', kind })
+    const message = kind === 'voice' ? 'Amostra salva em Vozes. Você pode vinculá-la a um personagem.' : 'Locução salva nos Sons do projeto.'
+    notify({ type: 'positive', position: 'top', message, actions: [{ icon: 'mdi-close', color: 'white' }] })
   })
 }
 async function addStickerScene(input) {
@@ -1498,12 +1508,16 @@ function toolUseComponent(id) {
   const item = projectComponents.value.find(row => row.id === id)
   if (item) void useComponent(item)
 }
-function useVoiceLibraryItem(id) {
+async function useVoiceLibraryItem(id) {
   const item = projectComponents.value.find(row => row.id === id)
   if (!item) return
   if (item.type === voiceComponentType && item.file) {
     if (!signedIn.value) { showAuth('login'); return }
-    if (mayEdit.value && !busy.value) void voiceCloneEditor.value?.openWithSample(item.file, item.title)
+    if (mayEdit.value && !busy.value) {
+      voiceProvider.value = 'openai'
+      await nextTick()
+      void voiceCloneEditor.value?.openWithSample(item.file, item.title)
+    }
     return
   }
   void useComponent(item)
@@ -2643,6 +2657,19 @@ async function saveRemakeResult(asset) {
   storeClip(asset)
   await saveProject()
   if (storageError.value) throw new Error('A cena está disponível. Baixe uma cópia enquanto o projeto não pode ser salvo.')
+}
+async function saveElevenVideo(asset) {
+  const owner = accountId.value, project = activeId.value
+  if (!owner || !project || !mayEdit.value) throw Error('Abra um projeto para salvar o vídeo.')
+  if (projectComponents.value.some(item => item.sourceClipId === asset.id)) return
+  if (projectComponents.value.length >= 200 || clipLibrary.value.length >= 200) throw Error('Remova uma cena ou componente para liberar espaço.')
+  const [frame] = await sampleLocalVideoFrames(asset.file, AbortSignal.timeout(8000), {
+    fractions: [0.001], maxSide: 240, jpegQuality: .72,
+  }).catch(() => [])
+  if (owner !== accountId.value || project !== activeId.value || !mayEdit.value) throw Error('O projeto mudou antes de salvar o vídeo.')
+  const clip = storeClip({ ...asset, poster: frame?.url, expiresAt: activeProject.value?.expiresAt })
+  await saveClipComponent(clip)
+  if (storageError.value) throw Error(storageError.value)
 }
 function addClipComponent(asset, direction = '') {
   if (!asset?.file && !linkedGiphyScene(asset)) return false
@@ -4093,6 +4120,11 @@ onBeforeUnmount(() => {
           :submit="submitUpscale" :allow-credits="useCredits" :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy)"
           @login="showAuth('login')" @busy="remakeBusy = $event; if (!$event) blockedExit = false" @browse-models="openModelGallery('upscale')" />
         </Teleport>
+        <Teleport :to="auxiliaryTarget || 'body'" :disabled="!auxiliaryComposerActive || !auxiliaryTarget" v-if="tab === 'ai' && elevenVideoMode">
+          <AitoElevenLabsVideo :key="`${accountId || 'guest'}:${activeId || ''}`" :access="wallet.access" :project-id="activeId"
+            :wallet-id="walletId" :tokens-per-usd="modelTokensPerUsd" :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy)"
+            :dark="isDark" :allow-credits="useCredits" :save="saveElevenVideo" @login="showAuth('login')" @balance="wallet.refreshStatus({ silent: true })" />
+        </Teleport>
         <Teleport :to="auxiliaryTarget || 'body'" :disabled="tab !== 'code' || !auxiliaryComposerActive || !auxiliaryTarget">
         <section v-if="(tab === 'scenes' && selectedScene && (mobileSceneEditor || sceneEditorOpen)) || tab === 'voice' || tab === 'code'" class="video-studio__panel video-studio__editor" :class="{ 'video-studio__editor--portal': tab === 'scenes' && mobileSceneEditor }" aria-label="Editor do projeto">
           <div v-if="codeControlsOpened" v-show="tab === 'code'" class="video-studio__section">
@@ -4155,6 +4187,22 @@ onBeforeUnmount(() => {
           </component>
 
           <div v-else-if="tab === 'voice'" class="video-studio__section">
+            <header class="video-studio__scene-heading"><h2>Vozes e Locução</h2></header>
+            <div class="video-studio__voice-providers" role="group" aria-label="Provedor de áudio">
+              <q-btn unelevated no-caps icon="mdi-waveform" label="ElevenLabs" :aria-pressed="voiceProvider === 'elevenlabs'" :disable="guarded" @click="voiceProvider = 'elevenlabs'" />
+              <q-btn unelevated no-caps icon="mdi-text-to-speech" label="OpenAI" :aria-pressed="voiceProvider === 'openai'" :disable="guarded" @click="voiceProvider = 'openai'" />
+            </div>
+            <section v-show="voiceProvider === 'elevenlabs'" class="video-studio__section" aria-label="ElevenLabs">
+              <AitoElevenLabsAudio v-if="signedIn" :access="wallet.access" :wallet-id="walletId" :account-id="accountId" :project-id="activeId"
+                :tokens-per-usd="modelTokensPerUsd" :dark="isDark" :allow-credits="useCredits" :save-audio="saveStudioAudio" :disabled="!mayEdit || Boolean(busy)"
+                @busy="remakeBusy = $event; if (!$event) blockedExit = false" @balance="wallet.refreshStatus({ silent: true })"
+                @wallet="showWallet" @use-audio="useClonedNarration" />
+              <div v-else class="video-studio__audio-login">
+                <p>Gere locuções, efeitos sonoros e trilhas. Entre para salvar seus áudios no projeto.</p>
+                <q-btn outline no-caps icon="mdi-login" label="Entrar" @click="showAuth('login')" />
+              </div>
+            </section>
+            <section v-show="voiceProvider === 'openai'" class="video-studio__section" aria-label="OpenAI">
             <AitoVoiceClone v-if="signedIn" ref="voiceCloneEditor" :access="wallet.access" :wallet-id="walletId" :account-id="accountId" :allow-credits="useCredits" :disabled="!mayEdit || Boolean(busy)"
               @busy="remakeBusy = $event; if (!$event) blockedExit = false" @balance="wallet.refreshStatus({ silent: true })" @ready="useClonedNarration" />
             <button v-else type="button" class="video-studio__secondary" @click="showAuth('login')"><q-icon name="mdi-account-voice" /> Clonar Voz</button>
@@ -4177,17 +4225,27 @@ onBeforeUnmount(() => {
               <button v-if="!signedIn" class="video-studio__primary" type="button" @click="showAuth()">Criar conta para usar IA</button>
               <button v-else class="video-studio__primary" type="button" :disabled="!mayEdit || !voice || !narrationText.trim()" @click="makeVoice"><q-spinner v-if="busy === 'voice'" size="19px" /><q-icon v-else name="mdi-waveform" size="19px" /> {{ busy === 'voice' ? 'Gerando…' : 'Gerar locução' }}<span v-if="voiceCost"> · {{ voiceCost }}</span></button>
               <button v-if="selectedVoice?.previewAvailable && !voicePreview" class="video-studio__secondary" type="button" :disabled="Boolean(busy)" @click="makeVoicePreview"><q-spinner v-if="busy === 'sample'" size="18px" /><q-icon v-else name="mdi-volume-high" size="18px" /> {{ busy === 'sample' ? 'Carregando amostra…' : 'Ouvir amostra grátis' }}</button>
-              <input ref="audioInput" type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac,.flac" hidden @change="fileFrom($event, file => { if (file) run('media', () => replaceNarration(file)) })" />
-              <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="audioInput?.click()"><q-icon name="mdi-upload-outline" size="18px" /> Importar áudio</button>
             </div>
             <p v-if="selectedVoice && !selectedVoice.previewAvailable" class="video-studio__hint">A amostra gratuita desta voz ainda está em preparação.</p>
             <p v-if="selectedVoice" class="video-studio__hint">As vozes de locução são geradas por IA.</p>
             <audio v-if="voicePreview" class="video-studio__audio" :src="voicePreview.url" preload="metadata" controls autoplay aria-label="Amostra da voz selecionada" />
+            </section>
+            <section class="video-studio__section video-studio__voice-track" aria-label="Locução do Vídeo Master">
+            <header class="video-studio__scene-heading">
+              <h2>Locução do Vídeo Master</h2>
+              <input ref="audioInput" type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac,.flac" hidden @change="fileFrom($event, file => { if (file) run('media', () => replaceNarration(file)) })" />
+              <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="audioInput?.click()"><q-icon name="mdi-upload-outline" size="18px" /> Importar áudio</button>
+            </header>
             <div v-if="narration" class="video-studio__audio-meta">
               <strong>{{ narration.file.name }}</strong><span class="video-studio__spacer" /><a class="video-studio__icon" :href="narration.url" :download="narration.file.name" aria-label="Baixar locução"><q-icon name="mdi-download-outline" size="20px" /></a><button class="video-studio__icon" type="button" aria-label="Remover locução" :disabled="!mayEdit" @click="removeNarration"><q-icon name="mdi-delete-outline" size="20px" /></button>
             </div>
             <audio v-if="narration" class="video-studio__audio" :src="narration.url" preload="metadata" controls aria-label="Ouvir locução" />
-            <q-btn v-if="narration" outline no-caps icon="mdi-content-save-outline" label="Salvar locução nos Sons" :disable="!mayEdit || Boolean(busy)" @click="saveCurrentNarration" />
+            <div v-if="narration" class="video-studio__actions">
+              <q-btn outline no-caps icon="mdi-content-save-outline" label="Salvar em Sons" :disable="!mayEdit || Boolean(busy)" @click="saveCurrentNarration('sound')" />
+              <q-btn outline no-caps icon="mdi-account-voice" label="Salvar amostra em Vozes" :disable="!mayEdit || Boolean(busy)" @click="saveCurrentNarration('voice')" />
+            </div>
+            <p v-else class="video-studio__hint">Adicione uma locução gerada ou importe um áudio para o Vídeo Master.</p>
+            </section>
           </div>
 
         </section>
@@ -4865,6 +4923,13 @@ onBeforeUnmount(() => {
 .video-studio__cut-sources .q-item__label--caption { color: var(--aito-ai-muted); }
 .video-studio__grid--voice > .video-studio__editor,.video-studio__grid--voice > .video-studio__voice-library { grid-row: 2; }
 .video-studio__voice-library { grid-column:1; display:grid; gap:12px; min-width:0; }
+.video-studio__voice-providers { display:flex; flex-wrap:wrap; gap:8px; }
+.video-studio__voice-providers .q-btn { background:var(--aito-ai-surface); color:var(--aito-ai-text); border:1px solid var(--aito-ai-line); border-radius:10px; }
+.video-studio__voice-providers .q-btn[aria-pressed=true] { color:var(--aito-ai-accent-strong); background:var(--aito-ai-accent-soft); border-color:var(--aito-ai-accent); }
+.video-studio__voice-track { border-top:1px solid var(--aito-ai-line); padding-top:14px; }
+.video-studio__voice-track > header { flex-wrap:wrap; }
+.video-studio__audio-login { display:flex; flex-wrap:wrap; align-items:center; gap:10px; color:var(--aito-ai-muted); }
+.video-studio__audio-login p { margin:0; }
 .video-studio__storyboard { grid-column:1/-1; grid-row:2; min-width:0; }
 .video-studio__grid--code > .video-studio__editor { grid-area: 3 / 1; }
 .video-studio__grid--code > .video-studio__preview--code { grid-area: 3 / 2; border-color: var(--aito-ai-line); background: var(--aito-ai-surface); }

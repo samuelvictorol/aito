@@ -1,7 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cutStudioScene, parseStudioScript, splitStudioClip, studioFrame, studioRenderSize, studioSubtitles, studioTimeline, videoFormats } from '../src/services/aitoiaVideo.js'
-import { cleanSceneScript, parseVideoPlan } from '../src/services/aitoiaVideoPlan.js'
+import { cleanSceneScript, normalizeVoiceReference, parseVideoPlan } from '../src/services/aitoiaVideoPlan.js'
+
+test('generated narration can produce a three-second character sample without relaxing uploaded voice limits', async t => {
+  const original = globalThis.OfflineAudioContext
+  t.after(() => { globalThis.OfflineAudioContext = original })
+  const samples = new Float32Array(96000).fill(.25)
+  globalThis.OfflineAudioContext = class {
+    async decodeAudioData() { return { length: samples.length, numberOfChannels: 1, getChannelData: () => samples } }
+  }
+  const narration = new File(['generated audio'], 'Locução.mp3', { type: 'audio/mpeg' })
+  await assert.rejects(normalizeVoiceReference(narration), /3 segundos/)
+  const sample = await normalizeVoiceReference(narration, { takeSample: true })
+  assert.equal(sample.name, 'Locução.wav')
+  assert.equal(sample.size, 44 + 24000 * 3 * 2)
+  assert.equal(new DataView(await sample.arrayBuffer()).getUint32(40, true), 24000 * 3 * 2)
+})
 
 test('studio timeline switches at boundaries and ends on the final frame', () => {
   const first = { id: 'first', duration: 3 }

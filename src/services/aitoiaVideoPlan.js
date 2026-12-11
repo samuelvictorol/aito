@@ -40,18 +40,21 @@ export function parseVideoPlan(text, componentIds) {
 }
 
 // Normalize short audio to a small, predictable PCM format for the video provider.
-export async function normalizeVoiceReference(file) {
-  if (!file?.size || file.size > maxRawVoiceBytes || file.type && !file.type.startsWith('audio/')) {
-    throw new Error('Escolha um arquivo de áudio de até 5 MB e 3 segundos.')
+export async function normalizeVoiceReference(file, { takeSample = false } = {}) {
+  const maxBytes = takeSample ? 10 * 1024 * 1024 : maxRawVoiceBytes
+  if (!file?.size || file.size > maxBytes || file.type && !file.type.startsWith('audio/')) {
+    throw new Error(takeSample ? 'Escolha um arquivo de áudio de até 10 MB.' : 'Escolha um arquivo de áudio de até 5 MB e 3 segundos.')
   }
   const context = new OfflineAudioContext(1, 1, audioSampleRate)
   let audio
   try { audio = await context.decodeAudioData(await file.arrayBuffer()) }
   catch { throw new Error('O navegador não conseguiu ler este áudio. Tente um arquivo MP3, WAV ou M4A.') }
-  if (!audio.length || audio.length > audioSampleRate * maxAudioSampleSeconds) {
+  const sampleLimit = audioSampleRate * maxAudioSampleSeconds
+  if (!audio.length || !takeSample && audio.length > sampleLimit) {
     throw new Error('Cada voz pode ter até 3 segundos.')
   }
-  const bytes = new ArrayBuffer(44 + audio.length * 2)
+  const length = Math.min(audio.length, sampleLimit)
+  const bytes = new ArrayBuffer(44 + length * 2)
   const header = new DataView(bytes)
   header.setUint32(0, 0x52494646)
   header.setUint32(4, bytes.byteLength - 8, true)
@@ -65,9 +68,9 @@ export async function normalizeVoiceReference(file) {
   header.setUint16(32, 2, true)
   header.setUint16(34, 16, true)
   header.setUint32(36, 0x64617461)
-  header.setUint32(40, bytes.byteLength - 44, true)
+  header.setUint32(40, length * 2, true)
   const channels = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index))
-  for (let index = 0; index < audio.length; index++) {
+  for (let index = 0; index < length; index++) {
     const sample = channels.reduce((sum, channel) => sum + channel[index], 0) / channels.length
     header.setInt16(44 + index * 2, Math.round(Math.max(-1, Math.min(1, sample)) * 32767), true)
   }

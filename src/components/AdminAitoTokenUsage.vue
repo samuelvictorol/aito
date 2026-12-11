@@ -54,11 +54,12 @@ const sourceLabels = {
   admin_aitoia: 'AitoIA · Admin',
   unknown: 'Origem não identificada',
 }
-const providerLabels = { openai: 'OpenAI', higgsfield: 'Higgsfield', aito: 'Motor Aito' }
-const providerIcons = { openai: 'mdi-message-text-outline', higgsfield: 'mdi-movie-open-play-outline', aito: 'mdi-download-circle-outline' }
-const providerBalanceKeys = { openai: 'openaiBalanceUsdCents', higgsfield: 'higgsfieldBalanceUsdCents' }
+const providerLabels = { openai: 'OpenAI', higgsfield: 'Higgsfield', elevenlabs: 'ElevenLabs', aito: 'Motor Aito' }
+const providerIcons = { openai: 'mdi-message-text-outline', higgsfield: 'mdi-movie-open-play-outline', elevenlabs: 'mdi-waveform', aito: 'mdi-download-circle-outline' }
+const providerBalanceKeys = { openai: 'openaiBalanceUsdCents', higgsfield: 'higgsfieldBalanceUsdCents', elevenlabs: 'elevenlabsBalanceUsdCents' }
 const logStates = { applied: 'Concluída', reserved: 'Em processamento', released: 'Reserva liberada', reconciliation: 'Conciliação pendente' }
-const featureLabels = { aitoia_video_remake: 'Refazer vídeos · Geração', aitoia_video_remake_plan: 'Refazer vídeos · Preparação', aitoia_marketing_prompt: 'Marketing · Otimização de prompt', aitoia_marketing_metadata: 'Marketing · Remover tags de IA', insta_downloader: 'Baixar Reels', whatsapp_stickers: 'Figurinhas do WhatsApp' }
+const featureLabels = { aitoia_video_remake: 'Refazer vídeos · Geração', aitoia_video_remake_plan: 'Refazer vídeos · Preparação', aitoia_marketing_prompt: 'Marketing · Otimização de prompt', aitoia_marketing_metadata: 'Marketing · Remover tags de IA', insta_downloader: 'Baixar Reels', whatsapp_stickers: 'Figurinhas do WhatsApp', aitoia_elevenlabs: 'Estúdio · ElevenLabs' }
+const elevenlabsOperations = { tts: 'Texto para locução', sound_effects: 'Efeitos sonoros', music: 'Música', voice_clone: 'Clonagem de voz', video_generation: 'Geração de vídeo', elevenlabs_video: 'Geração de vídeo' }
 const stateColors = { applied: 'teal-3', reserved: 'blue-3', released: 'grey-4', reconciliation: 'amber-4' }
 const optionList = labels => Object.entries(labels).map(([value, label]) => ({ label, value }))
 const sourceOptions = optionList(sourceLabels)
@@ -104,7 +105,7 @@ async function loadPromotions(offset = 0) {
   }
 }
 const reportRevision = ref(0)
-const fundingDraft = reactive({ openai: undefined, higgsfield: undefined })
+const fundingDraft = reactive({ openai: undefined, higgsfield: undefined, elevenlabs: undefined })
 const higgsfieldObservedAt = ref('')
 const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const savingFunding = ref('')
@@ -159,7 +160,7 @@ function usdCents(value) {
   return /^\d+(?:[.,]\d{1,2})?$/.test(raw) ? Math.round(Number(raw.replace(',', '.')) * 100) : NaN
 }
 const formatEvent = value => value && Number.isFinite(Date.parse(value)) ? eventDate.format(new Date(value)) : '—'
-const mediaUnits = { video: ['vídeo', 'vídeos'], image: ['imagem', 'imagens'], second: ['segundo', 'segundos'], audio: ['áudio', 'áudios'], character: ['caractere', 'caracteres'], sticker: ['figurinha', 'figurinhas'] }
+const mediaUnits = { video: ['vídeo', 'vídeos'], image: ['imagem', 'imagens'], second: ['segundo', 'segundos'], audio: ['áudio', 'áudios'], voice: ['voz', 'vozes'], character: ['caractere', 'caracteres'], sticker: ['figurinha', 'figurinhas'] }
 function formatProviderUsage(row) {
   const labels = mediaUnits[row.unit]
   if (labels && Number.isFinite(row.quantity)) return `${numbers.format(row.quantity)} ${labels[row.quantity === 1 ? 0 : 1]}`
@@ -258,6 +259,7 @@ const simulatedMultiplier = computed(() => ({
   openai: funding.value?.multiplier,
   codex: funding.value?.codexMultiplier,
   higgsfield: funding.value?.higgsfieldMultiplier,
+  elevenlabs: funding.value?.elevenlabsMultiplier,
 })[simulatedTariff.value])
 const simulatedCharge = computed(() => Number.isFinite(simulatedMultiplier.value)
   ? Math.round(simulatedCents.value * simulatedMultiplier.value * 10000) / 10000 : null)
@@ -274,7 +276,7 @@ const selectedDetails = computed(() => {
   return [
     { label: 'Requisição', value: requestReference(row) },
     { label: 'Figurinha', value: row.feature === 'whatsapp_stickers' && (row.operation === 'sticker_creation_audio' ? 'Com áudio' : 'Sem áudio') },
-    { label: 'ID da operação', value: row.operation !== requestReference(row) && row.operation },
+    { label: 'Operação', value: row.provider === 'elevenlabs' ? elevenlabsOperations[row.operation] || row.operation : row.operation !== requestReference(row) && row.operation },
     { label: 'ID do registro', value: row._id !== requestReference(row) && row._id },
     { label: 'Origem', value: sourceName(row.source) },
     { label: 'Conta ou projeto', value: subject(row) },
@@ -667,7 +669,7 @@ onBeforeUnmount(() => {
             <div><dt>Saldo estimado pela Aito</dt><dd>{{ hasReference(row) && Number.isFinite(row.estimatedBalanceUsdCents) ? money(row.estimatedBalanceUsdCents, balanceDollars) : 'Indisponível' }}</dd></div>
             <div v-if="row.alertThresholdUsdCents != null"><dt>Limite de alerta</dt><dd>{{ money(row.alertThresholdUsdCents, balanceDollars) }}</dd></div>
           </dl>
-          <small v-if="row.balanceSource === 'credential_changed'" class="text-amber-3">A chave da Higgsfield mudou. Confira o saldo da organização no console e registre uma nova referência.</small>
+          <small v-if="row.balanceSource === 'credential_changed'" class="text-amber-3">A chave de {{ providerName(row.provider) }} mudou. Confira o saldo da organização no console e registre uma nova referência.</small>
           <small v-if="row.unpricedLocalCount > 0" class="text-amber-3">{{ numbers.format(row.unpricedLocalCount) }} {{ row.unpricedLocalCount === 1 ? 'operação sem custo conhecido' : 'operações sem custo conhecido' }} após a referência. Consulte o saldo do provedor e registre uma nova referência para retomar a estimativa.</small>
           <small v-if="row.crossingReferenceCount > 0">{{ money(row.crossingReferenceUsdCents) }} correspondem a pedidos enviados antes da referência e liquidados depois. A estimativa desconta esse valor por precaução. Confira no extrato se ele já estava incluído no saldo informado.</small>
           <div v-if="hasReference(row) && (row.prepaidReservedCount > 0 || row.prepaidSettledCount > 0)" class="token-usage__reconciled">

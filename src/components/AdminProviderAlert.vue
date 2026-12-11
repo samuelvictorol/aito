@@ -7,7 +7,7 @@ const state = ref(null)
 const refreshFailed = ref(false)
 const critical = computed(() => state.value?.severity === 'critical')
 const affected = computed(() => state.value?.providers?.filter(provider => provider.severity !== 'normal') || [])
-const accountNames = { openai: 'OpenAI', higgsfield: 'Higgsfield' }
+const accountNames = { openai: 'OpenAI', higgsfield: 'Higgsfield', elevenlabs: 'ElevenLabs' }
 let poll
 let pending
 
