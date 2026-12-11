@@ -72,11 +72,12 @@ async function openLink(hash) {
 
 async function buy() {
   const current = session
-  if (buying.value || !offers.value?.checkoutConfigured || !selected.value) return
+  const plan = offers.value?.plans.find(item => item.usdCents === selected.value)
+  if (buying.value || !offers.value?.checkoutConfigured || !plan) return
   buying.value = true
   error.value = ''
   try {
-    const result = await call(current, 'checkout', { usdCents: selected.value, ...tiktokPixel.attribution() })
+    const result = await call(current, 'checkout', { usdCents: plan.usdCents, expectedBrlCents: plan.brlCents, ...tiktokPixel.attribution() })
     if (session !== current) return
     const url = safeReceiptUrl(result?.url)
     if (!url || !result?.orderNsu) throw new Error('O link de pagamento não está disponível.')
@@ -85,6 +86,14 @@ async function buy() {
     try { if (current.storageKey) sessionStorage.setItem(current.storageKey, result.orderNsu) } catch { /* Optional. */ }
     if (!openPaymentCheckout(url)) throw new Error('O link de pagamento não está disponível.')
   } catch (cause) {
+    if (session === current && cause.response?.data?.code === 'AITO_RECHARGE_QUOTE_CHANGED') {
+      try {
+        const data = await call(current, 'offers')
+        if (session === current) {
+          offers.value = data          selected.value = data.plans.find(item => item.usdCents === plan.usdCents)?.usdCents ?? data.plans[0]?.usdCents ?? null
+        }
+      } catch { /* The original warning remains visible until the next attempt. */ }
+    }
     if (session === current) error.value = cause.response?.data?.message
       || (cause.code === 'ERR_NETWORK' ? 'Não foi possível gerar o pagamento.' : cause.message)
       || 'Não foi possível gerar o pagamento.'

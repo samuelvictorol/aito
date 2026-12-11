@@ -33,18 +33,12 @@ const exchange = reactive({ rate: null, autoRefresh: true })
 const config = reactive({ model: 'gpt-6.1-sol', effort: 'medium', speed: 'standard' })
 const multipliers = reactive({ multiplier: null, higgsfieldMultiplier: null, codexMultiplier: null, elevenlabsMultiplier: null })
 const alerts = reactive({ alertsEnabled: false, alertEmail: '', alertPhone: '', openaiLimit: null, higgsfieldLimit: null, elevenlabsLimit: null })
-const elevenlabsRates = reactive({ elevenlabsVeoFastUsdPerSecond: null, elevenlabsVeoUsdPerSecond: null, elevenlabsCloneUsdCost: null })
+const elevenlabsCloneUsdCost = ref(null)
 const elevenlabsCommercialEnabled = ref(false)
-const elevenlabsMusicCommercialEnabled = ref(false)
-const elevenlabsRateFields = [
-  { key: 'elevenlabsVeoFastUsdPerSecond', label: 'Veo 3.1 Fast · custo por segundo', suffix: '/s' },
-  { key: 'elevenlabsVeoUsdPerSecond', label: 'Veo 3.1 · custo por segundo', suffix: '/s' },
-  { key: 'elevenlabsCloneUsdCost', label: 'Custo por cadastro de voz', suffix: '/voz' },
-]
 const providerSettings = [
   { name: 'OpenAI', feature: 'Chat AitoIA, imagens, locução e outras ferramentas OpenAI', icon: 'mdi-message-text-outline', multiplier: 'multiplier', limit: 'openaiLimit' },
   { name: 'Higgsfield', feature: 'Estúdio de vídeo e vídeo no chat', icon: 'mdi-movie-open-play-outline', multiplier: 'higgsfieldMultiplier', limit: 'higgsfieldLimit' },
-  { name: 'ElevenLabs', feature: 'Vozes, áudio e geração de mídia', icon: 'mdi-waveform', multiplier: 'elevenlabsMultiplier', min: 1.01, limit: 'elevenlabsLimit' },
+  { name: 'ElevenLabs', feature: 'Locução, clonagem instantânea de voz e efeitos sonoros', icon: 'mdi-waveform', multiplier: 'elevenlabsMultiplier', min: 1.01, limit: 'elevenlabsLimit' },
 ]
 const billingModes = [
   ...providerSettings,
@@ -84,7 +78,7 @@ function parseProviderCost(value) {
   const amount = Number(raw.replace(',', '.'))
   return amount >= 0.000001 && amount <= 1000 ? amount : NaN
 }
-const validElevenLabsCosts = computed(() => Object.values(elevenlabsRates).every(value => !Number.isNaN(parseProviderCost(value))))
+const validElevenLabsCosts = computed(() => !Number.isNaN(parseProviderCost(elevenlabsCloneUsdCost.value)))
 function validAlertLimit(value) {
   const amount = parseMultiplier(value)
   return amount >= 0 && amount <= 1000000
@@ -220,9 +214,8 @@ async function loadBilling() {
 
 function setMultipliers(data) {
   for (const { multiplier } of billingModes) multipliers[multiplier] = data[multiplier]
-  for (const { key } of elevenlabsRateFields) elevenlabsRates[key] = data[key] ?? null
+  elevenlabsCloneUsdCost.value = data.elevenlabsCloneUsdCost ?? null
   elevenlabsCommercialEnabled.value = data.elevenlabsCommercialEnabled === true
-  elevenlabsMusicCommercialEnabled.value = data.elevenlabsMusicCommercialEnabled === true
 }
 
 function setAlerts(data) {
@@ -240,9 +233,8 @@ async function saveMultiplier() {
   billingError.value = ''
   try {
     const changes = Object.fromEntries(Object.entries(multipliers).map(([key, value]) => [key, parseMultiplier(value)]))
-    for (const { key } of elevenlabsRateFields) changes[key] = parseProviderCost(elevenlabsRates[key])
+    changes.elevenlabsCloneUsdCost = parseProviderCost(elevenlabsCloneUsdCost.value)
     changes.elevenlabsCommercialEnabled = elevenlabsCommercialEnabled.value
-    changes.elevenlabsMusicCommercialEnabled = elevenlabsMusicCommercialEnabled.value
     await saveFinancial(`${root}/billing`, changes, setMultipliers, 'Configuração de cobrança atualizada.')
   } catch (error) {
     notify(error, 'Não foi possível salvar os multiplicadores.')
@@ -444,12 +436,9 @@ onBeforeUnmount(() => { currentLoad?.abort(); modelLoad?.abort(); billingLoad?.a
             <q-toggle v-model="elevenlabsCommercialEnabled" dark color="teal-4" label="Plano da ElevenLabs habilitado para uso comercial"
               :disable="!billingLoaded || billingLoading || editing.billing" />
             <small>Ative após confirmar que o plano contratado permite oferecer essas gerações na Aito.</small>
-            <q-toggle v-model="elevenlabsMusicCommercialEnabled" dark color="teal-4" label="Aito autorizada a oferecer música da ElevenLabs a terceiros"
-              :disable="!billingLoaded || billingLoading || editing.billing || !elevenlabsCommercialEnabled" />
-            <small>Habilite após receber a autorização da ElevenLabs para oferecer esse recurso aos clientes.</small>
-            <small>Informe o custo do provedor para vídeo 720p com áudio ou cadastro de voz. A Aito aplica o multiplicador acima a esses valores.</small>
-            <q-input v-for="rate in elevenlabsRateFields" :key="rate.key" v-model="elevenlabsRates[rate.key]" dark dense outlined
-              inputmode="decimal" prefix="US$" :suffix="rate.suffix" :label="rate.label" :disable="!billingLoaded || billingLoading || editing.billing"
+            <small>Informe o custo estimado por cadastro de voz. A Aito aplica o multiplicador acima a esse valor.</small>
+            <q-input v-model="elevenlabsCloneUsdCost" dark dense outlined
+              inputmode="decimal" prefix="US$" suffix="/voz" label="Custo por cadastro de voz" :disable="!billingLoaded || billingLoading || editing.billing"
               :rules="[value => !Number.isNaN(parseProviderCost(value)) || 'Informe um custo positivo com até seis casas decimais ou deixe em branco.']" hide-bottom-space />
           </template>
         </div>

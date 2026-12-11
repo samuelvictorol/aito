@@ -626,12 +626,13 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     if (adminMode.value || checkoutBusy.value) return
     const epoch = sessionEpoch
     const id = walletId.value
+    const expectedBrlCents = couponQuote?.brlCents ?? plan.brlCents
     checkoutBusy.value = true
     walletError.value = ''
     paymentNotice.value = ''
     try {
-      const { data } = await generationApi.post('/aitoia/checkout', { usdCents: plan.usdCents, walletId: id, ...tiktokPixel.attribution(),
-        ...(couponQuote ? { couponCode: couponQuote.couponCode, expectedBrlCents: couponQuote.brlCents } : {}) })
+      const { data } = await generationApi.post('/aitoia/checkout', { usdCents: plan.usdCents, walletId: id, expectedBrlCents,
+        ...tiktokPixel.attribution(), ...(couponQuote && { couponCode: couponQuote.couponCode }) })
       if (sessionEpoch !== epoch || walletId.value !== id) return
       const order = data.data
       const url = checkoutLink(order?.url)
@@ -644,7 +645,12 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
       loadHistory()
       return true
     } catch (cause) {
-      if (sessionEpoch === epoch) walletError.value = errorMessage(cause, 'Não foi possível preparar o pagamento. Tente novamente.')
+      if (sessionEpoch === epoch && walletId.value === id) {
+        if (cause.response?.data?.code === 'AITO_RECHARGE_QUOTE_CHANGED') await refreshStatus({ silent: true })
+        if (sessionEpoch === epoch && walletId.value === id) {
+          walletError.value = errorMessage(cause, 'Não foi possível preparar o pagamento. Tente novamente.')
+        }
+      }
       return false
     } finally {
       if (sessionEpoch === epoch) checkoutBusy.value = false

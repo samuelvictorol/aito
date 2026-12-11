@@ -11,9 +11,15 @@ test('customer wallet uses server quote and saved coupon exclusively on recharge
   assert.match(wallet, /access\.post\('\/aitoia\/checkout\/quote'/)
   assert.match(wallet, /couponNeedsValidation/)
   assert.match(wallet, /checkout\(selected\.value, usedQuote\)/)
-  assert.match(state, /expectedBrlCents: couponQuote\.brlCents/)
+  assert.match(state, /const expectedBrlCents = couponQuote\?\.brlCents \?\? plan\.brlCents/)
+  assert.match(state, /post\('\/aitoia\/checkout', \{[^\n]+expectedBrlCents/)
   assert.doesNotMatch(await read('components/KitProductCart.vue'), /KitCouponInput|couponCode/)
   assert.doesNotMatch(await read('pages/CoursePreviewPage.vue'), /couponCode|validateCoupon|isAffiliate/)
+})
+test('project recharge submits the displayed total and refreshes it when the quote changes', async () => {
+  const project = await read('pages/ProjectRechargePage.vue')
+  assert.match(project, /'checkout', \{[^\n]+expectedBrlCents: plan\.brlCents/)
+  assert.match(project, /AITO_RECHARGE_QUOTE_CHANGED[\s\S]*?call\(current, 'offers'\)/)
 })
 test('affiliate landing uses official contacts and a dynamic approved video slot, without signup', async () => {
   const landing = await read('pages/AitoAffiliateLandingPage.vue')
