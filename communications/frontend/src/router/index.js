@@ -6,6 +6,10 @@ import { refreshAccessToken } from '../services/auth-refresh.js'
 import { routeAllowed, firstAllowed } from '../services/access.js'
 import { installRouteLoading } from '../services/route-loading.js'
 import { prototypeDestination } from '../services/prototype-mode.js'
+import { isAitoZapAdminPreview } from '../services/embedded-host.js'
+
+const aitozapPreview = isAitoZapAdminPreview()
+const whatsAppChats = () => import('../modules/whatsapp-web/pages/ChatsPage.vue')
 
 const routes = [
   {path:'/system-events',name:'system-events',component:()=>import('../components/SystemEventsConsole.vue'),meta:{requiresAuth:true}},
@@ -50,7 +54,8 @@ const routes = [
     component: () => import('../layouts/MainLayout.vue'),
     meta: { requiresAuth: true },
     children: [
-      { path: '', name: 'home', component: () => import('../pages/HomePage.vue') },
+      { path: '', name: 'home', component: aitozapPreview ? () => import('../pages/AiAgentPage.vue') : () => import('../pages/HomePage.vue') },
+      { path: 'settings', name: 'settings', component: () => import('../pages/HomePage.vue') },
       { path: 'colaborador', name: 'collaborator-home', component: () => import('../pages/CollaboratorHomePage.vue') },
       { path: 'app-mobile', alias: ['/app', '/mobile-app'], name: 'app-mobile', component: () => import('../pages/MobileAppPage.vue'), meta: { appMobile: true } },
       { path: 'app-mobile/web', name: 'app-mobile-web', component: () => import('../pages/MobileAppPage.vue'), props: { channel: 'web' }, meta: { appMobile: true, whatsappWebChat: true } },
@@ -76,14 +81,14 @@ const routes = [
         path: 'whatsapp-web',
         component: () => import('../modules/whatsapp-web/WorkspaceLayout.vue'),
         children: [
-          { path: '', name: 'whatsapp-web', component: () => import('../modules/whatsapp-web/pages/ChatsPage.vue'), meta: { whatsappWebChat: true } },
-          { path: 'chats', name: 'whatsapp-web-chats', redirect: (to) => ({ name: 'whatsapp-web', query: to.query }), meta: { whatsappWebChat: true } },
+          { path: '', name: 'whatsapp-web', component: whatsAppChats, meta: { whatsappWebChat: true } },
+          { path: 'chats', name: 'whatsapp-web-chats', component: whatsAppChats, meta: { whatsappWebChat: true } },
           { path: 'connection', name: 'whatsapp-web-connection', component: () => import('../modules/whatsapp-web/pages/HomePage.vue') },
           { path: 'flows', name: 'whatsapp-web-flows', component: () => import('../modules/whatsapp-web/pages/FlowsPage.vue') },
           { path: 'flows/:id', name: 'whatsapp-web-flow-builder', component: () => import('../modules/whatsapp-web/pages/FlowBuilderPage.vue') },
           { path: 'native-flows', name: 'whatsapp-web-native-flows', component: () => import('../modules/whatsapp-web/pages/NativeFlowsPage.vue') },
           { path: 'contacts', name: 'whatsapp-web-contacts', component: () => import('../modules/whatsapp-web/pages/ContactsPage.vue') },
-          { path: 'colaboradores', name: 'whatsapp-web-collaborators', redirect: { name: 'collaborators' } },
+          { path: 'colaboradores', name: 'whatsapp-web-collaborators', component: () => import('../pages/CollaboratorsPage.vue') },
           { path: 'catalog', name: 'whatsapp-web-catalog', component: () => import('../modules/whatsapp-web/pages/CatalogPage.vue') },
           { path: 'files', name: 'whatsapp-web-assets', component: () => import('../modules/whatsapp-web/pages/AssetsPage.vue') },
           { path: 'integrations', name: 'whatsapp-web-integrations', component: () => import('../modules/whatsapp-web/pages/IntegrationsPage.vue') },
@@ -148,7 +153,7 @@ router.beforeEach(async (to, from) => {
     await app.fetchStatus()
     if (!app.isChannelEnabled(to.meta.channel)) {
       if (auth.isCollaborator) return '/colaborador'
-      return { name: 'home', query: { unavailable: to.meta.channel } }
+      return { name: aitozapPreview ? 'settings' : 'home', query: { unavailable: to.meta.channel } }
     }
   }
 
@@ -157,7 +162,7 @@ router.beforeEach(async (to, from) => {
     await app.fetchStatus()
     if (!app.canAccessInvites) {
       if (auth.isCollaborator) return '/colaborador'
-      return { name: 'home', query: { unavailable: 'invites' } }
+      return { name: aitozapPreview ? 'settings' : 'home', query: { unavailable: 'invites' } }
     }
   }
 })

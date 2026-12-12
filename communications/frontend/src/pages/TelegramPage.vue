@@ -47,8 +47,8 @@ export function normalizeTelegramWebhookActivity(logs = [], events = []) {
       action: `webhook.${event.kind || 'event'}`,
       createdAt: event.at || event.createdAt,
       message: event.kind === 'menu_callback'
-        ? 'O Telegram entregou uma interação de menu ao Notify Flow.'
-        : 'O Telegram entregou uma atualização ao Notify Flow.',
+        ? 'O Telegram entregou uma interação de menu ao AitoZap.'
+        : 'O Telegram entregou uma atualização ao AitoZap.',
       raw: event,
     })),
     ...logs.map((log) => ({

@@ -27,7 +27,7 @@ describe('public loading brand cache',()=>{
   it('ignores stale cache and tolerates unavailable browser storage',async()=>{
     values.set(KEY,JSON.stringify({version:1,savedAt:Date.now()-31*86400000,branding:{appName:'Vencido'}}))
     const {useWhiteLabel,applyBranding}=await import('../src/services/whitelabel.js')
-    expect(useWhiteLabel().branding.appName).toBe('Notify Flow')
+    expect(useWhiteLabel().branding.appName).toBe('AitoZap')
     vi.stubGlobal('localStorage',{setItem:()=>{throw Error('blocked')}})
     expect(()=>applyBranding({appName:'Funciona'})).not.toThrow();expect(useWhiteLabel().branding.appName).toBe('Funciona')
   })

@@ -41,10 +41,18 @@ test('each labeled landing slot is wired to a unique public monitor', async () =
     'pages/AitoTokensPage.vue', 'pages/AitoLearnLaunchPage.vue', 'pages/AitoCodexLandingPage.vue', 'pages/AitoAffiliateLandingPage.vue',
     'components/AitoCodexInstallVideo.vue', 'data/aitoHelp.js']
   const sources = (await Promise.all(files.map(file => readFile(new URL('../src/' + file, import.meta.url), 'utf8')))).join('\n')
-  const ids = landingVideoPages.flatMap(page => page.slots.map(slot => slot.id))
+  const ids = landingVideoPages.filter(page => !page.path.startsWith('/admin/')).flatMap(page => page.slots.map(slot => slot.id))
   assert.equal(ids.length, new Set(ids).size)
   for (const id of ids) assert.equal(sources.split(id).length - 1, 1, id)
 })
+
+test('the AitoZap admin video slot points to the embedded monitor', async () => {
+  const page = landingVideoPages.find(item => item.path === '/admin/comunicacao');
+  assert.deepEqual(page?.slots.map(({ id, anchor }) => ({ id, anchor })), [{ id: 'aitozap-home', anchor: 'apresentacao' }]);
+  const workspace = await readFile(new URL('../communications/frontend/src/pages/AiAgentPage.vue', import.meta.url), 'utf8');
+  assert.match(workspace, /aitozap-home/);
+  assert.match(workspace, /id="apresentacao"/);
+});
 
 test('each help guide and index has an independent admin video slot above its heading', async () => {
   const help = await readFile(new URL('../src/pages/AitoHelpPage.vue', import.meta.url), 'utf8')

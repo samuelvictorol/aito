@@ -1883,7 +1883,7 @@ defineExpose({ refresh: loadData })
                 {{ webhookProviderErrorInfo(selectedWebhookEvent).details || unsupportedWebhookMessageInfo(selectedWebhookEvent).details }}
               </div>
               <div v-if="unsupportedWebhookMessageInfo(selectedWebhookEvent).unsupported" class="unsupported-message-banner__details">
-                O Notify Flow preserva e exibe exatamente o diagnóstico recebido. Se a Meta não incluir o texto ou o código de verificação no payload, esse conteúdo não pode ser reconstruído pela aplicação.
+                O AitoZap preserva e exibe exatamente o diagnóstico recebido. Se a Meta não incluir o texto ou o código de verificação no payload, esse conteúdo não pode ser reconstruído pela aplicação.
               </div>
             </q-banner>
 

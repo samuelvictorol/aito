@@ -718,7 +718,7 @@ onMounted(async () => {
       <q-card class="dialog-card dialog-card--compact">
         <q-card-section>
           <div class="row items-center q-gutter-sm"><q-icon name="security" color="warning" size="28px" /><div class="text-h6">Copie o token agora</div></div>
-          <p class="text-grey-8">Por segurança, o Notify Flow não mostrará este segredo novamente.</p>
+          <p class="text-grey-8">Por segurança, o AitoZap não mostrará este segredo novamente.</p>
           <q-input :model-value="revealedToken" outlined readonly type="textarea" autogrow class="token-secret">
             <template #append><q-btn flat round icon="content_copy" @click="copyToken" /></template>
           </q-input>

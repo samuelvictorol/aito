@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { communicationHostTarget, installedAppContext } from '../src/services/embedded-host.js'
+import { communicationHostTarget, installedAppContext, isAitoZapAdminPreview } from '../src/services/embedded-host.js'
+import { createAppNavigation } from '../src/services/app-navigation.js'
 
 describe('installed AitoSoftwares communication host', () => {
+  it('enables the unified AitoZap navigation only inside the same-origin administrative host', () => {
+    const parent = { location: { origin: 'https://aitoia.app', pathname: '/admin/comunicacao/whatsapp-web/settings' } }
+    const view = { parent, location: { origin: 'https://aitoia.app' } }
+    expect(isAitoZapAdminPreview(view)).toBe(true)
+    expect(isAitoZapAdminPreview({ ...view, location: { origin: 'https://elsewhere.example' } })).toBe(false)
+    expect(isAitoZapAdminPreview({ ...view, parent: { location: { ...parent.location, pathname: '/whatsapp-solucoes' } } })).toBe(false)
+    expect(isAitoZapAdminPreview({ ...view, get parent() { throw Error('SecurityError') } })).toBe(false)
+    const items = createAppNavigation({ aitozapPreview: true })
+    expect(items[0]).toMatchObject({ label: 'Início', to: '/' })
+    expect(items.find(item => item.key === 'home').children[0].to).toBe('/settings')
+    expect(items.find(item => item.key === 'whatsapp').children.map(item => item.to)).toEqual(expect.arrayContaining([
+      '/whatsapp-web', '/whatsapp-web/connection', '/whatsapp-web/flows', '/whatsapp-web/settings', '/whatsapp-web/colaboradores',
+    ]))
+    expect(createAppNavigation()[0].children[0].to).toBe('/')
+  })
   it('recovers legacy direct launches without dropping a deep conversation link', () => {
     expect(communicationHostTarget('/comunicacao/app/app-mobile/web?chatId=example#latest'))
       .toBe('/admin/comunicacao/app-mobile/web?chatId=example#latest')

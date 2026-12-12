@@ -1,3 +1,5 @@
+import { DEFAULT_WHATSAPP_PERMISSION_COMMAND } from './whatsapp.js'
+
 export const PUBLIC_LEGAL_TYPES = Object.freeze([
   Object.freeze({ type: 'terms_of_use', title: 'Termos de Uso' }),
   Object.freeze({ type: 'terms_of_service', title: 'Termos de Serviço' }),
@@ -53,13 +55,13 @@ export function inviteChannelPresentation(type) {
   }
 }
 
-export function buildWhatsappInviteUrl(phoneNumber, permissionCommand = '/notify-me') {
+export function buildWhatsappInviteUrl(phoneNumber, permissionCommand = DEFAULT_WHATSAPP_PERMISSION_COMMAND) {
   const phone = normalizeWhatsappDisplayPhone(phoneNumber)
-  const command = String(permissionCommand || '/notify-me').trim() || '/notify-me'
+  const command = String(permissionCommand || DEFAULT_WHATSAPP_PERMISSION_COMMAND).trim() || DEFAULT_WHATSAPP_PERMISSION_COMMAND
   return `https://wa.me/${phone}?text=${encodeURIComponent(command)}`
 }
 
-export function telegramStartPayload(command = '/notify-me') {
+export function telegramStartPayload(command = DEFAULT_WHATSAPP_PERMISSION_COMMAND) {
   const payload = String(command || '')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -68,10 +70,10 @@ export function telegramStartPayload(command = '/notify-me') {
     .replace(/[^A-Za-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 64)
-  return payload || 'notify-me'
+  return payload || DEFAULT_WHATSAPP_PERMISSION_COMMAND.slice(1)
 }
 
-export function buildTelegramInviteUrl(username, permissionCommand = '/notify-me') {
+export function buildTelegramInviteUrl(username, permissionCommand = DEFAULT_WHATSAPP_PERMISSION_COMMAND) {
   const cleanUsername = String(username || '').trim().replace(/^@/, '')
   if (!/^[a-zA-Z0-9_]{5,32}$/.test(cleanUsername)) return ''
   return `https://t.me/${cleanUsername}?start=${encodeURIComponent(telegramStartPayload(permissionCommand))}`

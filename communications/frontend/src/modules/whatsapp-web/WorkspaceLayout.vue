@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { inPrototype, prototypeAuth } from '../../services/prototype-runtime.js'
 import { routeAllowed } from '../../services/access.js'
+import { isAitoZapAdminPreview } from '../../services/embedded-host.js'
 import { whatsappWebNavigation as navigation } from './navigation.js'
 import { vGrabScroll } from '../../services/grab-scroll.js'
 import ChatsPage from './pages/ChatsPage.vue'
@@ -16,6 +17,7 @@ import '@vue-flow/core/dist/theme-default.css'
 
 const props = defineProps({ collaboratorOnly: Boolean, inboxOnly: Boolean, previewPage: [Object, Function], previewVisited: { type: Array, default: () => [] } })
 const route = useRoute()
+const sharedMenu = isAitoZapAdminPreview()
 const webBase = inPrototype() ? '/prototype/whatsapp-web' : '/whatsapp-web'
 if (inPrototype()) currentUser.value = prototypeAuth.user
 const webVisited = item => props.previewVisited.includes('whatsapp-web' + item.path)
@@ -91,7 +93,7 @@ onBeforeUnmount(() => {
   <section ref="workspace" class="whatsapp-web-workspace web-workspace--unified" :class="{ 'web-workspace--chat': chatView, 'web-workspace--conversation': conversationSelected, 'web-workspace--standalone': collaboratorOnly }">
     <header class="web-workspace-header">
       <WhiteLabelBrand v-if="collaboratorOnly" compact />
-      <div><h1>{{ collaboratorOnly ? 'Central de atendimento' : 'WhatsApp Web' }}</h1><p>{{ collaboratorOnly ? (currentUser?.nick || currentUser?.name || 'Acesso da equipe') : 'Conversas, equipe e automações em um só lugar' }}</p></div>
+      <div><h1>{{ collaboratorOnly ? 'Central de atendimento' : 'WhatsApp Web' }}</h1><p v-if="!sharedMenu">{{ collaboratorOnly ? (currentUser?.nick || currentUser?.name || 'Acesso da equipe') : 'Conversas, equipe e automações em um só lugar' }}</p></div>
       <span :class="['status-chip', { warn: !connected }]"><i class="status-dot"></i>{{ connected ? 'Sessão conectada' : 'Sessão desconectada' }}</span>
     </header>
     <p v-if="!ready" class="card empty" role="status">Carregando canal…</p>
@@ -105,7 +107,7 @@ onBeforeUnmount(() => {
     <template v-else>
       <aside v-if="!licenseActive" class="card web-license-notice" role="status"><strong>Canal aguardando ativação</strong><p>Ative a licença do WhatsApp Web nas configurações da instalação para conectar o aparelho e usar as automações.</p></aside>
       <div v-if="collaboratorOnly" class="web-collaborator-session"><span>{{ currentUser.nick || currentUser.name }}</span><button class="btn secondary" @click="logout">Sair do atendimento</button></div>
-      <nav v-if="!collaboratorOnly && visibleNavigation.length" v-grab-scroll class="workspace-tabs" aria-label="Áreas do WhatsApp Web">
+      <nav v-if="!sharedMenu && !collaboratorOnly && visibleNavigation.length" v-grab-scroll class="workspace-tabs" aria-label="Áreas do WhatsApp Web">
         <RouterLink v-for="item in visibleNavigation" :key="item.path" :to="`${webBase}${item.path}`" active-class="" exact-active-class="tab-active" :class="{ 'tab-active': item.path === '/flows' && route.path.startsWith(webBase+'/flows') }"><span class="material-icons" aria-hidden="true">{{ item.icon }}</span><span>{{ item.label }}</span><q-icon v-if="webVisited(item)" name="check" size="13px" color="teal"/></RouterLink>
       </nav>
       <main class="workspace-content"><component :is="previewPage" v-if="previewPage"/><ChatsPage v-else-if="inboxOnly || collaboratorOnly"/><RouterView v-else /></main>

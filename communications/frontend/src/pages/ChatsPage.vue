@@ -1157,7 +1157,7 @@ function deleteStoredMessage(item) {
   const conversationId = cloudConversationId(selected.value)
   const messageId = item.id || item._id
   if (!conversationId || !messageId) return
-  $q.dialog({ title: 'Apagar mensagem do painel?', message: 'A mensagem será removida do NotifyFlow para a equipe. Ela continuará no WhatsApp dos participantes.',
+  $q.dialog({ title: 'Apagar mensagem do painel?', message: 'A mensagem será removida do AitoZap para a equipe. Ela continuará no WhatsApp dos participantes.',
     cancel: { flat: true, label: 'Cancelar' }, ok: { color: 'negative', label: 'Apagar do painel' }, persistent: true }).onOk(async () => {
     try {
       await http.delete(`/conversations/${conversationId}/messages/${messageId}`)
@@ -1323,7 +1323,7 @@ onBeforeUnmount(() => {
           tooltip="Entenda o histórico oficial"
           :text="[
             'A Cloud API não oferece uma importação retroativa das conversas do aplicativo WhatsApp. Esta caixa de entrada começa a ser formada pelos webhooks recebidos depois da configuração.',
-            'As mensagens enviadas pelo Notify Flow também são armazenadas aqui. O WebSocket atualiza a tela em tempo real, enquanto o MongoDB mantém o histórico e permite gerar um backup manual.',
+            'As mensagens enviadas pelo AitoZap também são armazenadas aqui. O WebSocket atualiza a tela em tempo real, enquanto o MongoDB mantém o histórico e permite gerar um backup manual.',
             'Texto livre só pode ser enviado durante as 24 horas após a última mensagem do cliente. Depois disso, use um template oficial aprovado pela Meta.',
           ]"
         />

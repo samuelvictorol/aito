@@ -1,8 +1,8 @@
 export const desktopSolutions = {
-  intro: 'A Aito IA ajuda sua equipe a preparar disparos em massa, montar chatbots e investigar falhas de atendimento. O Kit reúne WhatsApp oficial e Web, Gmail e Telegram em um aplicativo Windows.',
+  intro: 'Peça à AitoIA para preparar uma campanha, montar um chatbot ou investigar uma falha de atendimento. O AitoZap reúne WhatsApp oficial e Web, Gmail e Telegram em um aplicativo para Windows.',
   notifications: {
     title: 'Envie seus avisos de um só lugar.',
-    summary: 'AitoNotify reúne campanhas, confirmações e lembretes na API oficial do WhatsApp, no Gmail e no Telegram.',
+    summary: 'O AitoZap reúne campanhas, confirmações e lembretes na API oficial do WhatsApp, no Gmail e no Telegram.',
     features: [
       { icon: 'mdi-whatsapp', title: 'Disparos pelo WhatsApp oficial', text: 'Use a API oficial da Meta para enviar avisos em escala com modelos aprovados e destinatários que autorizaram o contato.' },
       { icon: 'mdi-email-multiple-outline', title: 'E-mail e Telegram no mesmo envio', text: 'Use um texto próprio para cada canal. Envie e-mails pelo Gmail e avisos pelo bot do Telegram.' },
@@ -14,7 +14,7 @@ export const desktopSolutions = {
   },
   bot: {
     title: 'Tire as perguntas repetidas da fila.',
-    summary: 'O WhatsApp Bot Builder conduz a conversa até o pedido, o agendamento ou a hora de chamar alguém da equipe.',
+    summary: 'Monte o fluxo que conduz a conversa até o pedido, o agendamento ou a hora de chamar alguém da equipe.',
     features: [
       { icon: 'mdi-sitemap-outline', title: 'Fluxograma que vira bot', text: 'Ligue mensagens, escolhas e ações no editor visual. Importe fluxos e teste cada caminho no simulador antes de ativar.' },
       { icon: 'mdi-robot-outline', title: 'IA no atendimento', text: 'Conecte sua chave de IA para o bot responder com contexto e encaminhar a conversa quando precisar de uma pessoa.' },
@@ -26,7 +26,7 @@ export const desktopSolutions = {
   },
   agent: {
     title: 'Agente especializado em campanhas e atendimento.',
-    summary: 'A Aito IA usa as ferramentas do Kit para preparar disparos pelo WhatsApp oficial, Telegram e Gmail e montar o atendimento por QR Code no WhatsApp Web. Revise as ações antes de autorizar a execução.',
+    summary: 'A AitoIA usa as ferramentas do AitoZap para preparar campanhas pelo WhatsApp oficial, Telegram e Gmail e montar o atendimento no WhatsApp Web. Revise as ações antes de autorizar a execução.',
     features: [
       { icon: 'mdi-bullhorn-outline', title: 'Disparos em massa', text: 'Prepare mensagens, modelos e públicos para WhatsApp pela API oficial da Meta, Gmail e Telegram. Confira a prévia de cada canal antes de programar.' },
       { icon: 'mdi-sitemap-outline', title: 'Fluxos no WhatsApp Web', text: 'Descreva como a conversa deve funcionar. A IA prepara os cards e conexões para o simulador do Bot Builder, que usa WhatsApp Web por QR Code, uma integração não oficial.' },
@@ -38,7 +38,7 @@ export const desktopSolutions = {
 
 export const desktopSolutionsFaq = [
   { question: 'Qual é a diferença entre WhatsApp oficial e WhatsApp Web?', answer: 'A API oficial da Meta é usada para notificações, modelos aprovados e conversas no canal oficial. A conexão por QR Code do BotBuilder usa o WhatsApp Web, em uma modalidade não oficial voltada à conversa e aos bots.' },
-  { question: 'Quanto custa e o que o plano Desktop inclui?', answer: 'Os valores dos planos de 1, 6 e 12 meses aparecem nesta página. Cada plano inclui Aito IA, AitoNotify e WhatsApp Bot Builder no instalador Windows. O agente e os fluxos com IA do Bot Builder usam AitoTokens vinculados à licença. Tarifas da Meta e serviços externos seguem as condições de cada provedor.' },
+  { question: 'O que os planos do AitoZap incluem?', answer: 'Os planos de 1, 6 e 12 meses incluem o aplicativo Windows com AitoIA, campanhas e editor de chatbots. O assistente e os fluxos com IA usam AitoTokens vinculados à licença. Tarifas da Meta e serviços externos seguem as condições de cada provedor.' },
   { question: 'Como funcionam os 7 dias grátis?', answer: 'Crie e confirme sua primeira conta e abra Meus produtos para resgatar o teste. Os 7 dias começam no resgate. A oferta é única para novos clientes elegíveis sem licença ativa, com acesso aos módulos do Desktop e sem cartão.' },
   { question: 'Posso renovar antes de vencer?', answer: 'Sim. Com a licença ativa, o prazo comprado é somado à data de vencimento. Se já venceu, o novo prazo começa quando o pagamento é confirmado.' },
   { question: 'Como controlo os envios em massa?', answer: 'Selecione contatos autorizados, revise os modelos e acompanhe o resultado por canal. A API oficial está sujeita às políticas, à qualidade e aos limites da conta Meta.' },
@@ -46,15 +46,15 @@ export const desktopSolutionsFaq = [
 ]
 
 const canonical = 'https://aitoia.app/whatsapp-solucoes'
-const title = 'AitoIA para disparos e atendimento no WhatsApp | AitoSoftwares Desktop'
-const description = 'AitoIA prepara campanhas pelo WhatsApp oficial, Gmail e Telegram, monta fluxos para WhatsApp Web e ajuda a diagnosticar falhas. Experimente o Kit Desktop por 7 dias.'
+const title = 'AitoZap para WhatsApp com IA | AitoSoftwares'
+const description = 'Prepare campanhas e chatbots com AitoIA, gerencie conversas do WhatsApp Web e envie notificações pelo WhatsApp oficial, Gmail e Telegram. Experimente o AitoZap por 7 dias.'
 const image = 'https://aitoia.app/whatsapp-solutions/product-kit.webp'
 
 export function desktopSolutionsSeo(offer) {
   const plans = (offer?.desktopPlans || []).filter(plan => offer.available && plan.enabled && Number.isSafeInteger(plan.priceCents) && plan.priceCents > 0)
   const application = {
     '@context': 'https://schema.org', '@type': 'SoftwareApplication',
-    name: 'AitoIA + Kit AitoNotify e WhatsApp Bot Builder Desktop', url: canonical, image, description,
+    name: 'AitoZap para Windows', url: canonical, image, description,
     operatingSystem: 'Windows 10 e Windows 11 (x64)', applicationCategory: 'BusinessApplication',
     publisher: { '@type': 'Organization', name: 'AitoSoftwares', url: 'https://aitoia.app/' },
     featureList: ['WhatsApp Cloud API oficial da Meta', 'WhatsApp Web com conexão por QR Code', 'Editor visual e simulador de chatbot', 'Notificações pelo Gmail e Telegram', 'Atendimento com logins individuais', 'Agentes de IA para campanhas, fluxos e diagnóstico'],

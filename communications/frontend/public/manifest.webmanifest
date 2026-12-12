@@ -1,7 +1,7 @@
 {
   "id": "/comunicacao/app/",
-  "name": "AitoNotify",
-  "short_name": "AitoNotify",
+  "name": "AitoZap",
+  "short_name": "AitoZap",
   "start_url": "/admin/comunicacao/app-mobile",
   "scope": "/admin",
   "display": "standalone",

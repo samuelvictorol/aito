@@ -4,7 +4,7 @@ import LanguageSwitcher from '../components/LanguageSwitcher.vue'
 import ScreenPrivacyToggle from "../components/ScreenPrivacyToggle.vue"
 import { startScreenPrivacy, stopScreenPrivacy } from "../services/screen-privacy.js"
 import { createAppNavigation } from '../services/app-navigation.js'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app.js'
@@ -18,6 +18,7 @@ import { startAdminPush, disableBrowserPush } from '../services/browser-push.js'
 import { AUTH_REFRESHED_EVENT } from '../services/auth-refresh.js'
 import { applyChatAlert, loadChatAlerts, clearChatAlerts } from '../services/chat-alerts.js'
 import { normalizeUsefulLinks } from '../services/useful-links.js'
+import { isAitoZapAdminPreview } from '../services/embedded-host.js'
 import WhiteLabelBrand from '../components/WhiteLabelBrand.vue'
 import CompactPagination from '../components/CompactPagination.vue'
 import WhiteLabelFooter from '../components/WhiteLabelFooter.vue'
@@ -37,6 +38,9 @@ const $q = useQuasar()
 const AdminAssistant = defineAsyncComponent(() => import('../components/AdminAssistant.vue'))
 const router = useRouter()
 const route = useRoute()
+const aitozapPreview = isAitoZapAdminPreview()
+const assistant = ref(null)
+provide('aito-assistant:open', () => assistant.value?.show())
 const isMobileApp = computed(() => route.meta.appMobile === true)
 const app = useAppStore()
 const auth = useAuthStore()
@@ -81,7 +85,7 @@ const notificationDetails = ref(null)
 const notificationDetailsLoading = ref(false)
 let notificationHistoryRequest = 0
 let notificationSearchTimer
-const inviteAccessExplanation = 'Para liberar Convites, configure o WhatsApp Cloud e o Gmail na página Início.'
+const inviteAccessExplanation = `Para liberar Convites, configure o WhatsApp Cloud e o Gmail na página ${aitozapPreview ? 'Configurações' : 'Início'}.`
 
 const notificationChannelOptions = computed(() => {
   const known = new Map(DEFAULT_ADMIN_NOTIFICATION_CHANNELS.map((item) => [item.value, item]))
@@ -134,12 +138,14 @@ const usefulNavigationLinks = computed(() => normalizeUsefulLinks(app.settings?.
 })))
 
 const navigation = computed(() => {
-  const entries = createAppNavigation({ invitesAvailable: app.canAccessInvites, inviteAccessExplanation, usefulLinks: usefulNavigationLinks.value, channelEnabled: app.isChannelEnabled, creditsAvailable: auth.user?.role === 'admin' }).map(item => item.children ? { ...item, children: item.children.map(child => child.to === '/whatsapp-web' ? { ...child, to: firstAllowedWeb(auth.user) || child.to } : child).filter(child => routeAllowed(child.to, auth.user)) } : item).filter(item => !auth.isCollaborator || (item.separator ? true : item.children ? item.children.length > 0 : item.external ? canArea(auth.user, 'help') : item.to && routeAllowed(item.to, auth.user)))
+  const entries = createAppNavigation({ invitesAvailable: app.canAccessInvites, inviteAccessExplanation, usefulLinks: usefulNavigationLinks.value, channelEnabled: app.isChannelEnabled, creditsAvailable: auth.user?.role === 'admin', aitozapPreview }).map(item => item.children ? { ...item, children: item.children.map(child => !aitozapPreview && child.to === '/whatsapp-web' ? { ...child, to: firstAllowedWeb(auth.user) || child.to } : child).filter(child => routeAllowed(child.to, auth.user)) } : item).filter(item => !auth.isCollaborator || (item.separator ? true : item.children ? item.children.length > 0 : item.external ? canArea(auth.user, 'help') : item.to && routeAllowed(item.to, auth.user)))
   return entries.filter((item,index) => { if(!item.separator)return true;const next=entries.findIndex((entry,position)=>position>index&&entry.separator);return entries.slice(index+1,next<0?entries.length:next).some(entry=>!entry.separator) })
 })
 
 function isNavigationActive(item) {
-  return route.path === item.to || (item.to !== '/' && route.path.startsWith(item.to))
+  if (route.path === item.to) return true
+  if (aitozapPreview && item.to === '/whatsapp-web') return route.path === '/whatsapp-web/chats'
+  return item.to !== '/' && route.path.startsWith(item.to + '/')
 }
 
 function closeDrawerOnMobile() {
@@ -157,7 +163,7 @@ function goTo(item) {
     message: item.unavailableMessage || `${item.label} ainda não está configurado ou conectado.`,
     caption: item.unavailableMessage
       ? 'Os dois canais são necessários para criar e publicar convites.'
-      : 'Configure o canal na página Início.',
+      : `Configure o canal na página ${aitozapPreview ? 'Configurações' : 'Início'}.`,
   })
 }
 
@@ -468,10 +474,10 @@ onBeforeUnmount(() => {
     <q-header v-if="!isMobileApp" ref="appHeader" class="app-header glass">
       <q-toolbar class="app-toolbar">
         <q-btn flat round dense icon="menu" aria-label="Abrir menu" @click="drawer = !drawer" />
-        <WhiteLabelBrand compact class="brand--compact" />
+        <WhiteLabelBrand compact :display-name="aitozapPreview ? 'AitoZap' : ''" class="brand--compact" />
         <q-space />
         <AiAgentEntry v-if="auth.user?.role === 'admin'" />
-        <q-btn v-if="auth.user?.role === 'admin'" flat round dense icon="settings" aria-label="Configurações" :to="{ name: 'home' }"><q-tooltip>Configurações</q-tooltip></q-btn>
+        <q-btn v-if="auth.user?.role === 'admin'" flat round dense icon="settings" aria-label="Configurações" :to="{ name: aitozapPreview ? 'settings' : 'home' }"><q-tooltip>Configurações</q-tooltip></q-btn>
         <LanguageSwitcher />
         <ScreenPrivacyToggle />
         <q-btn v-if="!auth.isCollaborator" flat round icon="notifications" aria-label="Notificações do administrador" class="admin-bell">
@@ -773,7 +779,7 @@ onBeforeUnmount(() => {
       class="app-drawer"
     >
       <div class="drawer-content">
-        <WhiteLabelBrand class="drawer-brand" />
+        <WhiteLabelBrand :display-name="aitozapPreview ? 'AitoZap' : ''" class="drawer-brand" />
 
         <q-list class="nav-list">
           <template v-for="(item, index) in navigation" :key="item.key || item.label || index">
@@ -845,7 +851,7 @@ onBeforeUnmount(() => {
     <q-footer v-if="!isMobileApp && !hideWebChatFooter" class="app-footer" :style="{ bottom: '0px' }">
       <WhiteLabelFooter />
     </q-footer>
-    <AdminAssistant v-if="auth.isAuthenticated && !['ai-campaigns', 'ai-campaign-logs', 'ai-chatbot'].includes(route.name) && (auth.user?.role === 'admin' || canArea(auth.user, 'assistant'))" :chat-mode="isWhatsappWebChat || ['/app-mobile/cloud','/telegram','/email'].includes(route.path)" />
+    <AdminAssistant v-if="auth.isAuthenticated && !['ai-campaigns', 'ai-campaign-logs', 'ai-chatbot'].includes(route.name) && (auth.user?.role === 'admin' || canArea(auth.user, 'assistant'))" ref="assistant" :chat-mode="isWhatsappWebChat || ['/app-mobile/cloud','/telegram','/email'].includes(route.path)" />
   </q-layout>
 </template>
 

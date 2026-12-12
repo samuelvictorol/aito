@@ -61,7 +61,7 @@ export const publicPages = {
   },
   '/whatsapp-solucoes': {
     title: desktopSeo.title,
-    heading: 'Notificações e chatbots para WhatsApp no Desktop',
+    heading: 'AitoZap para WhatsApp com assistente de IA',
     description: desktopSeo.meta.description.content,
     intro: desktopSolutions.intro,
     sections: [desktopSolutions.notifications, desktopSolutions.bot, desktopSolutions.agent],

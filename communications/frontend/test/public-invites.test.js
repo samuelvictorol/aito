@@ -35,7 +35,7 @@ describe('convites públicos e documentos LGPD', () => {
       .toBe('https://wa.me/5511931234567?text=%2Fnotify-me')
     expect(buildWhatsappInviteUrl('', '/quero alertas'))
       .toBe('https://wa.me/?text=%2Fquero%20alertas')
-    expect(buildTelegramInviteUrl('@Notify_App_Bot')).toBe('https://t.me/Notify_App_Bot?start=notify-me')
+    expect(buildTelegramInviteUrl('@Notify_App_Bot')).toBe('https://t.me/Notify_App_Bot?start=permitir-notificacao')
     expect(buildTelegramInviteUrl('@Notify_App_Bot', '/quero alertas'))
       .toBe('https://t.me/Notify_App_Bot?start=quero-alertas')
     expect(buildTelegramInviteUrl('inválido')).toBe('')

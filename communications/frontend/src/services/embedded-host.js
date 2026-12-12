@@ -1,5 +1,14 @@
 import { isEmbeddedPublicPath } from './embedded-session.js'
 
+export function isAitoZapAdminPreview(view = globalThis.window) {
+  if (!view) return false
+  try {
+    if (view.parent === view) return false
+    const parent = view.parent.location
+    return parent.origin === view.location.origin && /^\/admin\/comunicacao(?:\/|$)/.test(parent.pathname)
+  } catch { return false }
+}
+
 // The installed AitoSoftwares app needs its parent navigation. Old bookmarks
 // point at the embedded bundle directly, so recover the host without losing a
 // conversation or its query. Public pages retain their own login and layout.

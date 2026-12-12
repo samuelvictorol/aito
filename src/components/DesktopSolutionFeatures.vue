@@ -7,9 +7,9 @@ import { desktopSolutionVideos } from 'src/data/landingHeroVideo'
 
 const modules = [
   { id: 'agentes', tone: 'gold', name: 'AITO IA', icon: 'mdi-auto-fix', ...desktopSolutions.agent },
-  { id: 'notificacoes', tone: 'blue', name: 'AITONOTIFY', icon: 'mdi-bullhorn-outline', ...desktopSolutions.notifications,
+  { id: 'notificacoes', tone: 'blue', name: 'CAMPANHAS E NOTIFICAÇÕES', icon: 'mdi-bullhorn-outline', ...desktopSolutions.notifications,
     video: desktopSolutionVideos.notifications, videoSlot: 'desktop-notifications', videoTitle: 'Notificações com a API oficial', videoIntro: 'Da preparação à entrega em cada canal.' },
-  { id: 'chatbots', tone: 'green', name: 'WHATSAPP BOT BUILDER', icon: 'mdi-sitemap-outline', ...desktopSolutions.bot,
+  { id: 'chatbots', tone: 'green', name: 'WHATSAPP WEB E CHATBOTS', icon: 'mdi-sitemap-outline', ...desktopSolutions.bot,
     video: desktopSolutionVideos.botBuilder, videoSlot: 'desktop-botbuilder', videoTitle: 'Conheça o WhatsApp Bot Builder', videoIntro: 'Do primeiro card à conversa pronta.' },
 ]
 

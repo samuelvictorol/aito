@@ -1849,7 +1849,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
 
           <section class="meta-block-explanation">
             <h3>O que aconteceu</h3>
-            <p>Este registro veio da Meta/WhatsApp e não representa uma falha interna do Notify Flow. Bloqueios como o META_131049 podem ser aplicados temporariamente para preservar a qualidade e o engajamento do ecossistema.</p>
+            <p>Este registro veio da Meta/WhatsApp e não representa uma falha interna do AitoZap. Bloqueios como o META_131049 podem ser aplicados temporariamente para preservar a qualidade e o engajamento do ecossistema.</p>
           </section>
         </q-card-section>
         <q-separator />

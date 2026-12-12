@@ -2,7 +2,7 @@ function payloadOf(source) {
   return source?.data?.data ?? source?.data ?? source ?? {}
 }
 
-export const DEFAULT_TELEGRAM_PERMISSION_COMMAND = '/verify-me'
+export const DEFAULT_TELEGRAM_PERMISSION_COMMAND = '/verificar_perfil'
 
 export function telegramPermissionCommandFromSettings(source = {}) {
   const payload = payloadOf(source)

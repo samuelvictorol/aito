@@ -1,4 +1,4 @@
-export const DEFAULT_WHATSAPP_PERMISSION_COMMAND = '/notify-me'
+export const DEFAULT_WHATSAPP_PERMISSION_COMMAND = '/permitir-notificacao'
 
 function valueOf(payload = {}) {
   return payload?.data?.data ?? payload?.data ?? payload ?? {}

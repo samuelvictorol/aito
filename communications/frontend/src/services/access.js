@@ -63,6 +63,7 @@ export function routeArea(rawPath) {
   try { const url=new URL(rawPath,'http://local');path=url.pathname.replace(/\/$/,'')||'/';hash=url.hash } catch { return null }
   if(path==='/whitelabel'&&hash==='#storage')return 'backup'
   if(path==='/whatsapp-web/colaboradores')return 'collaborators'
+  if(path==='/settings')return 'settings'
   if(path==='/notification')return 'notifications'
   if(path==='/ajuda')return 'help'
   if(['/app','/mobile-app'].includes(path))return 'mobile'

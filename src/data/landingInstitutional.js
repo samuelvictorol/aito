@@ -57,7 +57,7 @@ export const institutionalBrands = Object.freeze([
     href: 'https://www.lembr.it'
   },
   {
-    name: 'NotifyFlow',
+    name: 'AitoZap',
     imgUrl: 'notifyflow.png',
     summary: 'Plataforma de disparo de notificações multicanal para WhatsApp Api Oficial, Telegram e Email.',
     href: '/whatsapp-solucoes/teste-gratis'

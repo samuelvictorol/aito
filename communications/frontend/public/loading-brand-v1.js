@@ -7,7 +7,7 @@
     if (value.version !== 1 || !Number.isFinite(value.savedAt) || value.savedAt > Date.now() + 60000 || Date.now() - value.savedAt > 30 * 86400000) return
     const brand = value.branding, root = document.querySelector('.spa-loading--bootstrap')
     if (!root || !brand || typeof brand.appName !== 'string') return
-    root.querySelector('.spa-loading__title').textContent = brand.appName.trim().slice(0, 80) || 'Notify Flow'
+    root.querySelector('.spa-loading__title').textContent = brand.appName.trim().slice(0, 80) || 'AitoZap'
     const colors = [brand.primaryColor, brand.secondaryColor, brand.accentColor].filter(color => /^#[a-f0-9]{6}$/i.test(color || ''))
     if (colors.length) {
       root.style.setProperty('--loading-accent', colors[0])

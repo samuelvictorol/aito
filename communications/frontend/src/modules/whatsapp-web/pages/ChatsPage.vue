@@ -267,7 +267,7 @@ function openComposer(mode) { composerMode.value = mode; attachmentOpen.value = 
 function requestDeleteMessage(message) {
   if (!selected.value || deleting.value) return
   const chatId = selectedId.value
-  $q.dialog({ title: 'Apagar mensagem do painel?', message: 'A mensagem será removida para a equipe no NotifyFlow. Ela continuará no WhatsApp dos participantes.',
+  $q.dialog({ title: 'Apagar mensagem do painel?', message: 'A mensagem será removida para a equipe no AitoZap. Ela continuará no WhatsApp dos participantes.',
     cancel: { label: 'Cancelar', flat: true }, ok: { label: 'Apagar do painel', color: 'negative' }, persistent: true }).onOk(async () => {
     deleting.value = true
     try { await api.delete(`/chats/${chatId}/messages/${message._id}`); onMessageRemoved({ chat: chatId, id: message._id }); await loadChats(); show('Mensagem apagada do painel.') }

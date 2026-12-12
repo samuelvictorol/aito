@@ -16,6 +16,7 @@ import WhatsappNotificationEmails from '../components/WhatsappNotificationEmails
 import BrowserNotificationsCard from '../components/BrowserNotificationsCard.vue'
 import AdminEmailSecurityCard from '../components/AdminEmailSecurityCard.vue'
 import AdminCredentialsAction from '../components/AdminCredentialsAction.vue'
+import { isAitoZapAdminPreview } from '../services/embedded-host.js'
 import { inPrototype } from '../services/prototype-runtime.js'
 import { useWhiteLabel } from '../services/whitelabel.js'
 const { branding } = useWhiteLabel()
@@ -56,6 +57,7 @@ const DEFAULT_TELEGRAM_MESSAGES = Object.freeze({
 
 const $q = useQuasar()
 const auth = useAuthStore()
+const aitozapPreview = isAitoZapAdminPreview()
 const gmailOpen = ref(false)
 async function showCredentialPrerequisite(reason) {
   if (reason === 'gmail-required') gmailOpen.value = true
@@ -526,7 +528,7 @@ onBeforeUnmount(() => {
   <q-page class="page-container">
     <PageHeader
       eyebrow="Visão operacional"
-      title="Início e configurações"
+      :title="aitozapPreview ? 'Configurações do AitoZap' : 'Início e configurações'"
       icon="space_dashboard"
     >
       <template #actions>
@@ -592,13 +594,13 @@ onBeforeUnmount(() => {
         <q-item
           v-if="canChannel(auth.user, 'whatsapp_web')"
           clickable
-          :to="inPrototype() ? '/prototype/whatsapp-web' : '/whatsapp-web'"
+          :to="aitozapPreview ? '/whatsapp-web/settings' : inPrototype() ? '/prototype/whatsapp-web' : '/whatsapp-web'"
           class="channel-config-header channel-config-header--whatsapp-web text-weight-bold"
         >
           <q-item-section avatar><q-icon name="mdi-whatsapp" /></q-item-section>
           <q-item-section>
             <q-item-label>WhatsApp Web</q-item-label>
-            <q-item-label caption>Conversas, conexão e automações</q-item-label>
+            <q-item-label caption>{{ aitozapPreview ? 'Preferências, permissões e automações' : 'Conversas, conexão e automações' }}</q-item-label>
           </q-item-section>
           <q-item-section side><q-icon name="chevron_right" /></q-item-section>
         </q-item>
@@ -1018,7 +1020,7 @@ onBeforeUnmount(() => {
                 tooltip="Entenda o onboarding automático"
                 :text="[
                   'Quando o usuário enviar este comando ao bot, ele será autorizado e receberá um menu com vínculo seguro de telefone, acesso ao Meu perfil e Ajuda. O comando dinâmico do WhatsApp também continua válido no Telegram e abre o mesmo menu.',
-                  'Pode ser alterado; /notify-me permanece dinâmico conforme a configuração do WhatsApp.',
+                  'Você pode alterar os comandos. Nos convites, o AitoZap usa o comando atual do WhatsApp.',
                 ]"
               />
             </div>
@@ -1028,7 +1030,7 @@ onBeforeUnmount(() => {
             v-model="settings.telegramPermission.command"
             outlined
             label="Comando do onboarding Telegram"
-            placeholder="/verify-me"
+            placeholder="/verificar_perfil"
             maxlength="100"
             counter
             class="whatsapp-permission-card__input"
@@ -1157,7 +1159,7 @@ onBeforeUnmount(() => {
             v-model="settings.whatsappPermission.command"
             outlined
             label="Texto de autorização"
-            placeholder="/notify-me"
+            placeholder="/permitir-notificacao"
             maxlength="100"
             counter
             class="whatsapp-permission-card__input whatsapp-permission-card__input--command"
@@ -1275,6 +1277,10 @@ onBeforeUnmount(() => {
 
 :deep(.channel-config-header) {
   border-left: 4px solid transparent;
+  box-sizing: border-box;
+  min-height: 56px;
+  margin-inline: 0;
+  padding: 8px 16px;
   transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
 }
 
@@ -1302,7 +1308,7 @@ onBeforeUnmount(() => {
 }
 
 .channel-config-header--whatsapp-web {
-  background: #e5faed;
+  background: linear-gradient(105deg, rgba(78, 200, 131, 0.17), rgba(78, 200, 131, 0.06));
   color: #166444;
   border-left-color: #55c887;
 }

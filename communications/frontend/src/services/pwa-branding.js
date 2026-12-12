@@ -8,7 +8,7 @@ export function pwaBrand(branding = {}, base = import.meta.env.BASE_URL || '/') 
     const url = new URL(branding.logoUrl, location.origin)
     if (branding.logoUrl && ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) logoUrl = url.href
   } catch {}
-  return { appName: String(branding.appName || 'AitoNotify').slice(0, 80), logoUrl, themeColor: /^#[0-9a-f]{6}$/i.test(branding.primaryColor) ? branding.primaryColor : '#35BCA4', manifestUrl: publicManifestUrl(base) }
+  return { appName: String(branding.appName || 'AitoZap').slice(0, 80), logoUrl, themeColor: /^#[0-9a-f]{6}$/i.test(branding.primaryColor) ? branding.primaryColor : '#35BCA4', manifestUrl: publicManifestUrl(base) }
 }
 export function applyPwaBranding(branding) {
   const brand = pwaBrand(branding)

@@ -1,3 +1,6 @@
+import { DEFAULT_WHATSAPP_PERMISSION_COMMAND } from './whatsapp.js'
+import { DEFAULT_TELEGRAM_PERMISSION_COMMAND } from './telegram.js'
+
 const field = (label, explanation, where = '') => ({ label, explanation, where })
 const faq = (question, answer) => ({ question, answer })
 const link = (label, url) => ({ label, url })
@@ -8,7 +11,7 @@ export const HELP_GROUPS = Object.freeze([
 ])
 
 // Keep product guidance beside the UI and aligned with actual routes and field labels.
-export function createHelpGuides({ name='sistema',whatsappCommand='/notify-me',telegramCommand='/verify-me',origin='https://seudominio.com' } = {}) {
+export function createHelpGuides({ name='sistema',whatsappCommand=DEFAULT_WHATSAPP_PERMISSION_COMMAND,telegramCommand=DEFAULT_TELEGRAM_PERMISSION_COMMAND,origin='https://seudominio.com' } = {}) {
   const callback = path => origin.replace(/\/$/, '') + path.replace(/^\/api(?=\/|$)/, '/comunicacao/api')
   const google = link('Senhas de app · Google','https://support.google.com/accounts/answer/185833?hl=pt-BR')
   const openai = link('Chaves e primeiros passos · OpenAI','https://developers.openai.com/api/docs/quickstart')

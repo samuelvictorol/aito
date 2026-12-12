@@ -285,15 +285,13 @@
   overscroll-behavior-y: contain; padding: 2px 4px 6px 2px; scrollbar-width: thin;
 }
 .studio-drawer-scroll > * { flex: none; }
-@media (min-width: 901px) {
-  /* QDrawer puts the custom class on its inner scroller. The outer aside
-     must stay clear for the workspace texture to show through both corners. */
-  :root[data-aito-glass='studio'] :is(.video-studio,.marketing) .q-drawer--left {
-    background: transparent; border: 0;
-  }
-  :root[data-aito-glass='studio'] :is(.video-studio__drawer,.marketing__drawer).q-drawer__content {
-    overflow: hidden; border-radius: 0 24px 24px 0;
-  }
+/* QDrawer sets a background on the outer aside and on its content. Keep only
+   the rounded inner surface, including when the outer element is an overlay. */
+:root[data-aito-glass='studio'] :is(.video-studio,.marketing) .q-drawer--left {
+  background: transparent; border: 0;
+}
+:root[data-aito-glass='studio'] :is(.video-studio__drawer,.marketing__drawer).q-drawer__content {
+  overflow: hidden; border-radius: 0 24px 24px 0; background-clip: padding-box;
 }
 :root[data-aito-glass='studio'] :is(.video-studio__drawer-section,.marketing__drawer-section) { gap: 8px; padding-bottom: 10px; }
 :root[data-aito-glass='studio'] :is(.video-studio__drawer-footer,.marketing__drawer-footer) {

@@ -57,7 +57,7 @@ describe('system-wide collaborator permissions',()=>{
     const layout=(source('layouts/MainLayout.vue') + source('services/app-navigation.js')),workspace=source('modules/whatsapp-web/WorkspaceLayout.vue'),router=source('router/index.js')
     expect(layout.indexOf("label: 'Colaboradores'")).toBeLessThan(layout.indexOf("label: 'Contatos'"))
     expect(layout).toContain("to: '/collaborators'");expect(workspace).not.toContain("label: 'Colaboradores'")
-    expect(router).toContain("name: 'whatsapp-web-collaborators', redirect: { name: 'collaborators' }")
+    expect(router).toContain("name: 'whatsapp-web-collaborators', component: () => import('../pages/CollaboratorsPage.vue')")
     expect(router).toContain("alias: ['/colaboradores', '/colaboradores/login']")
     expect(source('services/collaborator-accounts.js')).not.toContain('whatsapp-web')
     expect(AREAS).toHaveLength(29);expect(new Set(ACTIONS).size).toBe(ACTIONS.length)

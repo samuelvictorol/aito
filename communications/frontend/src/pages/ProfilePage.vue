@@ -94,21 +94,21 @@ const permissionCards = computed(() => (profile.value?.permissions || [])
 
 const fallbackProfileCommands = Object.freeze({
   whatsapp: [
-    { command: '/notify-me', title: 'Autorizar notificações', description: 'Autoriza as notificações pelo WhatsApp oficial.', dynamic: true },
+    { command: '/permitir-notificacao', title: 'Autorizar notificações', description: 'Autoriza as notificações pelo WhatsApp oficial.', dynamic: true },
     { command: '/login', title: 'Entrar no Meu perfil', description: 'Gera um link temporário e de uso único.' },
     { command: '/meu-perfil', title: 'Consultar meus dados', description: 'Mostra um resumo do cadastro e das permissões.' },
     { command: '/help', title: 'Ver ajuda', description: 'Lista os comandos disponíveis no WhatsApp.' },
     { command: '/cancelar', title: 'Cancelar alteração de email', description: 'Interrompe uma verificação de email em andamento.' },
   ],
   telegram: [
-    { command: '/verify-me', title: 'Autorizar o Telegram', description: 'Autoriza notificações e abre o menu inicial.', dynamic: true },
-    { command: '/notify-me', title: 'Autorizar pelo convite', description: 'O comando do WhatsApp também inicia o onboarding no Telegram.', dynamic: true },
+    { command: '/verificar_perfil', title: 'Autorizar o Telegram', description: 'Autoriza notificações e abre o menu inicial.', dynamic: true },
+    { command: '/permitir-notificacao', title: 'Autorizar pelo convite', description: 'O comando do WhatsApp também abre as opções iniciais no Telegram.', dynamic: true },
     { command: '/start', title: 'Iniciar o bot', description: 'Inicia a conversa; links de convite incluem o vínculo automaticamente.' },
-    { command: '/login', title: 'Entrar no Meu perfil', description: 'Gera um link temporário e de uso único.' },
+    { command: '/entrar', title: 'Entrar no Meu perfil', description: 'Gera um link temporário e de uso único.' },
     { command: '/meu-perfil', title: 'Consultar meus dados', description: 'Mostra um resumo do cadastro e das permissões.' },
-    { command: '/help', title: 'Ver ajuda', description: 'Lista os comandos disponíveis no Telegram.' },
+    { command: '/ajuda', title: 'Ver ajuda', description: 'Lista os comandos disponíveis no Telegram.' },
     { command: '/cancelar', title: 'Cancelar alteração de email', description: 'Interrompe uma verificação de email em andamento.' },
-    { command: '/stop', title: 'Revogar o Telegram', description: 'Desativa a permissão do canal até uma nova autorização.' },
+    { command: '/parar', title: 'Revogar o Telegram', description: 'Desativa a permissão do canal até uma nova autorização.' },
   ],
 })
 
@@ -727,7 +727,7 @@ onBeforeUnmount(() => {
                   <q-avatar :icon="guide.icon" />
                   <div>
                     <strong>{{ guide.channel }}</strong>
-                    <span>Envie os comandos no chat com o Notify Flow.</span>
+                    <span>Envie os comandos no chat com o AitoZap.</span>
                   </div>
                 </header>
                 <div class="profile-command-list">

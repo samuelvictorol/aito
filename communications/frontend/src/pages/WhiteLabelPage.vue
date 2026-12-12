@@ -354,7 +354,7 @@ async function save() {
 function restoreDefaults() {
   if (!canEditBrand.value) return
   resetForm(DEFAULT_WHITELABEL)
-  $q.notify({ type: 'info', message: 'Padrão Notify Flow restaurado na prévia. Salve para confirmar.' })
+  $q.notify({ type: 'info', message: 'Padrão AitoZap restaurado na prévia. Salve para confirmar.' })
 }
 
 onMounted(async () => {
@@ -371,7 +371,7 @@ onBeforeUnmount(() => logoUploadController.value?.abort())
       <PageHeader
         eyebrow="Personalização"
         :title="canViewBrand ? 'Whitelabel' : 'Backup e armazenamento'"
-        description="Adapte a identidade do sistema para sua operação. O Notify Flow permanece disponível como configuração inicial segura."
+        description="Adapte a identidade do sistema para sua operação. O AitoZap permanece disponível como configuração inicial segura."
         icon="palette"
       >
         <template #actions>
@@ -473,7 +473,7 @@ onBeforeUnmount(() => logoUploadController.value?.abort())
                   <img v-if="form.logoUrl && !logoFailed" :src="form.logoUrl" alt="Prévia do logo" referrerpolicy="no-referrer" @error="logoFailed = true">
                   <q-icon v-else name="notifications_active" />
                 </span>
-                <strong>{{ form.appName || 'Notify Flow' }}</strong>
+                <strong>{{ form.appName || 'AitoZap' }}</strong>
                 <span class="preview-pill">Online</span>
               </header>
               <main>

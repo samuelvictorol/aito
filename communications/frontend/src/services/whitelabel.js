@@ -3,10 +3,11 @@ import { applyPwaBranding } from './pwa-branding.js'
 import { computed, reactive, readonly } from 'vue'
 import { inPrototype, DEMO_BRANDING } from './prototype-runtime.js'
 import { http, unwrap } from './http.js'
+import { isAitoZapAdminPreview } from './embedded-host.js'
 
 export const DEFAULT_WHITELABEL = Object.freeze({
-  appName: 'Notify Flow',
-  pageTitle: 'Notify Flow | Central de notificações',
+  appName: 'AitoZap',
+  pageTitle: 'AitoZap | Atendimento e notificações',
   logoUrl: '',
   primaryColor: '#35BCA4',
   secondaryColor: '#82F8E6',
@@ -196,6 +197,11 @@ export function validateBranding(value) {
 
 export function applyBranding(value) {
   const branding = normalizeBranding(value)
+  if (isAitoZapAdminPreview()) {
+    const oldBrand = /\b(?:Notify\s*Flow|AitoNotify|WhatsApp Bot Builder)\b/gi
+    branding.appName = branding.appName.replace(oldBrand, 'AitoZap')
+    branding.pageTitle = branding.pageTitle.replace(oldBrand, 'AitoZap')
+  }
   Object.assign(state.branding, branding, { footer: { ...branding.footer } })
 
   if (typeof document !== 'undefined') {

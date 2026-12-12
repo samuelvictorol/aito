@@ -44,9 +44,26 @@ onMounted(load)
 <template>
   <section>
     <ConversationSignature class="q-mb-md"/>
-    <div class="page-head"><div><span class="eyebrow">Tudo pelo painel</span><h1>Configurações</h1><p>Personalize o whitelabel, os limites operacionais e os segredos usados pelas ações sem editar arquivos do projeto.</p></div><button v-can-action="'web_settings.configure'" class="btn" :disabled="loading" @click="save">{{ loading ? 'Aplicando…' : 'Salvar configurações' }}</button></div>
-    <AutomationAllowlist v-if="actor()?.role === 'admin'" />
-    <fieldset class="permission-fields" :disabled="!may('configure')"><article class="card settings-card"><h2>Assinaturas opcionais</h2><div class="fields two"><div><label class="toggle"><input v-model="form.messages.botSignatureEnabled" type="checkbox">Assinar mensagens do bot e da IA</label><div class="field"><label for="bot-signature">Nome do assistente</label><input id="bot-signature" v-model="form.messages.botSignature" maxlength="60" placeholder="AitoSoftwares"></div><p>Exemplo: <strong>AitoSoftwares:</strong> Bem-vindo(a), sou seu assistente virtual.</p></div><div><label class="toggle"><input v-model="form.messages.panelSignatureEnabled" type="checkbox">Assinar respostas pelo painel</label><p>As respostas usam a assinatura de conversa escolhida acima. O administrador pode entrar como ele mesmo ou selecionar um colaborador.</p></div></div><p>O nome é enviado entre asteriscos para aparecer em negrito no WhatsApp. Cada colaborador usa sua própria assinatura, configurada no acesso da equipe.</p></article><div class="settings-grid">
+    <div class="page-head"><div><h1>Configurações do WhatsApp Web</h1><p>Gerencie quem recebe respostas automáticas, as assinaturas das mensagens e os ajustes da conexão.</p></div><button v-can-action="'web_settings.configure'" class="btn" :disabled="loading" @click="save">{{ loading ? 'Aplicando…' : 'Salvar configurações' }}</button></div>
+    <section v-if="actor()?.role === 'admin'" class="settings-grid audience-grid" aria-label="Contatos das automações">
+      <AutomationAllowlist />
+      <AutomationAllowlist blocked />
+    </section>
+    <fieldset class="permission-fields" :disabled="!may('configure')">
+      <article class="card signatures-card">
+        <div class="section-head"><q-icon class="settings-icon" name="draw" size="20px" /><div><h2>Assinaturas opcionais</h2><p>Identifique quem enviou a mensagem no WhatsApp.</p></div></div>
+        <div class="signatures-grid">
+          <div>
+            <label class="toggle"><input v-model="form.messages.botSignatureEnabled" type="checkbox">Assinar mensagens do bot e da IA</label>
+            <div class="field"><label for="bot-signature">Nome do assistente</label><input id="bot-signature" v-model="form.messages.botSignature" maxlength="60" placeholder="AitoZap" :disabled="!form.messages.botSignatureEnabled"></div>
+          </div>
+          <div>
+            <label class="toggle"><input v-model="form.messages.panelSignatureEnabled" type="checkbox">Assinar respostas pelo painel</label>
+            <p>Usa a assinatura escolhida acima. Cada colaborador configura a sua no acesso da equipe.</p>
+          </div>
+        </div>
+      </article>
+      <div class="settings-grid">
       <article class="card settings-card">
         <div class="section-head"><span class="settings-icon">W</span><div><h2>Identidade do painel</h2><p>Nome, subtítulo e cor principal do whitelabel.</p></div></div>
         <div class="fields two"><div class="field"><label>Nome do produto</label><input v-model="form.branding.name" maxlength="80"></div><div class="field"><label>Subtítulo</label><input v-model="form.branding.subtitle" maxlength="120"></div><div class="field"><label>Cor principal</label><div class="color-field"><input v-model="form.branding.accent" pattern="#[0-9a-fA-F]{6}"><input v-model="form.branding.accent" type="color"></div></div></div>
@@ -79,5 +96,15 @@ onMounted(load)
 
 <style scoped>
 .permission-fields{border:0;padding:0;margin:0;min-width:0}.permission-fields:disabled{opacity:.85}
+.audience-grid{margin-bottom:14px}
+.signatures-card{margin-bottom:14px;padding:16px}
+.signatures-card .section-head{padding-bottom:10px}
+.signatures-card .settings-icon{flex-basis:36px;width:36px;height:36px;border-radius:10px}
+.signatures-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-top:10px}
+.signatures-grid>div{min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px}
+.signatures-grid .toggle{margin:0 0 6px;min-height:32px}
+.signatures-grid .field{max-width:24rem}
+.signatures-grid p{margin:0;font-size:.8rem;line-height:1.45}
+@media(max-width:690px){.signatures-grid{grid-template-columns:1fr}}
 .settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.settings-card,.credentials-card,.persistence-card{padding:22px}.section-head{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--line)}.settings-icon{display:grid;flex:0 0 44px;width:44px;height:44px;place-items:center;border-radius:13px;color:#0b5e4f;background:#dff7f1;font-weight:800}.section-head h2,.persistence-card h2{margin:0;font:800 1.08rem Inter,'Segoe UI',sans-serif}.section-head p{margin:3px 0 0;color:#71837e;font-size:.7rem}.fields{display:grid;gap:14px;padding-top:17px}.fields.two{grid-template-columns:1fr 1fr}.color-field{display:grid;grid-template-columns:1fr 48px;gap:6px}.color-field input[type=color]{height:40px;padding:3px}.security-toggle{margin-top:17px;font-size:.72rem}.warning{padding:10px;border-radius:9px;color:#75591a;background:#fff6dc;font-size:.67rem;line-height:1.45}.credentials-card{margin-top:16px}.security-chip{margin-left:auto;padding:6px 9px;border-radius:9px;color:#176c5b;background:#e1f7f1;font-size:.6rem;font-weight:800}.credentials-layout{display:grid;grid-template-columns:340px 1fr;gap:22px;padding-top:18px}.secret-form{display:grid;gap:12px;padding:15px;border-radius:13px;background:#f5faf8}.secret-actions{display:flex;justify-content:flex-end;gap:7px}.secret-list{display:grid;align-content:start}.secret-list article{display:flex;align-items:center;gap:10px;padding:11px;border-bottom:1px solid var(--line)}.secret-list article>span{color:#18846e}.secret-list article>div{min-width:0;flex:1}.secret-list b,.secret-list small,.secret-list em{display:block}.secret-list b{font-size:.75rem}.secret-list small{margin-top:2px;color:#748681;font-size:.65rem}.secret-list em{margin-top:3px;color:#96a39f;font:normal .6rem ui-monospace,monospace}.empty.compact{min-height:140px}.danger-icon{color:#c6384e}.encryption-note{margin:18px 0 0;padding:11px;border:1px solid #cde7e0;border-radius:10px;color:#4e6962;background:#f2fbf8;font-size:.68rem;line-height:1.5}.persistence-card{margin-top:16px}.persistence-card>div{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.persistence-card>div>span{padding:13px;border-radius:11px;background:#f5faf8}.persistence-card b,.persistence-card small{display:block}.persistence-card b{font-size:.72rem}.persistence-card small{margin-top:4px;color:#73847f;font-size:.64rem;line-height:1.4}@media(max-width:1000px){.settings-grid{grid-template-columns:1fr}.credentials-layout{grid-template-columns:1fr}.persistence-card>div{grid-template-columns:1fr 1fr}}@media(max-width:600px){.fields.two,.persistence-card>div{grid-template-columns:1fr}.section-head{align-items:flex-start;flex-wrap:wrap}.security-chip{margin-left:0}}
 </style>

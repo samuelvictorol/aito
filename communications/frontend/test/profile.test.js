@@ -88,7 +88,7 @@ describe('acesso publico ao perfil', () => {
     expect(profilePage).toContain('activationLinks.value?.helpCommands?.telegram')
     expect(profilePage).toContain("command: '/help'")
     expect(profilePage).toContain("command: '/cancelar'")
-    expect(profilePage).toContain("command: '/stop'")
+    expect(profilePage).toContain("command: '/parar'")
     expect(profilePage).toContain("command: '/start'")
     expect(profilePage).toContain('profile-command-grid')
     expect(loginSettings).toContain('/login')

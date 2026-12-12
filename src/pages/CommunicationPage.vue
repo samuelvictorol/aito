@@ -15,7 +15,7 @@ async function receive(event) {
     let icon = '/comunicacao/app/icons/aito-v2-180.png'
     try { const url = new URL(brand.logoUrl, location.origin); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) icon = url.href } catch {}
     document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', icon)
-    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', String(brand.appName || 'AitoSoftwares').slice(0, 80))
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', 'AitoZap')
     return
   }
   if(event.data?.type==='aito.communication.screen-ready'){loading.value=false;finishScreen();return}
@@ -43,8 +43,8 @@ onBeforeUnmount(() => {clearTimeout(startupTimeout);window.removeEventListener('
 </script>
 <template>
   <div class="communication-host">
-    <header class="communication-host__bar"><router-link :to="demo?'/whatsapp-solucoes':'/admin'"><q-icon name="mdi-arrow-left"/>{{demo?'Conhecer a AitoIA':'Painel AitoSoftwares'}}</router-link><AdminPushBell v-if="!demo"/><strong>{{demo?'Demonstração da AitoIA':'Comunicação'}}</strong><router-link v-if="!demo" to="/admin/comunicacao/sistema"><q-icon name="mdi-cog-outline"/>Sistema</router-link><a v-else href="https://aitosoftwares.com/whatsapp-solucoes#planos">Ver planos <q-icon name="mdi-arrow-top-right"/></a></header>
-    <main class="communication-host__main"><iframe ref="frame" :key="version" :src="frameUrl" :title="demo?'Demonstração da AitoIA com AitoNotify e WhatsApp Bot Builder':'Painel de comunicação AitoSoftwares'" allow="microphone; camera; clipboard-write; fullscreen; autoplay; geolocation" referrerpolicy="same-origin"/>
+    <header class="communication-host__bar"><router-link :to="demo?'/whatsapp-solucoes':'/admin'"><q-icon name="mdi-arrow-left"/>{{demo?'Conhecer a AitoIA':'Painel AitoSoftwares'}}</router-link><AdminPushBell v-if="!demo"/><strong>{{demo?'Demonstração da AitoIA':'AitoZap'}}</strong><router-link v-if="!demo" to="/admin/comunicacao/sistema"><q-icon name="mdi-cog-outline"/>Sistema</router-link><a v-else href="https://aitosoftwares.com/whatsapp-solucoes#planos">Ver planos <q-icon name="mdi-arrow-top-right"/></a></header>
+    <main class="communication-host__main"><iframe ref="frame" :key="version" :src="frameUrl" :title="demo?'Demonstração da AitoIA no AitoZap':'Painel AitoZap'" allow="microphone; camera; clipboard-write; fullscreen; autoplay; geolocation" referrerpolicy="same-origin"/>
       <div v-if="error" class="communication-host__status" role="status"><q-spinner v-if="loading" color="teal-4" size="40px"/><q-icon v-else name="mdi-cloud-alert-outline" size="38px"/><strong>{{loading?'Abrindo sua central de comunicação':error}}</strong><span v-if="loading">Preparando seus canais e ferramentas.</span><div v-else><q-btn outline no-caps color="teal-3" label="Tentar novamente" @click="retry"/><q-btn v-if="!demo" flat no-caps color="teal-2" label="Abrir Sistema" to="/admin/comunicacao/sistema"/></div></div>
     </main>
   </div>

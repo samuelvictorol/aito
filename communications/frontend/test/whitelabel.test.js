@@ -19,8 +19,8 @@ function source(relativePath) {
 }
 
 describe('identidade whitelabel', () => {
-  it('mantém o Notify Flow e a Aito Softwares como configuração inicial', () => {
-    expect(DEFAULT_WHITELABEL.appName).toBe('Notify Flow')
+  it('mantém o AitoZap e a Aito Softwares como configuração inicial', () => {
+    expect(DEFAULT_WHITELABEL.appName).toBe('AitoZap')
     expect(DEFAULT_WHITELABEL.footer.text).toBe('Powered by @aitosoftwares')
     expect(DEFAULT_WHITELABEL.footer.websiteUrl).toBe('https://aitosoftwares.com/')
   })

@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { api } from '../boot/axios'
+import { productSiteApi as api } from '../services/productSiteApi'
 import { safeReceiptUrl } from '../services/purchase-history'
 import { openPaymentCheckout } from '../services/paymentCheckoutNotice'
 
@@ -69,7 +69,7 @@ onMounted(async () => {
 
 <template>
   <main class="renewal">
-    <router-link to="/whatsapp-solucoes">AitoNotify Desktop</router-link>
+    <router-link to="/whatsapp-solucoes">AitoZap para Windows</router-link>
     <h1>Renove sua licença</h1>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="confirmed" class="renewal-confirmed" role="status">Pagamento confirmado. Sua validade foi atualizada.</p>

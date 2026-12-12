@@ -39,8 +39,8 @@ const demos = [
 ]
 const modules = [
   { id: 'agentes', tone: 'gold', icon: 'mdi-auto-fix', title: 'Aito IA', text: 'Agente para campanhas, atendimento e diagnóstico.' },
-  { id: 'notificacoes', tone: 'blue', icon: 'mdi-bullhorn-outline', title: 'AitoNotify', text: 'Disparos em massa em vários canais.' },
-  { id: 'chatbots', tone: 'green', icon: 'mdi-qrcode', title: 'WhatsApp Bot Builder', text: 'Chatbots e atendimento no Desktop.' },
+  { id: 'notificacoes', tone: 'blue', icon: 'mdi-bullhorn-outline', title: 'Campanhas e notificações', text: 'Agende avisos pelo WhatsApp oficial, Gmail e Telegram.' },
+  { id: 'chatbots', tone: 'green', icon: 'mdi-qrcode', title: 'WhatsApp Web e chatbots', text: 'Crie fluxos e acompanhe as conversas da equipe.' },
 ]
 
 useMeta(() => ({ script: desktopSolutionsSeo(offer.value).script }))
@@ -85,7 +85,7 @@ function scrollToProductSection(event) {
             <span>AITO<span>SOFTWARES</span></span>
           </router-link>
           <nav aria-label="Navegação do produto">
-            <a href="#pacote">O kit</a>
+            <a href="#pacote">Recursos</a>
             <a href="#requisitos">Requisitos</a>
             <a href="#planos">Planos</a>
             <a href="#simulador-chatbot" class="nav-simulator">Testar o bot</a>
@@ -96,12 +96,11 @@ function scrollToProductSection(event) {
 
         <section id="apresentacao" class="hero solutions-hero">
           <div class="hero-video">
-            <LandingVideoMonitor :video="productVideo" video-slot="desktop-presentation" title="Apresentação do Kit Desktop" eyebrow="CONHEÇA O KIT DESKTOP"
-              headline="Da primeira mensagem ao próximo passo." description="Notificações, atendimento e automação em um só aplicativo." />
+            <LandingVideoMonitor :video="productVideo" video-slot="desktop-presentation" title="Apresentação do AitoZap" eyebrow="AITOZAP PARA WINDOWS"
+              headline="Conheça o painel do AitoZap." description="Veja como preparar um fluxo, revisar uma campanha e acompanhar o atendimento." />
           </div>
           <div class="copy">
-            <span class="kit-label">AITOIA + KIT AITONOTIFY E WHATSAPP BOT BUILDER</span>
-            <h1>Aito IA para campanhas<br /><em>e atendimento.</em></h1>
+            <h1>AitoZap para WhatsApp<br /><em>com assistente de IA.</em></h1>
             <p>{{ desktopSolutions.intro }}</p>
             <div class="hero-actions">
               <a class="trial-cta" href="#teste-desktop"><q-icon name="mdi-download-outline" /><span>Experimentar 7 dias</span></a>
@@ -114,8 +113,7 @@ function scrollToProductSection(event) {
 
         <section id="pacote" class="solution-package">
           <div class="section-heading">
-            <span class="eyebrow">TRÊS FERRAMENTAS NO MESMO APLICATIVO</span>
-            <h2>O agente e as ferramentas <em>da sua operação.</em></h2>
+            <h2>Atendimento, automação <em>e campanhas.</em></h2>
           </div>
           <div class="module-links">
             <a v-for="module in modules" :key="module.id" :href="'#' + module.id" :class="'module-link--' + module.tone">
@@ -169,29 +167,29 @@ function scrollToProductSection(event) {
 
         <section id="teste-desktop" class="desktop-trial" aria-labelledby="desktop-trial-title">
           <div>
-            <span class="eyebrow"><q-icon name="mdi-gift-outline" /> KIT DESKTOP COMPLETO</span>
+            <span class="eyebrow"><q-icon name="mdi-gift-outline" /> AITOZAP PARA WINDOWS</span>
             <h2 id="desktop-trial-title">7 dias grátis no seu Windows.</h2>
             <p>{{ accountPath ? 'Consulte a disponibilidade do teste em Meus produtos.' : 'Crie sua primeira conta, confirme o cadastro e resgate o teste em Meus produtos.' }} Baixe o instalador e use todos os módulos com a licença de teste.</p>
             <button class="trial-cta" type="button" @click="startTrial"><q-icon name="mdi-download-outline" /> Começar meu teste</button>
             <small>Sem cartão. Uma oferta por novo cliente elegível, sem licença ativa. Os 7 dias começam quando você resgata.</small>
           </div>
-          <RevealImage src="/whatsapp-solutions/product-kit.webp" alt="AitoIA + Kit AitoNotify e WhatsApp Bot Builder" width="128" height="192" />
+          <RevealImage src="/whatsapp-solutions/product-kit.webp" alt="Aplicativo AitoZap para Windows" width="128" height="192" />
         </section>
 
         <section id="planos" class="solution-plans">
           <div class="section-heading">
             <span class="eyebrow">ESCOLHA SEU PRAZO</span>
-            <h2>O mesmo Kit Desktop <em>em todos os planos.</em></h2>
+            <h2>Escolha o prazo da <em>sua licença AitoZap.</em></h2>
             <p>Já tem licença ativa? Ao renovar, o prazo comprado é somado à data de vencimento. Seus dias restantes continuam valendo.</p>
           </div>
           <div class="plans-grid">
             <article v-for="plan in (offer.desktopPlans || [])" :key="plan.months" class="plan-card plan-card--source">
               <div class="kit-plan-identity">
                 <RevealImage src="/whatsapp-solutions/product-kit.webp" alt="" width="128" height="192" />
-                <div><span class="plan-chip">KIT DESKTOP</span><h3>{{ plan.label }}</h3><span class="kit-plan-platform"><q-icon name="mdi-microsoft-windows" /> Windows 10 e 11</span></div>
+                <div><h3>{{ plan.label }}</h3><span class="kit-plan-platform"><q-icon name="mdi-microsoft-windows" /> Windows 10 e 11</span></div>
               </div>
               <div class="price"><strong>{{ money(plan.priceCents) }}</strong><span>{{ plan.months === 1 ? '1 mês' : plan.months + ' meses' }} · Uma instalação ativa</span></div>
-              <ul><li>Aito IA para preparar campanhas, fluxos e diagnósticos.</li><li>Disparos pelo WhatsApp oficial, Gmail e Telegram.</li><li>WhatsApp Web e Bot Builder no aplicativo Desktop.</li></ul>
+              <ul><li>AitoIA para preparar campanhas, fluxos e diagnósticos.</li><li>Notificações pelo WhatsApp oficial, Gmail e Telegram.</li><li>WhatsApp Web com conversas e editor de chatbots.</li></ul>
               <q-btn unelevated no-caps color="teal-6" label="Adicionar ao carrinho" icon="mdi-cart-plus"
                 :disable="!offer.available || !plan.enabled" @click="buy(plan.months)" />
               <small>Pagamento pela InfinitePay. Download após a confirmação.</small>
@@ -206,7 +204,7 @@ function scrollToProductSection(event) {
           <details v-for="item in desktopSolutionsFaq" :key="item.question"><summary>{{ item.question }}</summary><p>{{ item.answer }}</p></details>
         </section>
 
-        <footer>AitoIA + Kit AitoNotify e WhatsApp Bot Builder · AitoSoftwares <router-link :to="productsPath">Já comprei: acessar meus produtos →</router-link></footer>
+        <footer>AitoZap · AitoSoftwares <router-link :to="productsPath">Já comprei: acessar meus produtos →</router-link></footer>
         <KitProductCart ref="checkout" product-type="desktop" @catalog="value => catalog = value" />
         <AuthDialog v-model="trialAuthOpen" initial-mode="register" audience="user" :return-path="productsPath"
           :show-project-login="false" @authenticated="openProducts" />

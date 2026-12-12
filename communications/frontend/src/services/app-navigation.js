@@ -1,8 +1,12 @@
+import { whatsappWebNavigation } from '../modules/whatsapp-web/navigation.js'
+
 // Shared ordering and grouping for the real panel and the public demonstration.
-export function createAppNavigation({invitesAvailable=true,inviteAccessExplanation='',usefulLinks=[],channelEnabled=()=>true,creditsAvailable=false}={}) {
+export function createAppNavigation({invitesAvailable=true,inviteAccessExplanation='',usefulLinks=[],channelEnabled=()=>true,creditsAvailable=false,aitozapPreview=false}={}) {
+  const whatsappWebRoutes = [...whatsappWebNavigation, { path: '/colaboradores', label: 'Equipe de atendimento', icon: 'support_agent' }]
   return [
-    {key: 'home',label: 'Início',icon: 'space_dashboard',children:[
-      {label: 'Configurações',icon: 'settings',to: '/',available:true},
+    ...(aitozapPreview ? [{ label: 'Início', icon: 'space_dashboard', to: '/', available: true }] : []),
+    {key: 'home',label: aitozapPreview ? 'Central' : 'Início',icon: aitozapPreview ? 'dashboard_customize' : 'space_dashboard',children:[
+      {label: 'Configurações',icon: 'settings',to: aitozapPreview ? '/settings' : '/',available:true},
       {label: 'Sistema',icon: 'dns',to: '/sistema',available:true},
       {label: 'Templates',icon: 'dashboard_customize',to: '/templates',available:true},
       {label: 'Notificações',icon: 'send',to: '/notifications',available:true},
@@ -13,10 +17,13 @@ export function createAppNavigation({invitesAvailable=true,inviteAccessExplanati
     {label: 'Colaboradores',icon: 'support_agent',to: '/collaborators',available:true},
     {label: 'Contatos',caption: 'Pessoas e grupos',icon: 'group',to: '/contacts',available:true},
     {separator:true,label: 'Canais'},
-    {key: 'whatsapp',label: 'WhatsApp',icon: 'mdi-whatsapp',children:[
+    ...(aitozapPreview ? [
+      { key: 'whatsapp', label: 'WhatsApp Web', icon: 'mdi-whatsapp', children: whatsappWebRoutes.map(item => ({ ...item, to: `/whatsapp-web${item.path}`, available: true })) },
+      { label: 'WhatsApp Cloud', caption: 'API oficial da Meta', icon: 'cloud', to: '/whatsapp-cloud', available: true },
+    ] : [{key: 'whatsapp',label: 'WhatsApp',icon: 'mdi-whatsapp',children:[
       {label: 'WhatsApp Cloud',caption: 'API oficial da Meta',icon: 'cloud',to: '/whatsapp-cloud',available:true},
       {label: 'WhatsApp Web',caption: 'Aparelho conectado e atendimento',icon: 'qr_code_2',to: '/whatsapp-web',available:true},
-    ]},
+    ]}]),
     {label: 'Telegram',icon: 'bi-telegram',to: '/telegram',available:channelEnabled('telegram'),channelColor:'telegram'},
     {label: 'Gmail',icon: 'mdi-gmail',to: '/email',available:channelEnabled('email'),channelColor:'gmail'},
     {separator:true,label: 'Úteis'},

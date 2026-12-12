@@ -1,7 +1,7 @@
 <script setup>
 import {ref,onMounted} from 'vue'
 import {useRoute} from 'vue-router'
-import {api} from '../boot/axios'
+import {productSiteApi as api} from '../services/productSiteApi'
 const route=useRoute(),key=ref(''),type=ref('cloud'),details=ref(null),busy=ref(false),error=ref('')
 const slug=()=>String(route.params.slug||'')
 async function load(){try{details.value=(await api.get('/product-updates/'+slug())).data.data}catch(e){error.value=e.response?.data?.message||'Valide sua chave para acessar.'}}

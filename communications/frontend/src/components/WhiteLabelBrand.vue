@@ -1,10 +1,11 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useWhiteLabel } from '../services/whitelabel.js'
 
-defineProps({ compact: { type: Boolean, default: false } })
+const props = defineProps({ compact: Boolean, displayName: { type: String, default: '' } })
 
 const { branding } = useWhiteLabel()
+const name = computed(() => props.displayName || branding.appName)
 const logoFailed = ref(false)
 watch(() => branding.logoUrl, () => { logoFailed.value = false })
 </script>
@@ -15,13 +16,13 @@ watch(() => branding.logoUrl, () => { logoFailed.value = false })
       <img
         v-if="branding.logoUrl && !logoFailed"
         :src="branding.logoUrl"
-        :alt="`Logo ${branding.appName}`"
+        :alt="`Logo ${name}`"
         referrerpolicy="no-referrer"
         @error="logoFailed = true"
       >
-      <img v-else src="/comunicacao/app/brand/aito-symbol.png" alt="AitoSoftwares" />
+      <img v-else src="/comunicacao/app/brand/aito-symbol.png" :alt="name" />
     </span>
-    <span class="white-label-brand__name">{{ branding.appName }}</span>
+    <span class="white-label-brand__name">{{ name }}</span>
   </div>
 </template>
 

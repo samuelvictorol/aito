@@ -58,7 +58,7 @@ const statusOptions = [
   { label: 'Falhou', value: 'failed' },
 ]
 const sourceOptions = [
-  { label: 'Criado no NotifyFlow', value: 'admin' },
+  { label: 'Criado no AitoZap', value: 'admin' },
   { label: 'Criado por integração', value: 'integration' },
 ]
 const intervalUnitOptions = [
@@ -123,7 +123,7 @@ function channelLabel(channel) {
 }
 
 function sourceLabel(source) {
-  return source === 'integration' ? 'Integração' : 'NotifyFlow'
+  return source === 'integration' ? 'Integração' : 'AitoZap'
 }
 
 function variableLabel(key) {

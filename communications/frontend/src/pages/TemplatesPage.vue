@@ -46,7 +46,7 @@ export const CUSTOM_WHATSAPP_CLOUD_TEMPLATE = Object.freeze({
 
 export const STANDARD_MARKETING_DEFAULTS = Object.freeze({
   body: 'Você foi convidado para acompanhar nossas novidades. Toque no botão abaixo para saber mais.',
-  footer: 'Enviado pelo Notify Flow',
+  footer: 'Enviado pelo AitoZap',
   buttonText: 'Saiba mais',
   buttonUrl: 'https://seudominio.com/',
 })
@@ -1939,7 +1939,7 @@ function componentHelpText(component) {
   if (component.type === 'header') {
     return [
       'No criador oficial da Meta, o cabeçalho pode ser texto ou uma amostra de imagem, vídeo ou documento. Repita aqui exatamente o mesmo tipo aprovado.',
-      'Cabeçalhos de mídia aceitam um único parâmetro. O arquivo pode vir de um link HTTPS público ou do upload seguro para o Notify Flow.',
+      'Cabeçalhos de mídia aceitam um único parâmetro. O arquivo pode vir de um link HTTPS público ou do upload seguro para o AitoZap.',
     ]
   }
   if (component.type === 'button') {
@@ -1955,12 +1955,12 @@ function componentHelpText(component) {
 }
 
 function parameterHelpText(parameter) {
-  if (parameter.type === 'image') return ['Use a mesma imagem de cabeçalho esperada pelo modelo aprovado.', 'O link precisa ser HTTPS e acessível pela Meta, ou você pode enviar a imagem para o Notify Flow.']
-  if (parameter.type === 'video') return ['Use um vídeo MP4 ou 3GPP compatível com o cabeçalho aprovado na Meta.', 'O upload gera um link hospedado pelo Notify Flow para compor o payload automaticamente.']
+  if (parameter.type === 'image') return ['Use a mesma imagem de cabeçalho esperada pelo modelo aprovado.', 'O link precisa ser HTTPS e acessível pela Meta, ou você pode enviar a imagem para o AitoZap.']
+  if (parameter.type === 'video') return ['Use um vídeo MP4 ou 3GPP compatível com o cabeçalho aprovado na Meta.', 'O upload gera um link hospedado pelo AitoZap para compor o payload automaticamente.']
   if (parameter.type === 'document') return ['Use um documento compatível com o cabeçalho aprovado e, se desejar, informe o nome exibido ao destinatário.', 'O arquivo enviado fica associado ao template e o link é montado automaticamente no payload.']
-  if (parameter.type === 'currency') return ['Informe um exemplo legível e o código ISO de três letras, como BRL.', 'No disparo, o Notify Flow converte o valor para o objeto currency exigido pela Meta.']
+  if (parameter.type === 'currency') return ['Informe um exemplo legível e o código ISO de três letras, como BRL.', 'No disparo, o AitoZap converte o valor para o objeto currency exigido pela Meta.']
   if (parameter.type === 'date_time') return ['O exemplo ajuda o operador a reconhecer o campo de data e hora.', 'O valor será convertido para date_time no payload final.']
-  return ['A variável interna identifica este valor dentro do Notify Flow.', 'O nome Meta só deve ser preenchido quando o modelo oficial usa parâmetros nomeados em vez de posições como {{1}}.']
+  return ['A variável interna identifica este valor dentro do AitoZap.', 'O nome Meta só deve ser preenchido quando o modelo oficial usa parâmetros nomeados em vez de posições como {{1}}.']
 }
 
 async function uploadCloudParameterMedia(parameter, selectedFile) {
@@ -2931,7 +2931,7 @@ defineExpose({ refresh: loadPageData })
                   <q-banner v-if="isAuthenticationCloudTemplate" rounded class="authentication-template-banner">
                     <template #avatar><q-icon name="verified_user" color="primary" /></template>
                     <strong>Autenticação com código de uso único</strong>
-                    <span>O Notify Flow monta automaticamente o corpo com a variável <code v-pre>{{code}}</code>, o botão “Copiar código” e validade de 10 minutos.</span>
+                    <span>O AitoZap monta automaticamente o corpo com a variável <code v-pre>{{code}}</code>, o botão “Copiar código” e validade de 10 minutos.</span>
                   </q-banner>
 
                   <div v-else-if="isCustomCloudTemplate" class="standard-marketing-builder">
@@ -2979,7 +2979,7 @@ defineExpose({ refresh: loadPageData })
                           <ContextHelp
                             title="Cabeçalho de mídia na Meta"
                             tooltip="Como configurar a mídia"
-                            :text="['Este bloco é opcional. Use-o somente se o modelo aprovado tiver cabeçalho de imagem, vídeo ou documento.', 'Ao usar, selecione exatamente o tipo aprovado e informe um link HTTPS público ou faça upload para o Notify Flow.']"
+                            :text="['Este bloco é opcional. Use-o somente se o modelo aprovado tiver cabeçalho de imagem, vídeo ou documento.', 'Ao usar, selecione exatamente o tipo aprovado e informe um link HTTPS público ou faça upload para o AitoZap.']"
                           />
                           <q-btn flat round dense color="negative" icon="delete_outline" aria-label="Remover cabeçalho" @click="removeCloudStandardComponent('header')">
                             <q-tooltip>Remover cabeçalho opcional</q-tooltip>
@@ -3126,7 +3126,7 @@ defineExpose({ refresh: loadPageData })
                         <span class="standard-field-card__icon"><q-icon name="ads_click" /></span>
                         <div><strong>Botão de link</strong><span>Use um destino fixo ou complete a URL com um sufixo informado no disparo.</span></div>
                         <div class="standard-field-card__actions">
-                          <ContextHelp title="Botão de ação na Meta" tooltip="Sobre o botão" :text="['Este bloco é opcional. Se usar, informe juntos o rótulo e o destino HTTPS cadastrados no modelo oficial.', 'No modo de sufixo dinâmico, a Meta usa {{1}} ao final da URL e o Notify Flow solicita somente a parte variável, como o slug de um convite.', 'Links para WhatsApp, api.whatsapp.com e wa.me continuam bloqueados.']" />
+                          <ContextHelp title="Botão de ação na Meta" tooltip="Sobre o botão" :text="['Este bloco é opcional. Se usar, informe juntos o rótulo e o destino HTTPS cadastrados no modelo oficial.', 'No modo de sufixo dinâmico, a Meta usa {{1}} ao final da URL e o AitoZap solicita somente a parte variável, como o slug de um convite.', 'Links para WhatsApp, api.whatsapp.com e wa.me continuam bloqueados.']" />
                           <q-btn flat round dense color="negative" icon="delete_outline" aria-label="Remover botão" @click="removeCloudStandardComponent('button')">
                             <q-tooltip>Remover botão opcional</q-tooltip>
                           </q-btn>
@@ -3189,7 +3189,7 @@ defineExpose({ refresh: loadPageData })
                           outlined
                           stack-label
                           label="URL base aprovada na Meta"
-                          hint="Exemplo: https://seudominio.com/invite/ · o Notify Flow acrescenta {{1}}"
+                          hint="Exemplo: https://seudominio.com/invite/ · o AitoZap acrescenta {{1}}"
                           class="template-field"
                           lazy-rules
                           :rules="[() => cloudButtonUrlRule(cloudStandardButton.url)]"
