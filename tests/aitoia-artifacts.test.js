@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { artifactReferences, fileFromArtifact } from '../src/services/aitoiaArtifacts.js'
-import { checkAttachment, fileKind, requestMessages } from '../src/services/aitoiaChat.js'
+import { checkAttachment, fileKind, nativeVideoForm, requestMessages, supportsNativeVideoFile } from '../src/services/aitoiaChat.js'
 
 test('chat exports usable PDF, Word and JSON files from model output', async () => {
   const artifact = { title: '../Relatório', content: '# Orçamento\n\nRevisão concluída.' }
@@ -66,4 +66,19 @@ test('chat combines timestamped video frames and a reusable transcript without u
   const followUp = await requestMessages([...messages, { role: 'user', text: 'O que foi dito?' }], { transcribeVideo })
   assert.match(followUp.input[0].content.at(-1).text, /Transcrição já disponível/)
   assert.equal(transcribeVideo.mock.callCount(), 1)
+})
+
+test('native Astra video includes the original only in multipart and skips frame sampling and transcription', async t => {
+  const nativeVideo = { name: 'referencia.MOV', type: '', blob: new Blob(['media']) }
+  const transcribeVideo = t.mock.fn()
+  const { input } = await requestMessages([{ role: 'user', text: '', attachments: [nativeVideo] }], { nativeVideo, transcribeVideo })
+  assert.equal(transcribeVideo.mock.callCount(), 0)
+  assert.equal(input[0].content[0].type, 'input_text')
+  assert.match(input[0].content[0].text, /vídeo anexado/)
+  const payload = { input, model: 'gpt-6.3-astra' }
+  const form = nativeVideoForm(nativeVideo, payload)
+  assert.deepEqual(JSON.parse(form.get('payload')), payload)
+  assert.equal(form.get('video').type, 'video/quicktime')
+  assert.equal(await form.get('video').text(), 'media')
+  assert.equal(supportsNativeVideoFile(new File(['media'], 'sample.webm', { type: 'video/webm' })), false)
 })

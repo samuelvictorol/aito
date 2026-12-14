@@ -2,7 +2,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { api } from 'boot/axios'
 import { AITOIA_CHAT_LIMIT, createAitoIALocalStore } from 'src/services/aitoiaLocal'
 import { downloadAitoIAFile, exportAitoIAJson, exportAitoIAZip } from 'src/services/aitoiaArchive'
-import { checkAttachment, checkoutLink, fileKind, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, readAnswer, requestMessages, videoAudioBase64 } from 'src/services/aitoiaChat'
+import { checkAttachment, checkoutLink, fileKind, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, NATIVE_VIDEO_TIMEOUT_MS, nativeVideoForm, readAnswer, requestMessages, supportsNativeVideoFile, videoAudioBase64 } from 'src/services/aitoiaChat'
 import { artifactReferences, fileFromArtifact, fileFromImage, prepareArtifactReferences } from 'src/services/aitoiaArtifacts'
 import { followGeneration } from 'src/services/aitoiaGenerationActivity'
 import { studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
@@ -234,14 +234,14 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     }
   }
 
-  async function refreshModels(refresh = false) {
+  async function refreshModels() {
     if (modelLoading.value) return
     const epoch = sessionEpoch
     modelLoading.value = true
     settingsError.value = ''
     try {
       const { data } = await (signedIn.value
-        ? generationApi.get('/aitoia/models', { params: refresh ? { refresh: 1 } : undefined })
+        ? generationApi.get('/aitoia/models')
         : api.get('/aitoia/models/catalog'))
       if (sessionEpoch !== epoch) return
       const catalog = data?.data
@@ -354,6 +354,22 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     }) })
   }
 
+  async function trackVideoInChat({ requestId, prompt, modelLabel, chatId = activeId.value, jobId }) {
+    if (!signedIn.value || !chatHistory) return
+    const chat = chatId ? chats.value.find(item => item.id === chatId) : null
+    if (!chat && (chatId || chatLimitReached.value)) return
+    if (chat?.messages.some(item => item.videoGeneration?.requestId === requestId)) return
+    const now = Date.now()
+    const previous = chat || { id: crypto.randomUUID(), title: shortTitle(prompt, []), createdAt: now,
+      expiresAt: now + LOCAL_LIFETIME, messages: [] }
+    const question = { id: crypto.randomUUID(), role: 'user', text: prompt || 'Gere um vídeo a partir das referências.', createdAt: now }
+    const reply = { id: crypto.randomUUID(), role: 'assistant', createdAt: now, model: modelLabel,
+      videoGeneration: { requestId, jobId, submittedAt: now } }
+    if (!chatId && !activeId.value) activeId.value = previous.id
+    await saveChat({ ...previous, updatedAt: now, messages: [...previous.messages, question, reply] })
+    if (activeId.value === previous.id) scrollToEnd()
+  }
+
   async function removeChat(chatId) {
     if (request.value?.chatId === chatId) stop()
     chats.value = chats.value.filter(chat => chat.id !== chatId)
@@ -414,6 +430,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     const id = crypto.randomUUID()
     const sentModel = model.value
     const sentLabel = currentModel.value.label
+    const nativeVideo = currentModel.value.videoUnderstanding && files.find(supportsNativeVideoFile)
     const sendEffort = effort.value && (effort.value !== 'none' || efforts.value.length > 1)
     const parameters = { model: sentModel, service_tier: speed.value, walletId: walletId.value,
       ...(sendEffort && { reasoning: { effort: effort.value } }), ...(webSearch.value && supportsWebSearch.value && { webSearch: true }) }
@@ -439,7 +456,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
         chats.value = [next, ...chats.value.filter(item => item.id !== next.id)]
       }
       scrollToEnd()
-      const { input, shortened } = await requestMessages(messages, { signal: controller.signal, transcribeVideo: async video => {
+      const { input, shortened } = await requestMessages(messages, { signal: controller.signal, nativeVideo, transcribeVideo: async video => {
         try {
           const audio = await videoAudioBase64(video.blob, controller.signal)
           if (!owner.current()) return
@@ -463,7 +480,10 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
       contextShortened.value = shortened
       const body = { input, ...parameters, artifacts: true, ...(chat.studioGuide && { studioGuide: true }) }
       if (new Blob([JSON.stringify(body)]).size > 8 * 1024 * 1024) throw new Error('A conversa ultrapassou o limite de envio. Inicie uma nova conversa com menos anexos.')
-      const { data } = await owner.post('/aitoia/responses', body, { headers: { 'X-Aito-Request-Id': id }, signal: controller.signal })
+      const options = { headers: { 'X-Aito-Request-Id': id }, signal: controller.signal }
+      const { data } = nativeVideo
+        ? await owner.post('/aitoia/responses/video', nativeVideoForm(nativeVideo, body), { ...options, timeout: NATIVE_VIDEO_TIMEOUT_MS })
+        : await owner.post('/aitoia/responses', body, options)
       if (sessionEpoch !== epoch || !owner.current()) return
       const response = data?.data ?? data
       const artifact = response.artifact
@@ -532,7 +552,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     }
   }
 
-  async function processImage(message, confirmed = null) {
+  async function processImage(message, confirmed = null, requestedModel = '') {
     const chat = active.value
     const plan = message?.imagePlan
     if (!chat || !plan || request.value || !signedIn.value || !chat.messages.some(item => item.id === message.id)) return
@@ -545,7 +565,8 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     const stillActive = () => !controller.signal.aborted && epoch === sessionEpoch && owner.current()
     const sameChat = () => stillActive() && activeId.value === chat.id
     request.value = { chatId: chat.id, controller, id, kind: confirmed ? 'image' : 'quote' }
-    imageQuote.value = null
+    const previousQuote = imageQuote.value
+    imageQuote.value = requestedModel && previousQuote ? { ...previousQuote, pending: true } : null
     error.value = ''
     try {
       const { format, prompt } = plan
@@ -556,6 +577,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
         if (!stillActive()) return
         const { data } = await owner.post('/aitoia/images/generations', studioPromptRequest({
           walletId: wallet, format, prompt, references: images, maxBilledUsdCents: confirmed.maxBilledUsdCents,
+          ...(confirmed.model && { model: confirmed.model }),
         }), options)
         const file = fileFromImage(data.data?.image)
         const current = chats.value.find(item => item.id === chat.id)
@@ -565,14 +587,23 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
           billedUsdCents: (item.billedUsdCents || 0) + (data.data.billedUsdCents || 0),
         }) })
       } else {
-        const { data } = await owner.post('/aitoia/marketing/quote', studioPromptRequest({ walletId: wallet, format, prompt, referenceCount: references.length }), options)
+        const availableModels = requestedModel ? previousQuote.models
+          : (await owner.get('/aitoia/marketing/catalog', { signal: controller.signal })).data?.data?.openaiImageModels || []
+        const selectedModel = requestedModel || availableModels.find(item => item.id === 'gpt-image-2.6-flare')?.id || availableModels[0]?.id
+        const { data } = await owner.post('/aitoia/marketing/quote', studioPromptRequest({
+          walletId: wallet, format, prompt, referenceCount: references.length, ...(selectedModel && { model: selectedModel }),
+        }), options)
         if (!Number.isFinite(data.data?.maxBilledUsdCents)) throw new Error('Não foi possível calcular o valor da imagem.')
-        if (sameChat()) imageQuote.value = { chatId: chat.id, messageId: message.id, walletId: wallet, maxBilledUsdCents: data.data.maxBilledUsdCents }
+        if (sameChat()) imageQuote.value = { chatId: chat.id, messageId: message.id, walletId: wallet, models: availableModels,
+          model: selectedModel, maxBilledUsdCents: data.data.maxBilledUsdCents }
       }
     } catch (cause) {
       if (!stillActive()) return
       if (statusOf(cause) === 401) { forgetSession(); return }
-      if (sameChat()) error.value = errorMessage(cause, cause.response ? 'Não foi possível gerar a imagem.' : cause.message)
+      if (sameChat()) {
+        if (requestedModel) imageQuote.value = previousQuote
+        error.value = errorMessage(cause, cause.response ? 'Não foi possível gerar a imagem.' : cause.message)
+      }
     } finally {
       if (request.value?.id === id) {
         request.value = null
@@ -584,8 +615,14 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
 
   function confirmImage() {
     const quote = imageQuote.value
-    if (!quote || quote.chatId !== activeId.value) return
+    if (!quote || quote.pending || quote.chatId !== activeId.value) return
     return processImage(active.value?.messages.find(item => item.id === quote.messageId), quote)
+  }
+
+  function changeImageModel(id) {
+    const quote = imageQuote.value
+    if (!quote || quote.chatId !== activeId.value || quote.model === id || !quote.models.some(item => item.id === id)) return
+    return processImage(active.value?.messages.find(item => item.id === quote.messageId), null, id)
   }
 
   async function loadHistory(offset = 0) {
@@ -710,6 +747,6 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     speed, speeds, webSearch, supportsWebSearch, modelLoading, settingsError, walletError, error, contextShortened,
     draft, studioGuideDraft, attachments, chats, activeId, active, chatLimitReached, chatLimitMessage, request, pending, history, historyLoading, historyTotal,
     historyOffset, historyLimit, walletLoading, checkoutBusy, paymentBusy, paymentNotice, chatList, storageError,
-    loadingConversation, hasInput, imageQuote, quoteImage: processImage, confirmImage, syncSession, refreshStatus, refreshModels, selectChat, renameChat, removeChat,
-    freshReelId, updateReel, exportChats, addFiles, send, stop, selectWallet, loadHistory, checkout, checkPayment }
+    loadingConversation, hasInput, imageQuote, quoteImage: processImage, confirmImage, changeImageModel, syncSession, refreshStatus, refreshModels, selectChat, renameChat, removeChat,
+    freshReelId, updateReel, trackVideoInChat, exportChats, addFiles, send, stop, selectWallet, loadHistory, checkout, checkPayment }
 }

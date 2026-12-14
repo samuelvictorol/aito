@@ -54,12 +54,12 @@ const drawerCloseButton = ref(null)
 const mobileDrawer = computed(() => $q.screen.width > 0 && $q.screen.width <= drawerBreakpoint)
 const drawerWidth = computed(() => mobileDrawer.value ? Math.min(320, Math.round($q.screen.width * .9)) : 304)
 const wallet = useAitoIA({ chatHistory: false, allowAdmin: true })
-const { accountId, signedIn, adminMode, status, walletId } = wallet
+const { accountId, signedIn, adminMode, status, walletId, models } = wallet
 const catalog = ref(null)
 const catalogLoading = ref(false)
 const catalogError = ref(false)
 const formatId = ref('feed')
-const openaiModel = 'openai'
+const astra = computed(() => models.value.find(model => model.id === 'gpt-6.3-astra'))
 const preferredImageModel = ref('')
 const composerMedia = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px), (pointer: coarse) and (orientation: landscape) and (max-width: 960px) and (max-height: 500px)')
 const mobileComposer = ref(Boolean(composerMedia?.matches))
@@ -162,8 +162,7 @@ const imageModelId = computed({
 const displayPrice = model => Number.isFinite(model?.estimatedAitoTokensPerImage)
   ? `≈ ${aitoTokens(model.estimatedAitoTokensPerImage)} AitoTokens/imagem` : 'Preço na cotação'
 const selectedModel = computed(() => imageModels.value.find(model => model.id === imageModelId.value))
-const modelAvailable = computed(() => catalog.value?.available && (imageModelId.value === openaiModel
-  ? catalog.value.openaiAvailable !== false : Boolean(selectedModel.value)))
+const modelAvailable = computed(() => catalog.value?.available && Boolean(chosenModelOption.value))
 const maxReferences = computed(() => selectedModel.value?.maxReferences ?? (catalog.value?.maxReferences || 6))
 const promptLimit = computed(() => selectedModel.value?.promptLimit || 20000)
 const promptEditingLimit = computed(() => Math.max(20000, promptLimit.value))
@@ -645,16 +644,17 @@ async function toolAddReference(file) {
   if (references.value.length > count) chooseTab('imagens')
 }
 
-async function optimizePrompt(confirmed = null) {
+async function optimizePrompt(model = 'gpt-6-luna', confirmed = null) {
   if (!signedIn.value) { showAuth(); return }
   if (promptBusy.value || prompt.value.trim().length < 10) return
   const access = wallet.access()
   const controller = new AbortController()
   const source = prompt.value
   const project = projectId.value
-  const input = { prompt: source.trim(), limit: promptLimit.value, walletId: walletId.value }
+  const input = { prompt: source.trim(), limit: promptLimit.value, walletId: walletId.value, model }
   const mentions = activeKit.value.filter(item => hasComponentMention(source, item))
-  if (confirmed && (confirmed.prompt !== input.prompt || confirmed.limit !== input.limit || confirmed.walletId !== input.walletId)) return
+  if (confirmed && (confirmed.prompt !== input.prompt || confirmed.limit !== input.limit ||
+      confirmed.walletId !== input.walletId || confirmed.model !== input.model)) return
   promptBusy.value = true
   operation = controller
   error.value = ''
@@ -701,6 +701,7 @@ async function quoteGeneration() {
   const controller = new AbortController()
   operation = controller
   const input = { walletId: walletId.value, format: format.value.id, referenceCount: referenceCount.value, prompt: prompt.value.trim() }
+  if (imageModelId.value !== 'openai') input.model = imageModelId.value
   try {
     if (selectedModel.value) {
       const tokens = []
@@ -733,7 +734,7 @@ async function generate() {
   busy.value = true
   error.value = ''
   try {
-    if (confirmed.model) {
+    if (confirmed.imageReferenceTokens) {
       const { requestId, ...body } = confirmed
       pendingImageJob.value = { requestId, format: { ...imageFormat }, label: confirmed.prompt.replace(/\s+/g, ' ').slice(0, 60), submittedAt: Date.now() }
       await saveProject()
@@ -746,7 +747,7 @@ async function generate() {
       await prepareMarketingReference(await visualComponentFile(file), maxReferenceBytes.value))))
     const { data } = await access.post('/aitoia/marketing/generations', studioPromptRequest({
       walletId: confirmed.walletId, format: confirmed.format, maxBilledUsdCents: confirmed.maxBilledUsdCents,
-      prompt: confirmed.prompt, references: encoded, components, palette: palette.value,
+      model: confirmed.model, prompt: confirmed.prompt, references: encoded, components, palette: palette.value,
     }), { signal: controller.signal, headers: { 'X-Aito-Request-Id': confirmed.requestId } })
     const blob = await exportMarketingImage(data.data.image, imageFormat)
     if (!access.current() || controller.signal.aborted) return
@@ -1004,7 +1005,19 @@ onBeforeUnmount(() => {
               <template v-if="prompt.trim().length >= 10" #prompt-actions>
                 <q-btn flat round dense type="button" class="marketing__prompt-ai" icon="mdi-auto-fix"
                   aria-label="Otimizar descrição com IA usando AitoTokens" :loading="promptBusy" :disable="locked || projectLoading"
-                  @click="optimizePrompt()"><q-tooltip>Otimizar descrição com IA · AitoTokens</q-tooltip></q-btn>
+                  @click="!astra && optimizePrompt()">
+                  <q-tooltip>Otimizar descrição com IA · AitoTokens</q-tooltip>
+                  <q-menu v-if="astra" :dark="isDark" anchor="bottom right" self="top right">
+                    <q-list dense class="aito-ai-theme">
+                      <q-item v-close-popup clickable @click="optimizePrompt()">
+                        <q-item-section><q-item-label>GPT-6 Luna</q-item-label><q-item-label caption>Otimização rápida</q-item-label></q-item-section>
+                      </q-item>
+                      <q-item v-close-popup clickable @click="optimizePrompt(astra.id)">
+                        <q-item-section><q-item-label>{{ astra.label }}</q-item-label><q-item-label caption>Briefings detalhados</q-item-label></q-item-section>
+                      </q-item>
+                    </q-list>
+                  </q-menu>
+                </q-btn>
               </template>
             </AitoComponentPrompt>
 
@@ -1079,11 +1092,11 @@ onBeforeUnmount(() => {
     <q-dialog :model-value="!!promptQuote" :persistent="promptBusy" @update:model-value="value => { if (!value) promptQuote = null }">
       <q-card v-if="promptQuote" :dark="isDark" class="aito-ai-theme marketing__dialog">
         <h2>Otimizar descrição com IA</h2>
-        <p>A IA vai reescrever a descrição, preservando a ideia e as menções aos componentes.</p>
+        <p>{{ promptQuote.model === astra?.id ? astra.label : 'GPT-6 Luna' }} vai reescrever a descrição, preservando a ideia e as menções aos componentes.</p>
         <p>Limite de débito de <strong>{{ aitoTokens(promptQuote.approximateAitoTokens) }} AitoTokens</strong>.</p>
         <div class="marketing__actions">
           <q-btn v-close-popup flat no-caps label="Cancelar" :disable="promptBusy" />
-          <q-btn unelevated no-caps class="marketing__primary" label="Otimizar" :loading="promptBusy" @click="optimizePrompt(promptQuote)" />
+          <q-btn unelevated no-caps class="marketing__primary" label="Otimizar" :loading="promptBusy" @click="optimizePrompt(promptQuote.model, promptQuote)" />
         </div>
       </q-card>
     </q-dialog>

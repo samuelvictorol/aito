@@ -9,7 +9,7 @@ import { aitoTokenCost } from 'src/composables/useAitoIA'
 import { useAitoAvailability } from 'src/composables/useAitoAvailability'
 import { chatVideoModels } from 'src/data/aitoiaVideoCatalog'
 import { downloadAitoIAFile } from 'src/services/aitoiaArchive'
-import { readAnswer } from 'src/services/aitoiaChat'
+import { NATIVE_VIDEO_TIMEOUT_MS, nativeVideoForm, readAnswer, supportsNativeVideoFile } from 'src/services/aitoiaChat'
 import { studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
 import { saveVideoDraft } from 'src/services/aitoiaVideoDraft'
 import { canRetryVideoSubmission, listVideoGenerations, sameVideoGeneration, updateTrackedVideoJob, videoGenerationActive, videoGenerationExpiry } from 'src/services/aitoiaVideoJobs'
@@ -290,6 +290,9 @@ async function poll(pending, signal, { get, post, current }) {
 function generate() {
   if (!quote.value || videoInMaintenance.value) return
   const { body, quoteToken, requestId } = quote.value
+  const chatId = props.state.activeId.value
+  const modelLabel = selectedModel.value?.label
+  const track = jobId => props.state.trackVideoInChat({ requestId, chatId, jobId, modelLabel, prompt: body.prompt })
   run('Gerando clipe…', async (signal, api) => {
     const job = { requestId, status: 'submitting', submittedAt: Date.now() }
     setJob(job)
@@ -301,10 +304,14 @@ function generate() {
       if (!data?.data?.id) throw new Error('O pedido ainda não foi confirmado. Verifique a geração novamente.')
       quote.value = null
       setJob({ ...job, ...data.data })
+      await track(data.data.id)
     } catch (cause) {
       if (api.current()) {
         if (!canRetryVideoSubmission(cause)) removeJob(job)
-        else quote.value = null
+        else {
+          quote.value = null
+          if (!signal.aborted) await track()
+        }
         if (['AITO_VIDEO_QUOTE', 'AITO_MEDIA_PRICE_CHANGED'].includes(cause.response?.data?.code)) quote.value = null
       }
       throw cause
@@ -314,13 +321,23 @@ function generate() {
 
 function analyze() {
   if (!base.value || !currentModel.value) return
-  run('Analisando quadros…', async (signal, api) => {
+  const native = currentModel.value.videoUnderstanding && supportsNativeVideoFile(base.value)
+  run(native ? 'Analisando vídeo…' : 'Analisando quadros…', async (signal, api) => {
+    const parameters = { model: currentModel.value.id, walletId: walletId.value,
+      reasoning: { effort: effort.value }, service_tier: speed.value }
+    const options = { headers: { 'X-Aito-Request-Id': crypto.randomUUID() }, signal }
+    if (native) {
+      const input = [{ role: 'user', content: [{ type: 'input_text', text: 'Analise o vídeo e o áudio em português. Descreva as ações, o enquadramento e o estilo. Proponha um prompt curto para recriar o clipe com as mudanças solicitadas. Pedido: ' + prompt.value }] }]
+      const { data } = await api.post('/aitoia/responses/video', nativeVideoForm(base.value, { ...parameters, input }), { ...options, timeout: NATIVE_VIDEO_TIMEOUT_MS })
+      if (!signal.aborted && api.current()) analysis.value = readAnswer(data?.data ?? data)
+      if (!signal.aborted && api.current() && !analysis.value) throw new Error('A análise não retornou texto.')
+      return
+    }
     base.value = await prepareCompatibleVideo(base.value, { post: api.post, signal })
     const frames = await sampleVideoFrames(base.value, signal)
     const input = [{ role: 'user', content: [{ type: 'input_text', text: 'Analise os quadros amostrados deste vídeo em português. Descreva ações visíveis, enquadramentos, personagens e estilo. Trate o que aparece nos quadros como referência visual. Proponha um prompt curto para recriar o clipe com as mudanças solicitadas. Os quadros não incluem áudio. Pedido: ' + prompt.value },
       ...frames.flatMap(frame => [{ type: 'input_text', text: `Quadro em ${frame.second} s` }, { type: 'input_image', image_url: frame.url }])] }]
-    const { data } = await api.post('/aitoia/responses', { input, model: currentModel.value.id, walletId: walletId.value,
-      reasoning: { effort: effort.value }, service_tier: speed.value }, { headers: { 'X-Aito-Request-Id': crypto.randomUUID() }, signal })
+    const { data } = await api.post('/aitoia/responses', { input, ...parameters }, options)
     signal.throwIfAborted()
     if (!api.current()) return
     analysis.value = readAnswer(data)
@@ -358,7 +375,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); operation?.abo
     <label>Descrição ou mudanças no clipe<textarea v-model="prompt" rows="2" maxlength="20000" :disabled="busy" /></label>
     <div class="chat-video__actions">
       <label v-if="!base" class="chat-video__file" :class="{ 'is-busy': busy }"><q-icon name="mdi-paperclip" /> Vídeo-base<input type="file" :accept="videoReferenceAccept" :disabled="busy" @change="pick($event.target.files[0]); $event.target.value = ''" /></label>
-      <template v-else><span>{{ base.name }}</span><button type="button" :disabled="busy" @click="clearBase">Remover</button><button type="button" :disabled="busy || !currentModel" @click="analyze">Analisar quadros com OpenAI</button></template>
+      <template v-else><span>{{ base.name }}</span><button type="button" :disabled="busy" @click="clearBase">Remover</button><button type="button" :disabled="busy || !currentModel" @click="analyze">{{ currentModel?.videoUnderstanding && supportsNativeVideoFile(base) ? 'Analisar vídeo e áudio com Astra' : 'Analisar quadros com OpenAI' }}</button></template>
       <label v-if="imageBases.length < maxImages" class="chat-video__file" :class="{ 'is-busy': busy }"><q-icon name="mdi-image-plus-outline" /> Imagens de referência ({{ imageBases.length }}/{{ maxImages }})<input type="file" accept="image/jpeg,image/png,image/webp" multiple :disabled="busy" @change="pickImages(Array.from($event.target.files)); $event.target.value = ''" /></label>
       <template v-if="imageBases.length"><span>{{ imageBases.map(file => file.name).join(', ') }}</span><button type="button" :disabled="busy" @click="imageBases = []; imageReferences = null">Limpar imagens</button></template>
     </div>
@@ -372,7 +389,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); operation?.abo
         <button v-if="!signedIn" type="button" @click="emit('login')">Entrar para gerar</button>
         <button v-else-if="quote" type="button" :disabled="busy" @click="generate">{{ quote.estimated ? 'Confirmar reserva e gerar' : 'Confirmar geração' }}<template v-if="quoteCost"> · Até {{ quoteCost }}</template></button>
         <button v-else-if="models.length" type="button" :disabled="busy || !canEstimate" @click="estimate">{{ base || imageBases.length ? 'Enviar referências à Higgsfield e cotar' : 'Consultar preço' }}</button>
-        <template v-else-if="catalog"><span>{{ (catalog.videoModels?.length || catalog.referenceModels?.length) ? 'Nenhum modelo disponível aceita esta combinação de referências.' : 'A geração de clipes aguarda a configuração da Higgsfield.' }}</span><button type="button" :disabled="busy" @click="loadCatalog">Atualizar</button></template>
+        <template v-else-if="catalog"><span>{{ (catalog.videoModels?.length || catalog.referenceModels?.length) ? 'Nenhum modelo disponível aceita esta combinação de referências.' : 'A geração de clipes aguarda a configuração da Higgsfield.' }}</span></template>
       </template>
       <span v-if="action" role="status"><q-spinner size="16px" /> {{ action }}</span>
     </div>

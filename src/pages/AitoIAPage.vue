@@ -14,7 +14,7 @@ import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
 import { chatVideoModels } from 'src/data/aitoiaVideoCatalog'
 import { homeIntro, homeLinks, publicPages } from 'src/data/publicPagesSeo'
-import { fileKind, MAX_PROMPT_LENGTH } from 'src/services/aitoiaChat'
+import { fileKind, MAX_PROMPT_LENGTH, supportsNativeVideoFile } from 'src/services/aitoiaChat'
 import { requestsVideoGeneration, saveVideoDraft } from 'src/services/aitoiaVideoDraft'
 import { checkImageReference, normalizeVideoReference } from 'src/services/aitoiaVideoRemote'
 import { AITOIA_CHAT_LIMIT } from 'src/services/aitoiaLocal'
@@ -23,12 +23,13 @@ import 'src/css/aitoia-theme.css'
 const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'))
 const AitoIAWallet = defineAsyncComponent(() => import('components/AitoIAWallet.vue'))
 const AitoIAChatVideo = defineAsyncComponent(() => import('components/AitoIAChatVideo.vue'))
+const AitoIAChatVideoReceipt = defineAsyncComponent(() => import('components/AitoIAChatVideoReceipt.vue'))
 const AitoReelDownloader = defineAsyncComponent(() => import('components/AitoReelDownloader.vue'))
 const route = useRoute()
 const router = useRouter()
 const $q = useQuasar()
 const { isDark } = useAitoIATheme()
-const state = useAitoIA({ allowAdmin: true, preferredModel: 'gpt-6.2-astra' })
+const state = useAitoIA({ allowAdmin: true, preferredModel: 'gpt-6.3-astra' })
 const { videoInMaintenance } = useAitoAvailability()
 const { signedIn, adminMode, sessionLoading, accountId, status, model, models, currentModel, effort, efforts, speed, speeds, webSearch, supportsWebSearch,
   modelLoading, settingsError, walletError, error, contextShortened, draft, studioGuideDraft, attachments, chats,
@@ -46,6 +47,7 @@ const starterModels = computed(() => [...models.value].sort((a, b) =>
   (a.standard?.output ?? Infinity) - (b.standard?.output ?? Infinity)))
 function modelUse(item) {
   const name = String(item.id).toLowerCase()
+  if (item.videoUnderstanding) return { label: 'Análise avançada', text: 'Raciocínio, imagens e análise de cenas e áudio em vídeos anexados.', tone: 'purple' }
   if (/codex/.test(name)) return { label: 'Programação', text: 'Revisão, arquitetura e tarefas de código com vários passos.', tone: 'purple' }
   if (/astra|\bpro\b/.test(name)) return { label: 'Análise avançada', text: 'Projetos complexos, raciocínio cuidadoso e decisões difíceis. Reserve para entregas exigentes.', tone: 'purple' }
   if (/luna|nano|mini/.test(name)) return { label: 'Economia', text: 'Perguntas rápidas, resumos, ideias iniciais e rascunhos de baixo custo.', tone: 'green' }
@@ -101,7 +103,7 @@ function showAuth(mode = 'register') {
   authOpen.value = true
 }
 function focusComposer() { nextTick(() => composer.value?.focus()) }
-function chooseChat(id) { videoSwitch?.abort(); stopped.value = false; newChatConfirmed.value = false; state.selectChat(id); sidebarOpen.value = false; focusComposer() }
+function chooseChat(id) { videoSwitch?.abort(); videoOpen.value = false; stopped.value = false; newChatConfirmed.value = false; state.selectChat(id); sidebarOpen.value = false; focusComposer() }
 function openNewChat(action) {
   newChatModel.value = model.value || starterModels.value[0]?.id || ''
   newChatAction.value = action
@@ -133,8 +135,8 @@ function searchModels(value, update) {
 function requestSend() {
   if (!signedIn.value) { showAuth(); return }
   if (busy.value || switchingVideo.value) return
-  if (isVideoRequest.value) { void switchToVideo(); return }
   if (!active.value && chatLimitReached.value) { error.value = chatLimitMessage; return }
+  if (isVideoRequest.value) { void switchToVideo(); return }
   if (!active.value && !newChatConfirmed.value) { openNewChat('send'); return }
   if (status.value?.balanceUsdCents <= 0) { showWallet(); return }
   if (!status.value || !status.value.configured) return
@@ -295,6 +297,9 @@ onBeforeUnmount(() => videoSwitch?.abort())
             <div v-if="message.attachments?.length" class="aito-studio__attachments"><AitoIAAttachment v-for="file in message.attachments" :key="file.id" :attachment="file" :preview="message.role === 'assistant'" /></div>
             <p v-if="message.role === 'user' && message.text" class="aito-studio__user-text">{{ message.text }}</p>
             <AitoIAResponse v-else-if="message.text" :text="message.text" />
+            <AitoIAChatVideoReceipt v-if="message.videoGeneration && !videoOpen" :generation="message.videoGeneration"
+              :access="state.access" :tokens-per-usd="status?.aitoTokensPerUsd" @balance="state.refreshStatus({ silent: true })" />
+            <p v-else-if="message.videoGeneration">Acompanhe o vídeo no painel de geração abaixo.</p>
             <AitoReelDownloader v-if="message.reel && !message.reel.dismissed" source="chat"
               :url="message.reel.url" :job-id="message.reel.jobId" :saved-preview="message.reel.preview"
               :auto-preview="state.freshReelId.value === message.id" :access="state.access" :signed-in="signedIn"
@@ -331,7 +336,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
         </div>
         <div v-else-if="contextShortened" class="aito-studio__notice" role="status"><q-icon name="mdi-information-outline" size="17px" /><span>Parte do histórico ficou fora desta solicitação para respeitar o limite de contexto.</span></div>
         <div v-else-if="stopped" class="aito-studio__notice" role="status"><q-icon name="mdi-information-outline" size="17px" /><span>A espera foi interrompida. A solicitação já enviada ainda pode consumir créditos.</span><button type="button" aria-label="Fechar aviso" @click="stopped = false"><q-icon name="mdi-close" size="17px" /></button></div>
-        <div v-if="signedIn && status?.configured === false && !videoOpen" class="aito-studio__notice" role="status"><q-icon name="mdi-information-outline" size="17px" /><span>O chat aguarda a configuração da OpenAI.</span><button type="button" @click="state.refreshStatus(); state.refreshModels(true)">Atualizar</button></div>
+        <div v-if="signedIn && status?.configured === false && !videoOpen" class="aito-studio__notice" role="status"><q-icon name="mdi-information-outline" size="17px" /><span>O chat aguarda a configuração da OpenAI.</span></div>
         <AitoIAChatVideo v-if="videoOpen" :state="state" :initial-prompt="draft" :initial-video="videoFile" :initial-images="videoImages" :initial-catalog="videoCatalog" @busy="videoBusy = $event" @close="videoOpen = false; videoFile = null; videoCatalog = null; focusComposer()" @login="showAuth('login')" @wallet="showWallet" />
         <form v-else class="aito-studio__composer" @submit.prevent="requestSend">
           <div v-if="active?.studioGuide || studioGuideDraft" class="aito-studio__guide-mode">
@@ -339,7 +344,11 @@ onBeforeUnmount(() => videoSwitch?.abort())
             <q-btn v-if="!active" flat round dense size="xs" icon="mdi-close" aria-label="Retirar modo roteiro" @click="studioGuideDraft = false" />
           </div>
           <div v-if="attachments.length" class="aito-studio__attachments"><AitoIAAttachment v-for="file in attachments" :key="file.id" :attachment="file" removable @remove="attachments = attachments.filter(item => item.id !== file.id)" /></div>
-          <div v-if="attachedVideo && !isVideoRequest" class="aito-studio__privacy">Análise de até cinco quadros com horários e transcrição das falas, quando disponível. A transcrição também usa AitoTokens.</div>
+          <div v-if="attachedVideo && !isVideoRequest" class="aito-studio__privacy">
+            {{ currentModel?.videoUnderstanding && supportsNativeVideoFile(attachedVideo)
+              ? 'Análise nativa de cenas e áudio para vídeos de até 60 segundos. O vídeo é enviado à OpenAI. A Aito reserva saldo temporariamente e cobra pelos trechos processados e pela resposta.'
+              : 'Análise de até cinco quadros com horários e transcrição das falas, quando disponível. A transcrição também usa AitoTokens.' }}
+          </div>
           <textarea ref="composer" v-model="draft" rows="2" :maxlength="MAX_PROMPT_LENGTH" :readonly="switchingVideo" aria-label="Mensagem" placeholder="Escreva uma mensagem ou solte um arquivo…" @keydown="onKey" @paste="pasteFiles" />
           <div class="aito-studio__tools">
             <input ref="fileInput" type="file" multiple hidden @change="pickFiles" />
@@ -362,7 +371,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
         <div class="aito-studio__dialog-head"><q-icon name="mdi-message-text-outline" size="24px" /><h2>Escolha o modelo da nova conversa</h2><q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Cancelar" /></div>
         <p>Para tarefas simples, comece com um modelo econômico. Modelos avançados e maior potência consomem mais AitoTokens e são indicados para análises mais exigentes.</p>
         <div v-if="modelLoading && !starterModels.length" class="q-pa-md text-center"><q-spinner size="24px" /> Carregando modelos</div>
-        <div v-else-if="!starterModels.length" class="q-pa-md">Modelos indisponíveis no momento. <q-btn no-caps flat label="Atualizar" @click="state.refreshModels(true)" /></div>
+        <div v-else-if="!starterModels.length" class="q-pa-md">Modelos indisponíveis no momento.</div>
         <div v-else class="aito-studio__starter-list" role="radiogroup" aria-label="Modelo de conversa">
           <label v-for="item in starterModels" :key="item.id" class="aito-studio__starter-card" :class="{ 'aito-studio__starter-card--selected': newChatModel === item.id }">
             <input type="radio" name="starter-model" v-model="newChatModel" :value="item.id" />
@@ -376,12 +385,16 @@ onBeforeUnmount(() => videoSwitch?.abort())
       </q-card>
     </q-dialog>
 
-    <q-dialog :model-value="Boolean(imageQuote)" @update:model-value="value => { if (!value) imageQuote = null }">
+    <q-dialog :model-value="Boolean(imageQuote)" :persistent="imageQuote?.pending" @update:model-value="value => { if (!value) imageQuote = null }">
       <q-card v-if="imageQuote" :dark="isDark" class="aito-ai-theme aito-studio__dialog">
         <div class="aito-studio__dialog-head"><q-icon name="mdi-image-plus-outline" size="22px" /><h2>Gerar imagem</h2></div>
         <div class="aito-studio__settings">
-          <p v-if="tokenCost(imageQuote.maxBilledUsdCents)">Limite de débito de <strong>{{ tokenCost(imageQuote.maxBilledUsdCents) }}</strong>.</p>
-          <div class="aito-studio__select-row"><q-btn v-close-popup flat no-caps label="Voltar" /><q-btn unelevated no-caps color="teal-8" label="Confirmar geração" @click="state.confirmImage()" /></div>
+          <q-select v-if="imageQuote.models.length" :model-value="imageQuote.model" :options="imageQuote.models" option-value="id" option-label="label"
+            emit-value map-options outlined dense :dark="isDark" :disable="imageQuote.pending" label="Modelo de imagem" @update:model-value="state.changeImageModel" />
+          <p v-if="imageQuote.pending" role="status"><q-spinner-dots size="20px" /> Consultando valor…</p>
+          <p v-else-if="tokenCost(imageQuote.maxBilledUsdCents)">Limite de débito de <strong>{{ tokenCost(imageQuote.maxBilledUsdCents) }}</strong>.</p>
+          <p v-if="error" role="alert" class="aito-studio__setting-error">{{ error }}</p>
+          <div class="aito-studio__select-row"><q-btn v-close-popup flat no-caps label="Voltar" :disable="imageQuote.pending" /><q-btn unelevated no-caps color="teal-8" label="Confirmar geração" :disable="imageQuote.pending" @click="state.confirmImage()" /></div>
         </div>
       </q-card>
     </q-dialog>
@@ -405,7 +418,6 @@ onBeforeUnmount(() => videoSwitch?.abort())
               </template>
               <template #no-option><q-item><q-item-section>Nenhum modelo encontrado.</q-item-section></q-item></template>
             </q-select>
-            <button type="button" class="aito-studio__icon" aria-label="Atualizar modelos" :disabled="modelLoading" @click="state.refreshModels(true)"><q-icon name="mdi-refresh" size="23px" /></button>
           </div>
           <div v-if="efforts.length > 1" class="aito-studio__reasoning"><div><label for="aito-studio-effort">Potência</label><strong>{{ effortLabels[effort] || effort }}</strong></div><input id="aito-studio-effort" v-model.number="effortIndex" :aria-valuetext="effortLabels[effort] || effort" type="range" min="0" :max="efforts.length - 1" /></div>
           <label v-if="speeds.length">Velocidade<select v-model="speed"><option v-for="option in speeds" :key="option" :value="option">{{ option === 'priority' ? 'Rápida' : 'Padrão' }}</option></select></label>

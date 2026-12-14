@@ -8,6 +8,8 @@ const VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime'])
 const VIDEO_BY_EXTENSION = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }
 export const MAX_VIDEO_BYTES = 48 * 1024 * 1024
 export const MAX_VIDEO_SECONDS = 5 * 60
+export const MAX_NATIVE_VIDEO_BYTES = 20 * 1024 * 1024
+export const NATIVE_VIDEO_TIMEOUT_MS = 270000
 const TEXT_EXTENSIONS = /\.(txt|md|markdown|csv|tsv|json|jsonl|js|jsx|mjs|cjs|ts|tsx|py|html|css|scss|sql|xml|yaml|yml|toml|log|ini|sh|ps1|java|c|cpp|h|rb|rs|go|php|svelte|vue)$/i
 
 export function fileKind(file) {
@@ -26,6 +28,30 @@ export function checkAttachment(file) {
   if (kind === 'text' && file.size > MAX_TEXT_FILE) return 'Arquivos de texto ou código podem ter até 96 KB.'
   if (file.size > MAX_FILE_BYTES) return 'Imagens e PDFs podem ter até 3 MB por arquivo.'
   return ''
+}
+
+function nativeVideoType(file) {
+  return ['video/mp4', 'video/quicktime'].includes(file?.type) ? file.type
+    : !file?.type || file.type === 'application/octet-stream' ? VIDEO_BY_EXTENSION[file?.name?.split('.').at(-1).toLowerCase()]
+      : undefined
+}
+
+export function supportsNativeVideoFile(file) {
+  const blob = file?.blob || file
+  const type = nativeVideoType(file)
+  return blob instanceof Blob && blob.size > 0 && blob.size <= MAX_NATIVE_VIDEO_BYTES &&
+    (type === 'video/mp4' || type === 'video/quicktime')
+}
+
+export function nativeVideoForm(file, payload) {
+  if (!supportsNativeVideoFile(file)) throw new Error('Use um vídeo MP4 ou MOV de até 20 MB para análise nativa.')
+  const blob = file.blob || file
+  const type = nativeVideoType(file)
+  const form = new FormData()
+  form.append('payload', JSON.stringify(payload))
+  form.append('video', blob.type === type ? blob : blob.slice(0, blob.size, type),
+    file.name || (type === 'video/mp4' ? 'video.mp4' : 'video.mov'))
+  return form
 }
 
 function videoEvent(video, event, ready, signal) {
@@ -124,7 +150,7 @@ export async function videoAudioBase64(file, signal) {
   return audio ? (await dataUrl(audio)).split(',')[1] : ''
 }
 
-export async function requestMessages(messages, { signal, transcribeVideo } = {}) {
+export async function requestMessages(messages, { signal, transcribeVideo, nativeVideo } = {}) {
   let remainingParts = 6
   let remainingBytes = MAX_ATTACHMENT_BYTES
   let remainingCharacters = 350000
@@ -144,7 +170,9 @@ export async function requestMessages(messages, { signal, transcribeVideo } = {}
     }
     const attachments = message.role === 'user' ? message.attachments || [] : []
     const video = attachments.find(file => fileKind(file) === 'video')
-    if (video && remainingParts > 0 && remainingBytes >= 192 * 1024) {
+    if (video && video === nativeVideo) {
+      if (!content.length) content.push({ type: 'input_text', text: 'Descreva as principais cenas e o áudio do vídeo anexado.' })
+    } else if (video && remainingParts > 0 && remainingBytes >= 192 * 1024) {
       try {
         const result = await videoParts(video, remainingBytes, Math.min(5, remainingParts), signal)
         if (!result.parts.length && !selected.length) throw new Error('Não há espaço para analisar o vídeo nesta mensagem.')

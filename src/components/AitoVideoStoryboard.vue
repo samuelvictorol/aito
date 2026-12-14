@@ -12,6 +12,7 @@ import { visualComponentFile } from 'src/services/aitoiaComponentMedia'
 import { exportMarketingImage, prepareMarketingReference, readMarketingImage } from 'src/services/aitoiaMarketingLocal'
 import { downloadAitoIAFile } from 'src/services/aitoiaArchive'
 import { setMarketingJobStatus } from 'src/services/aitoiaGenerationActivity'
+import { openaiMarketingModelOptions } from 'src/services/aitoiaMarketingModels'
 import { maxStoryboardPromptLength, storyboardLimits, storyboardType, storyboardFormats, storyboardStyles, storyboardLenses, storyboardShots, storyboardPanels,
   storyboardFormat, storyboardReferences, composeStoryboardPrompt, newStoryboardScript, newStoryboardScene } from 'src/services/aitoiaStoryboard'
 
@@ -36,6 +37,7 @@ const error = ref('')
 const notice = ref('')
 const quote = shallowRef(null)
 const aiAction = ref('')
+const planningModelId = ref('')
 const pendingStatus = ref('')
 const jobCheck = ref(0)
 const imageInput = ref(null)
@@ -52,9 +54,9 @@ const linkedScene = computed(() => linkedScript.value?.scenes.find(item => item.
 const resultList = computed(() => studio.value.resultIds.map(id => props.components.find(item => item.id === id)).filter(item => item?.file instanceof Blob))
 const selectedResult = computed(() => resultList.value.find(item => item.id === studio.value.selectedResultId) || resultList.value[0])
 const modelChoices = computed(() => [
-  ...(catalog.value?.openaiAvailable ? [{ id: 'openai', label: 'GPT Image · ' + catalog.value.model, openai: true,
-    maxReferences: catalog.value.maxReferences, promptLimit: catalog.value.maxPromptCharacters, resolutions: [],
-    estimatedAitoTokensPerImage: catalog.value.openaiEstimatedAitoTokensByFormat?.[editor.value.formatId] }] : []),
+  ...openaiMarketingModelOptions(catalog.value, editor.value.formatId).filter(model => !model.disable).map(model => ({
+    ...model, maxReferences: catalog.value.maxReferences, promptLimit: catalog.value.maxPromptCharacters, resolutions: [],
+  })),
   ...(catalog.value?.imageModels || []).filter(model => model.quantityOptions?.includes(1)).map(model => ({ ...model,
     label: model.familyLabel + ' · ' + model.label })),
 ])
@@ -75,7 +77,8 @@ const hint = computed(() => {
   return ''
 })
 const locked = computed(() => props.blocked || !!props.busy || !!quote.value || Boolean(studio.value.pending))
-const chatModel = computed(() => (props.models || []).find(item => /mini/i.test(item.id)) ||
+const chatModel = computed(() => (props.models || []).find(item => item.id === planningModelId.value) ||
+  (props.models || []).find(item => /mini/i.test(item.id)) ||
   (props.models || []).find(item => item.id === 'gpt-6.1-sol') || (props.models || [])[0])
 const tokenCost = cents => aitoTokenCost(cents, props.tokensPerUsd)
 function imagePrice(model) {
@@ -172,7 +175,7 @@ async function loadCatalog() {
 watch(() => props.adminMode, loadCatalog, { immediate: true })
 watch([modelChoices, () => editor.value.modelId, () => editor.value.resolution], () => {
   if (!catalog.value || !modelChoices.value.length) return
-  const model = imageModel.value || modelChoices.value[0]
+  const model = imageModel.value || (editor.value.modelId === 'openai' && modelChoices.value.find(item => item.default)) || modelChoices.value[0]
   const resolution = model.resolutions.includes(editor.value.resolution) ? editor.value.resolution : model.resolutions[0] || ''
   if (model.id !== editor.value.modelId || resolution !== editor.value.resolution) edit({ modelId: model.id, resolution })
 })
@@ -270,7 +273,8 @@ async function prepareQuote() {
   if (!props.allowCredits()) return
   if (locked.value || !props.projectId || !imageModel.value || hint.value || !editor.value.prompt.trim()) return
   const access = props.access(), model = imageModel.value
-  const input = { walletId: props.walletId, format: editor.value.formatId, referenceCount: referenceCount.value, purpose: 'storyboard' }
+  const input = { walletId: props.walletId, format: editor.value.formatId, referenceCount: referenceCount.value, purpose: 'storyboard',
+    model: model.id === 'openai' ? undefined : model.id }
   const meta = { requestId: crypto.randomUUID(), title: editor.value.title.trim() || linkedScene.value?.title ||
     editor.value.prompt.trim().slice(0, 64), prompt: composedPrompt.value, mode: editor.value.mode, formatId: editor.value.formatId,
   scriptId: editor.value.scriptId, sceneId: editor.value.sceneId, submittedAt: Date.now() }
@@ -324,7 +328,7 @@ async function generate() {
   await props.run('storyboard-generate', async signal => {
     error.value = ''
     try {
-      if (body.model) {
+      if (body.imageReferenceTokens) {
         update({ pending: meta })
         await props.persist()
         // The job ID must survive a lost response or reload.
@@ -340,7 +344,7 @@ async function generate() {
       if (access.current()) await acceptResult(blob, meta)
     } catch (cause) {
       const status = cause.response?.status
-      if (body.model && status >= 400 && status < 500 && ![408, 409, 429].includes(status)) { update({ pending: null }); await props.persist() }
+      if (body.imageReferenceTokens && status >= 400 && status < 500 && ![408, 409, 429].includes(status)) { update({ pending: null }); await props.persist() }
       if (!signal.aborted) fail(cause)
     } finally { if (access.current()) emit('balance') }
   })
@@ -578,6 +582,8 @@ onBeforeUnmount(() => {
     <q-dialog :model-value="!!aiAction" @update:model-value="value => { if (!value) aiAction = '' }">
       <q-card v-if="aiAction" class="storyboard__dialog aito-ai-theme" :dark="isDark">
         <q-card-section><h3>{{ aiAction === 'script' ? 'Gerar roteiro com IA' : 'Otimizar com IA' }}</h3>
+          <q-select outlined dense :dark="isDark" :model-value="chatModel?.id" :options="models"
+            option-value="id" option-label="label" emit-value map-options label="Modelo de texto" @update:model-value="planningModelId = $event" />
           <p>Modelo {{ chatModel?.label || chatModel?.id }}. O consumo de AitoTokens varia conforme o conteúdo e a resposta.</p>
           <p v-if="aiAction === 'script' && script?.scenes.length">As cenas do roteiro serão substituídas. As imagens já salvas permanecerão nos componentes.</p>
         </q-card-section>

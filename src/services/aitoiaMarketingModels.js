@@ -14,17 +14,28 @@ const knownPrice = value => typeof value === 'number' && Number.isFinite(value) 
 export function resolveMarketingModel(options, preference) {
   const available = options.filter(option => !option.disable)
   return available.find(option => option.id === preference) ||
+    (preference === 'openai' && available.find(option => option.openai && option.default)) ||
     available.find(option => option.familyId === 'ads-studio') || available[0]
+}
+
+export function openaiMarketingModelOptions(catalog, formatId) {
+  if (!catalog) return []
+  const entries = catalog.openaiImageModels?.length ? catalog.openaiImageModels : [{
+    id: 'openai', label: catalog.model || 'GPT Image', estimatedAitoTokensByFormat: catalog.openaiEstimatedAitoTokensByFormat,
+  }]
+  return entries.map(model => ({
+    id: model.id,
+    label: `OpenAI · ${model.label}`,
+    description: model.description || 'Peças de marketing com instruções detalhadas, layout, textos e referências visuais.',
+    estimatedAitoTokensPerImage: knownPrice(model.estimatedAitoTokensByFormat?.[formatId]),
+    openai: true,
+    default: model.id === 'openai' || model.id === catalog.model,
+    disable: catalog.openaiAvailable === false,
+  }))
 }
 
 export function marketingImageModelOptions(catalog, formatId) {
   if (!catalog) return []
-  const openai = {
-    id: 'openai', label: `OpenAI · ${catalog?.model || 'GPT Image'}`,
-    description: 'Peças de marketing com instruções detalhadas, layout, textos e referências visuais.',
-    estimatedAitoTokensPerImage: knownPrice(catalog?.openaiEstimatedAitoTokensByFormat?.[formatId]),
-    disable: catalog?.openaiAvailable === false,
-  }
   const models = (catalog?.imageModels || []).map(model => {
     const use = familyUse[model.familyId] || (model.id?.includes('/edit')
       ? 'Edite imagens mantendo os elementos visuais de referência.'
@@ -34,7 +45,7 @@ export function marketingImageModelOptions(catalog, formatId) {
     return { id: model.id, familyId: model.familyId, label: `${model.familyLabel} · ${model.label}`, description: `${use} ${references}`,
       estimatedAitoTokensPerImage: knownPrice(model.estimatedAitoTokensPerImage) }
   })
-  return [openai, ...models].sort((a, b) => Number(Boolean(a.disable)) - Number(Boolean(b.disable)) ||
+  return [...openaiMarketingModelOptions(catalog, formatId), ...models].sort((a, b) => Number(Boolean(a.disable)) - Number(Boolean(b.disable)) ||
     (a.estimatedAitoTokensPerImage ?? Infinity) - (b.estimatedAitoTokensPerImage ?? Infinity) ||
     a.label.localeCompare(b.label, 'pt-BR'))
 }

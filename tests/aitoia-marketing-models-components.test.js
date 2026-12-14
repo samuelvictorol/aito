@@ -45,6 +45,24 @@ test('new marketing projects prefer available Ads Studio even after a partial ca
   assert.equal(resolveMarketingModel(marketingImageModelOptions({ openaiAvailable: false }, 'feed')), undefined)
 })
 
+test('OpenAI image options migrate a saved legacy selection and keep prices scoped to each model and format', () => {
+  const catalog = {
+    model: 'gpt-image-2.5-flare',
+    openaiAvailable: true,
+    openaiImageModels: [
+      { id: 'gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare', estimatedAitoTokensByFormat: { feed: 250, story: 450 } },
+      { id: 'gpt-image-2.6-sunburst', label: 'GPT Image 2.6 Sunburst', estimatedAitoTokensByFormat: { feed: 600 } },
+      { id: 'gpt-image-2.5-flare', label: 'GPT Image 2.5 Flare', estimatedAitoTokensByFormat: { feed: 400 } },
+    ],
+  }
+  const options = marketingImageModelOptions(catalog, 'feed')
+  assert.deepEqual(options.map(option => option.id), ['gpt-image-2.6-flare', 'gpt-image-2.5-flare', 'gpt-image-2.6-sunburst'])
+  assert.equal(resolveMarketingModel(options, 'openai').id, catalog.model)
+  assert.equal(resolveMarketingModel(options, 'gpt-image-2.6-sunburst').estimatedAitoTokensPerImage, 600)
+  const story = marketingImageModelOptions(catalog, 'story')
+  assert.equal(resolveMarketingModel(story, 'gpt-image-2.6-sunburst').estimatedAitoTokensPerImage, null)
+})
+
 test('marketing ZIP preserves populated builtin groups, font names, multiple image references and selection state', async () => {
   const png = new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+rLf0AAAAASUVORK5CYII=', 'base64')], { type: 'image/png' })
   const project = { title: 'Campanha', formatId: 'feed', prompt: '', palette: [], images: [], references: [], selectedKit: ['logo', 'font'] }

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { QDialog, useMeta, useQuasar } from 'quasar'
+import { QDialog, copyToClipboard, useMeta, useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from 'boot/axios'
 import AitoIAModeSwitch from 'components/AitoIAModeSwitch.vue'
@@ -52,7 +52,7 @@ import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
 import { studioGenerationMode, studioVideoModels, upcomingVideoModels, videoAspectPreview, videoCatalog, videoModelDurationLabel, videoModelPreview,
   videoModelSpecialty, videoModelTags, videoSourceRange } from 'src/data/aitoiaVideoCatalog'
 import { giphyAttribution, linkedGiphyScene, storedComponentMedia, snapshotLinkedComponent } from 'src/services/aitoiaGiphyAttribution'
-import { readAnswer } from 'src/services/aitoiaChat'
+import { nativeVideoForm, readAnswer, supportsNativeVideoFile } from 'src/services/aitoiaChat'
 import { fileFromImage } from 'src/services/aitoiaArtifacts'
 import { animateMotionArtwork, fitMotionImage, maxMotionArtwork, motionArtworkFile, motionArtworkTypes, prepareMotionReference, readMotionBackground } from 'src/services/aitoiaMotionArtwork'
 import { downloadAitoIAFile, zipAitoIAFiles } from 'src/services/aitoiaArchive'
@@ -89,6 +89,15 @@ const wallet = useAitoIA({ chatHistory: false, allowAdmin: true })
 const { isDark } = useAitoIATheme()
 const { videoInMaintenance } = useAitoAvailability()
 const { signedIn, adminMode, status, walletId, accountId, models } = wallet
+const astra = computed(() => models.value.find(model => model.id === 'gpt-6.3-astra' && model.videoUnderstanding))
+const planningModelId = ref('')
+const chosenPlanningModel = computed(() => models.value.find(model => model.id === planningModelId.value))
+const astraOpen = ref(false)
+const astraVideo = shallowRef(null)
+const astraPrompt = ref('')
+const astraAnswer = ref('')
+const astraError = ref('')
+const astraQuestion = 'Descreva a cena em português. Identifique a sequência de ações, enquadramento, iluminação, ritmo e áudio. Indique os tempos dos momentos principais.'
 const route = useRoute()
 const router = useRouter()
 const testerMode = computed(() => route.name === 'video-studio-tester')
@@ -2236,8 +2245,9 @@ function updateFactoryScene(id, field, value) {
 async function planFactory() {
   if (!factoryTopic.value.trim() || !useCredits() || busy.value || factorySent.value) return
   if (!mayEdit.value || !activeId.value) { error.value = 'Abra um projeto para criar o roteiro.'; return }
-  const model = models.value.find(item => item.id === 'gpt-6.2-sol') || models.value.find(item => item.id === 'gpt-6.2-astra')
-  if (!model) { error.value = 'GPT-6.2 está temporariamente indisponível.'; return }
+  const model = chosenPlanningModel.value || models.value.find(item => item.id === 'gpt-6.2-sol') ||
+    astra.value || models.value.find(item => item.id === 'gpt-6.2-astra') || models.value[0]
+  if (!model) { error.value = 'O modelo de roteiro está temporariamente indisponível.'; return }
   const access = wallet.access(), project = activeId.value
   await run('factory-plan', async signal => {
     try {
@@ -2329,7 +2339,7 @@ async function writeProjectScript(mode, item) {
   scriptError.value = ''
   await run('script', async signal => {
     try {
-      const model = models.value.find(model => /mini/i.test(model.id)) ||
+      const model = chosenPlanningModel.value || models.value.find(model => /mini/i.test(model.id)) ||
         models.value.find(model => model.id === 'gpt-6.1-sol') || models.value[0]
       if (!model) throw new Error('O roteiro com IA está temporariamente indisponível.')
       const components = projectComponents.value.slice(0, 30).map(({ id, title, type, prompt }) => ({ id, title, type, description: prompt.slice(0, 150) }))
@@ -3265,6 +3275,60 @@ function useSceneReference() {
     tab.value = 'ai'
   }
 }
+function selectAstraVideo(file) {
+  astraError.value = ''
+  astraAnswer.value = ''
+  astraVideo.value = null
+  if (!file) return
+  if (supportsNativeVideoFile(file)) astraVideo.value = file
+  else astraError.value = 'Escolha um vídeo MP4 ou MOV de até 20 MB.'
+}
+function openAstraAnalysis(file = null) {
+  if (!signedIn.value) { showAuth('login'); return }
+  if (!astra.value || busy.value) return
+  selectAstraVideo(file)
+  astraPrompt.value = ''
+  astraOpen.value = true
+}
+async function analyzeWithAstra() {
+  const file = astraVideo.value, model = astra.value
+  if (!file || !model || busy.value || !useCredits()) return
+  const access = wallet.access(), project = activeId.value
+  const question = astraPrompt.value.trim() || astraQuestion
+  await run('astra-analysis', async signal => {
+    astraError.value = ''
+    astraAnswer.value = ''
+    try {
+      const body = nativeVideoForm(file, {
+        model: model.id, walletId: walletId.value, reasoning: { effort: 'low' },
+        input: [{ role: 'user', content: [{ type: 'input_text', text: question }] }],
+      })
+      const { data } = await access.post('/aitoia/responses/video', body, {
+        headers: { 'X-Aito-Request-Id': crypto.randomUUID() }, signal, timeout: 270000,
+      })
+      signal.throwIfAborted()
+      if (!access.current() || project !== activeId.value) return
+      const answer = readAnswer(data).trim().slice(0, 20000)
+      if (!answer) throw Error('A análise não retornou texto. Tente novamente.')
+      astraAnswer.value = answer
+    } catch (cause) {
+      if (!signal.aborted) astraError.value = cause.response?.data?.message || cause.message
+    } finally { if (mounted && access.current()) wallet.refreshStatus({ silent: true }) }
+  })
+}
+function useAstraAnalysis() {
+  if (!mayEdit.value || !astraAnswer.value) return
+  astraOpen.value = false
+  useReferenceAnalysis(astraAnswer.value)
+}
+async function copyAstraAnalysis() {
+  try {
+    await copyToClipboard(astraAnswer.value)
+    notify({ type: 'positive', message: 'Análise copiada.' })
+  } catch {
+    notify({ type: 'negative', message: 'Não foi possível copiar a análise.' })
+  }
+}
 async function analyzeReference() {
   if (!videoBase.value || !useCredits()) return
   const access = wallet.access()
@@ -3286,8 +3350,8 @@ async function analyzeReference() {
     } finally { if (mounted && !signal.aborted) wallet.refreshStatus({ silent: true }) }
   })
 }
-function useReferenceAnalysis() {
-  const direction = [prompt.value.trim(), referenceAnalysis.value.trim()].filter(Boolean).join('\n\n')
+function useReferenceAnalysis(analysis = referenceAnalysis.value) {
+  const direction = [prompt.value.trim(), analysis.trim()].filter(Boolean).join('\n\n')
   prompt.value = direction.slice(0, 20000)
   openGenerationComposer()
 }
@@ -3526,6 +3590,8 @@ async function archiveProject() {
 function resetProject() {
   promptComponentIds.value = []; masterComponentIds.value = []; componentRoles.value = {}
   projectScenesOpen.value = false
+  astraOpen.value = false
+  selectAstraVideo(null)
   pause()
   codeBackgroundFile.value = null
   artworkOpen.value = false
@@ -4003,6 +4069,12 @@ onBeforeUnmount(() => {
           </div>
           <label>Tema, storytelling ou copy<textarea v-model="factoryTopic" rows="3" maxlength="2000" placeholder="Ex.: explique como nosso serviço resolve um problema do cliente, com um gancho inicial e uma chamada para ação." :disabled="Boolean(busy)" /></label>
           <label>Estilo narrativo<select v-model="factoryStyle" :disabled="Boolean(busy)"><option v-for="style in factoryStyles" :key="style">{{ style }}</option></select></label>
+          <label v-if="models.length">Modelo de roteiro
+            <select v-model="planningModelId" :disabled="Boolean(busy) || factorySent">
+              <option value="">Automático</option>
+              <option v-for="model in models" :key="model.id" :value="model.id">{{ model.label }}</option>
+            </select>
+          </label>
           <q-checkbox v-model="factoryAudio" :disable="Boolean(busy)" :label="`Gerar com áudio? ${factoryAudio ? 'Sim' : 'Não'}`" />
           <AitoFactoryReferences v-model="factoryReferenceId" :disabled="Boolean(busy)" />
           <div class="video-studio__reel-actions">
@@ -4044,6 +4116,15 @@ onBeforeUnmount(() => {
               <q-spinner v-if="optionsLoading" size="19px" /><q-icon v-else name="mdi-refresh" size="21px" />
             </button>
           </div>
+          <article v-if="astra" class="video-studio__astra-card">
+            <img src="/aito-models/gpt-6.3-astra-whale.webp" alt="" width="192" height="108" loading="lazy" decoding="async" />
+            <div>
+              <small>OpenAI · Análise de vídeo</small>
+              <h2>{{ astra.label }}</h2>
+              <p>Analise cenas, áudio e enquadramentos de um vídeo para orientar a edição ou o próximo roteiro.</p>
+            </div>
+            <q-btn no-caps outline icon="mdi-movie-search-outline" label="Analisar vídeo" :disable="Boolean(busy) || projectLoading" @click="openAstraAnalysis()" />
+          </article>
           <div v-if="cartoonMode" class="video-studio__cartoon-info">
             <article v-for="model in upcomingVideoModels" :key="model.id"><img :src="model.cover" alt="Ilustração de referência" loading="lazy" /><div><strong>{{ model.name }}</strong><small>Em breve</small><p>{{ model.description }}</p></div></article>
           </div>
@@ -4129,6 +4210,7 @@ onBeforeUnmount(() => {
                 <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="createForScene"><q-icon name="mdi-creation-outline" size="18px" /> Gerar vídeo com IA</button>
                 <button v-if="selectedScene.media" class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="removeMedia"><q-icon name="mdi-close" size="18px" /> Remover mídia</button>
                 <button v-if="selectedScene.media?.isVideo && selectedScene.media.file.type === 'video/mp4'" class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="useSceneReference"><q-icon name="mdi-movie-open-edit-outline" size="18px" /> Editar vídeo com IA</button>
+                <button v-if="astra && selectedScene.media?.isVideo && !unavailableScene(selectedScene)" class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="openAstraAnalysis(selectedScene.media.file)"><q-icon name="mdi-movie-search-outline" size="18px" /> Analisar com Astra</button>
                 <button v-if="selectedScene.media?.isVideo && !unavailableScene(selectedScene)" class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="openFrameAdjust(selectedScene.media.file, selectedScene.id)"><q-icon name="mdi-crop" size="18px" /> Ajustar cena</button>
               </div>
               <div class="video-studio__fields">
@@ -4437,9 +4519,10 @@ onBeforeUnmount(() => {
         <input ref="referenceInput" type="file" :accept="videoReferenceAccept" hidden @change="fileFrom($event, chooseReference)" />
         <button v-if="supportsVideoReference || ugcMode || referenceCapabilities.base" class="video-studio__drop" type="button" :disabled="!mayEdit || Boolean(componentMedia.base)" @dragover.prevent @drop.prevent="!componentMedia.base && chooseReference($event.dataTransfer.files[0])" @click="referenceInput?.click()"><q-icon name="mdi-file-video-outline" size="24px" /><span><strong>{{ videoBase?.file.name || 'Anexar vídeo-base' }}</strong><small>{{ referenceModel?.sourceDuration ? `Vídeo de ${referenceModel.sourceSecondsMin ?? 4} a ${Math.min(referenceModel.sourceSecondsMax ?? maxClipSeconds, maxClipSeconds)} segundos, até 60 MB` : 'MP4, MOV, WebM e formatos comuns · até 60 MB' }}</small></span></button>
         <video v-if="reference" class="video-studio__reference-preview" :src="reference.url" controls playsinline preload="metadata" aria-label="Vídeo-base selecionado" />
-        <div v-if="reference" class="video-studio__actions">
-          <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="analyzeReference"><q-spinner v-if="busy === 'analysis'" size="18px" /><q-icon v-else name="mdi-creation-outline" size="18px" /> {{ busy === 'analysis' ? 'Analisando quadros…' : 'Analisar quadros com IA' }}</button>
-          <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="clearReference">Remover referência</button>
+        <div v-if="videoBase" class="video-studio__actions">
+          <button v-if="astra && supportsNativeVideoFile(videoBase.file)" class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="openAstraAnalysis(videoBase.file)"><q-icon name="mdi-movie-search-outline" size="18px" /> Analisar com Astra</button>
+          <button v-else class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="analyzeReference"><q-spinner v-if="busy === 'analysis'" size="18px" /><q-icon v-else name="mdi-creation-outline" size="18px" /> {{ busy === 'analysis' ? 'Analisando quadros…' : 'Analisar quadros com IA' }}</button>
+          <button v-if="reference" class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="clearReference">Remover referência</button>
         </div>
         <input ref="imageReferenceInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden @change="chooseReferenceImages($event.target.files); $event.target.value = ''" />
         <button v-if="maxImageReferences || ugcMode" class="video-studio__drop" type="button" :disabled="!mayEdit || referenceImages.length >= (ugcMode ? ugcImageLimit : maxImageReferences)"
@@ -4455,7 +4538,7 @@ onBeforeUnmount(() => {
         <p v-else-if="referenceImages.length > maxImageReferences" class="video-studio__hint">{{ maxImageReferences ? `Remova imagens para respeitar o limite de ${maxImageReferences} neste modo.` : 'Remova as imagens para usar este modelo.' }}</p>
         <p v-else-if="reference || referenceImages.length" class="video-studio__hint">As referências são enviadas à Higgsfield ao consultar o preço.</p>
         <p v-if="selectedConfig?.firstFrame && referenceImages.length" class="video-studio__hint">O centro da imagem inicial será enquadrado no formato escolhido.</p>
-        <div v-if="referenceAnalysis" class="video-studio__analysis"><h3>Análise do vídeo-base</h3><p>{{ referenceAnalysis }}</p><button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="useReferenceAnalysis">Adicionar ao prompt</button></div>
+        <div v-if="referenceAnalysis" class="video-studio__analysis"><h3>Análise do vídeo-base</h3><p>{{ referenceAnalysis }}</p><button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="useReferenceAnalysis()">Adicionar ao prompt</button></div>
       </div>
       <label v-if="offer && referenceModel?.sourceDuration">Resolução<select v-model="videoOption" :disabled="!mayEdit"><option v-for="item in modelOptions" :key="item.id" :value="item.id">{{ item.label }}</option></select><small>A duração e a proporção seguem o vídeo-base.</small></label>
       <div v-else-if="offer" class="video-studio__fields video-studio__fields--clip">
@@ -4508,6 +4591,34 @@ onBeforeUnmount(() => {
         O custo será confirmado após a geração.
       </p>
     </AitoStudioGenerationFooter>
+    <q-dialog v-model="astraOpen" :persistent="busy === 'astra-analysis'" aria-labelledby="astra-video-analysis-title">
+      <q-card class="aito-ai-theme video-studio__dialog" :dark="isDark">
+        <q-card-section class="video-studio__scene-heading">
+          <h2 id="astra-video-analysis-title" class="video-studio__component-dialog-title"><q-icon name="mdi-movie-search-outline" /> Analisar vídeo com GPT-6.3 Astra</h2>
+          <q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar análise do vídeo" :disable="busy === 'astra-analysis'" />
+        </q-card-section>
+        <q-form @submit.prevent="analyzeWithAstra">
+          <q-card-section class="video-studio__dialog-list">
+            <label>Vídeo MP4 ou MOV, até 20 MB e 60 segundos
+              <input type="file" accept="video/mp4,video/quicktime,.mp4,.mov" :disabled="Boolean(busy)" @change="fileFrom($event, selectAstraVideo)" />
+            </label>
+            <small v-if="astraVideo" class="video-studio__hint">{{ astraVideo.name }}</small>
+            <label>O que você quer analisar?
+              <textarea v-model="astraPrompt" rows="3" maxlength="2000" :placeholder="astraQuestion" :disabled="Boolean(busy)" />
+            </label>
+            <p class="video-studio__hint">O vídeo é enviado à OpenAI. O saldo pode ter uma reserva temporária. A cobrança considera os quadros, o áudio e a resposta processados.</p>
+            <p v-if="astraError" class="video-studio__notice video-studio__notice--error" role="alert">{{ astraError }}</p>
+            <div v-if="astraAnswer" class="video-studio__astra-answer" role="status">{{ astraAnswer }}</div>
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn v-if="astraAnswer" outline no-caps label="Copiar análise" icon="mdi-content-copy" @click="copyAstraAnalysis" />
+            <q-btn v-if="astraAnswer && mayEdit" outline no-caps label="Adicionar ao prompt" @click="useAstraAnalysis" />
+            <q-btn unelevated no-caps color="teal-8" icon="mdi-movie-search-outline" label="Analisar vídeo" type="submit"
+              :loading="busy === 'astra-analysis'" :disable="!astra || !astraVideo || Boolean(busy)" />
+          </q-card-actions>
+        </q-form>
+      </q-card>
+    </q-dialog>
     <input ref="savedReelInput" type="file" hidden accept="video/mp4,.mp4" @change="selectSavedReel">
     <AitoDeviceMediaDownload ref="deviceDownload" :prepare-video="prepareDownloadVideo" />
     <AitoProjectScenesPanel :show-launcher="tab === 'scenes'" :can-edit-scene="Boolean(selectedScene)" v-model="projectScenesOpen" :clips="clipLibrary" :disabled="!mayEdit || Boolean(busy)" :signed-in="signedIn"
@@ -4614,6 +4725,12 @@ onBeforeUnmount(() => {
           <q-btn outline no-caps icon="mdi-folder-outline" label="Componentes de roteiro salvos" :disable="Boolean(busy)" @click="scriptOpen = false; openComponents('Roteiros', true)" />
           <p v-if="scriptError" role="alert" class="video-studio__notice video-studio__notice--error">{{ scriptError }}</p>
           <label>Briefing<textarea v-model="scriptPrompt" rows="2" maxlength="20000" placeholder="Ex.: Reels mostrando como uma ideia vira vídeo" :disabled="Boolean(busy)" /></label>
+          <label v-if="models.length">Modelo de roteiro
+            <select v-model="planningModelId" :disabled="Boolean(busy)">
+              <option value="">Automático</option>
+              <option v-for="model in models" :key="model.id" :value="model.id">{{ model.label }}</option>
+            </select>
+          </label>
           <div class="video-studio__plan-editor">
               <AitoComponentPrompt v-model="masterScript" v-model:component-ids="masterComponentIds" :components="projectComponents" label="Roteiro master" rows="5" maxlength="20000" placeholder="Descreva a direção geral e mencione os componentes do projeto." :disabled="Boolean(busy)" />
               <q-btn flat round dense icon="mdi-creation-outline" aria-label="Gerar roteiro master com IA" :loading="busy === 'script'"
@@ -4944,6 +5061,17 @@ onBeforeUnmount(() => {
 .video-studio__aspect-icon > i { display: block; border: 1.5px solid currentColor; border-radius: 3px; }
 .video-studio__catalog { grid-column: 1 / -1; grid-row: 2; min-width: 0; position: relative; }
 .video-studio__examples { display: flex; justify-content: center; gap: clamp(8px, 1.4vw, 20px); margin-block-end: 1rem; }
+.video-studio__astra-card { display: grid; grid-template-columns: minmax(110px, 192px) minmax(160px, 1fr) auto; align-items: center; gap: 14px; margin-block-start: 12px; padding: 12px; border: 1px solid var(--aito-ai-line); border-radius: 16px; background: var(--aito-ai-panel); }
+.video-studio__astra-card img { width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; }
+.video-studio__astra-card h2 { margin: .14em 0; font-size: 1rem; line-height: 1.3; }
+.video-studio__astra-card small, .video-studio__astra-card p { color: var(--aito-ai-muted); }
+.video-studio__astra-card p { margin: 0; font-size: .87rem; }
+.video-studio__astra-card .q-btn { justify-self: start; }
+.video-studio__astra-answer { max-height: min(260px, 40dvh); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--aito-ai-panel); border-radius: 10px; padding: 12px; }
+@media (max-width: 620px) {
+  .video-studio__astra-card { grid-template-columns: minmax(80px, 27%) minmax(0, 1fr); }
+  .video-studio__astra-card .q-btn { grid-column: 2; }
+}
 .video-studio__catalog-shell { position: relative; }
 .video-studio__quote-action { display: flex; justify-content: center; }
 .video-studio__quote-action .video-studio__quote-button {
