@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { QDialog, copyToClipboard, useMeta, useQuasar } from 'quasar'
+import { QDialog, useMeta, useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from 'boot/axios'
 import AitoIAModeSwitch from 'components/AitoIAModeSwitch.vue'
@@ -49,10 +49,10 @@ import AitoVideoProgress from 'components/AitoVideoProgress.vue'
 import { aitoTokenCost, aitoTokens, usd, useAitoIA } from 'src/composables/useAitoIA'
 import { useAitoStudioProjects } from 'src/composables/useAitoStudioProjects'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
-import { studioGenerationMode, studioVideoModels, upcomingVideoModels, videoAspectPreview, videoCatalog, videoModelDurationLabel, videoModelPreview,
+import { gptVideoModel, studioGenerationMode, studioVideoModels, upcomingVideoModels, videoAspectPreview, videoCatalog, videoModelDurationLabel, videoModelPreview,
   videoModelSpecialty, videoModelTags, videoSourceRange } from 'src/data/aitoiaVideoCatalog'
 import { giphyAttribution, linkedGiphyScene, storedComponentMedia, snapshotLinkedComponent } from 'src/services/aitoiaGiphyAttribution'
-import { nativeVideoForm, readAnswer, supportsNativeVideoFile } from 'src/services/aitoiaChat'
+import { readAnswer } from 'src/services/aitoiaChat'
 import { fileFromImage } from 'src/services/aitoiaArtifacts'
 import { animateMotionArtwork, fitMotionImage, maxMotionArtwork, motionArtworkFile, motionArtworkTypes, prepareMotionReference, readMotionBackground } from 'src/services/aitoiaMotionArtwork'
 import { downloadAitoIAFile, zipAitoIAFiles } from 'src/services/aitoiaArchive'
@@ -89,15 +89,9 @@ const wallet = useAitoIA({ chatHistory: false, allowAdmin: true })
 const { isDark } = useAitoIATheme()
 const { videoInMaintenance } = useAitoAvailability()
 const { signedIn, adminMode, status, walletId, accountId, models } = wallet
-const astra = computed(() => models.value.find(model => model.id === 'gpt-6.3-astra' && model.videoUnderstanding))
+const astra = computed(() => models.value.find(model => model.id === gptVideoModel.id))
 const planningModelId = ref('')
 const chosenPlanningModel = computed(() => models.value.find(model => model.id === planningModelId.value))
-const astraOpen = ref(false)
-const astraVideo = shallowRef(null)
-const astraPrompt = ref('')
-const astraAnswer = ref('')
-const astraError = ref('')
-const astraQuestion = 'Descreva a cena em português. Identifique a sequência de ações, enquadramento, iluminação, ritmo e áudio. Indique os tempos dos momentos principais.'
 const route = useRoute()
 const router = useRouter()
 const testerMode = computed(() => route.name === 'video-studio-tester')
@@ -442,6 +436,7 @@ const generationModes = [
   { id: 'continuation', label: 'Continuar cena', icon: 'mdi-movie-open-outline', description: 'Prolongue a cena a partir de seu quadro final.' },
   { id: 'genjutsu', label: 'Trocar Personagens', icon: 'mdi-motion-play-outline', description: 'Transfira movimentos ou substitua personagens com referências.' },
   { id: 'cartoon', label: 'Criar Cartoon', icon: 'mdi-animation-play-outline', description: 'Crie cenas animadas no estilo de cartoons e anime.' },
+  { id: 'gpt-video', label: 'GPT Video', icon: 'mdi-code-tags', description: 'Crie animações curtas em MP4 ou GIF com o GPT-6.3 Astra.' },
 ]
 const studioTools = computed(() => [
   ...generationModes.filter(mode => mode.id !== 'continuation' || generationMode.value === mode.id),
@@ -449,6 +444,25 @@ const studioTools = computed(() => [
 ])
 const galleryGenerationTypes = generationModes.filter(mode => mode.id !== 'gallery')
 const activeTool = computed(() => tab.value === 'ai' ? generationMode.value : tab.value)
+const gptVideoMode = computed(() => generationMode.value === 'gpt-video')
+const gptVideoPath = '/aitoia/video/studio/gpt-video'
+const gptVideoPrompt = ref('')
+const gptVideoFormat = ref('mp4')
+const gptVideoAspect = ref('16:9')
+const gptVideoSeconds = ref(5)
+const gptVideoQuote = shallowRef(null)
+const gptVideoAttempt = shallowRef(null)
+const gptVideoResult = shallowRef(null)
+const gptVideoInput = ref(null)
+const gptVideoPending = computed(() => ['submitted', 'processing', 'uncertain'].includes(gptVideoAttempt.value?.status))
+const mayQuoteGptVideo = computed(() => Boolean(astra.value && gptVideoPrompt.value.trim().length >= 5))
+const gptVideoActionDisabled = computed(() => Boolean(busy.value) || !mayEdit.value || !activeId.value ||
+  (!gptVideoPending.value && !mayQuoteGptVideo.value))
+const gptVideoCost = computed(() => tokenCost(gptVideoQuote.value?.maxBilledUsdCents))
+const gptVideoSaved = computed(() => Boolean(gptVideoResult.value &&
+  projectComponents.value.some(item => item.sourceClipId === gptVideoResult.value.requestId)))
+watch([gptVideoPrompt, gptVideoFormat, gptVideoAspect, gptVideoSeconds, walletId], () => { gptVideoQuote.value = null })
+watch(gptVideoResult, (_, previous) => { if (previous?.url) URL.revokeObjectURL(previous.url) }, { flush: 'sync' })
 const clipPrompt = ref(null)
 const ugcMode = computed(() => generationMode.value === 'ugc-creator')
 const ugcDraft = ref(normalizeUgcDraft())
@@ -615,6 +629,8 @@ const ugcImageLimit = computed(() => {
 })
 const modelPriceOrder = ref('asc')
 const modelTokensPerUsd = computed(() => status.value?.aitoTokensPerUsd ?? options.value?.aitoTokensPerUsd)
+// Keep the prop identity stable while the catalog reads scene-specific models from the editor.
+const remakeCatalogModels = computed(() => sortVideoModelsByPrice(options.value?.remakeModels || [], modelTokensPerUsd.value))
 const sortedClipModels = computed(() => sortVideoModelsByPrice(clipModels.value, modelTokensPerUsd.value))
 const selectedConfig = computed(() => {
   const id = generationMode.value === 'text' ? videoModel.value : referenceModelId.value
@@ -646,7 +662,7 @@ const canQuoteVideo = computed(() => Boolean(offer.value && (ugcMode.value ? ugc
 const videoQuoteActionDisabled = computed(() => !mayEdit.value || Boolean(busy.value) || !canQuoteVideo.value || scriptInQueue(scriptTarget.value?.id))
 const modelOptions = computed(() => selectedConfig.value?.options || [])
 const offer = computed(() => modelOptions.value.find(item => item.id === videoOption.value) || modelOptions.value[0])
-const selectedModelName = computed(() => selectedConfig.value?.label.replace(/ · Higgsfield$/, ''))
+const selectedModelName = computed(() => gptVideoMode.value ? gptVideoModel.name : selectedConfig.value?.label.replace(/ · Higgsfield$/, ''))
 const selectedReferenceVariant = computed(() => {
   if (generationMode.value !== 'text') return null
   const variants = options.value?.referenceModels?.filter(model => model.familyId === selectedConfig.value?.familyId && model.mode === 'reference')
@@ -668,18 +684,20 @@ const variantCards = computed(() => createVariantCards(clipModels.value))
 const previewCards = videoCatalog.filter(model => !model.type && !model.mode).map(model => ({
   ...model, key: model.id, preview: videoModelPreview(model), tags: videoModelTags(model), pendingPrice: true,
 }))
+const gptVideoCards = computed(() => astra.value ? [gptVideoModel] : [])
 const modelCards = computed(() => {
-  if (!options.value && !optionsError.value) return previewCards
+  if (!options.value && !optionsError.value) return [...previewCards, ...gptVideoCards.value]
   const groups = new Map()
   for (const card of createVariantCards(textModels.value)) {
     const key = card.preview?.cover || card.id
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(card)
   }
-  return Array.from(groups, ([key, variants]) => {
+  const cards = Array.from(groups, ([key, variants]) => {
     const current = variants.find(card => card.id === videoModel.value) || variants[0]
     return { ...current, key, variants: variants.map(item => ({ id: item.id, label: item.name.split(' · ').slice(1).join(' · ') || item.name })) }
   })
+  return [...cards, ...gptVideoCards.value]
 })
 const fullscreenModelCards = computed(() => sortVideoModelsByPrice(clipModels.value, modelTokensPerUsd.value, modelPriceOrder.value)
   .map(model => variantCards.value.find(card => card.id === model.id)).filter(Boolean))
@@ -714,10 +732,14 @@ async function useDurationSuggestion(choice) {
   await useGalleryModel(choice, null)
 }
 function galleryModeModels(mode) {
+  if (mode === 'gpt-video') return []
   const catalog = options.value
   const maxSeconds = mode === 'transition' || mode === 'continuation' ? studioAiSeconds.at(-1) : maxClipSeconds.value
   if (mode === 'upscale') return catalog?.upscaleModels || []
-  if (mode === 'remake') return remakeEditor.value?.catalogModelsFor(modelGalleryScene.value) || catalog?.remakeModels || []
+  if (mode === 'remake') {
+    return modelGalleryScene.value == null ? remakeCatalogModels.value
+      : remakeEditor.value?.catalogModelsFor(modelGalleryScene.value) || remakeCatalogModels.value
+  }
   if (mode === 'content-factory') return factoryChoices.value.map(({ model, offer }) => ({ ...model, options: [offer] }))
   if (mode === 'ugc-creator') {
     const models = [0, 1].flatMap(imageCount => ugcVideoModels(catalog, { maxSeconds, imageCount }))
@@ -774,6 +796,11 @@ const galleryCards = computed(() => {
     return { ...family, modes, summary: videoModelSpecialty(family), tags: videoModelTags(family), preview: videoModelPreview(family), poster: details?.poster,
       minimum: prices.length ? Math.min(...prices) : null, choice: choices.get(family.id) }
   })
+  if (astra.value && (!selectedGeneration || selectedGeneration === 'gpt-video')) {
+    cards.push({ ...gptVideoModel, label: gptVideoModel.name, minimum: null,
+      modes: [{ id: gptVideoModel.id, label: 'Animação MP4 ou GIF', unit: 'generation', durationLabel: gptVideoModel.durationLabel }],
+      choice: { mode: 'gpt-video', id: gptVideoModel.id } })
+  }
   return selectedGeneration ? cards : [...cards, ...upcomingVideoModels.filter(model => !families.has(model.id)).map(model => ({
     id: model.id, label: model.name, maker: model.maker, summary: model.description,
     type: 'video', availability: 'coming_soon', modes: [], preview: { cover: model.cover }, minimum: null,
@@ -786,9 +813,14 @@ async function useGalleryModel(choice, scene = modelGalleryScene.value) {
     await nextTick()
     if (choice.mode === 'remake') remakeEditor.value?.chooseCatalogModel(choice.id, scene)
     else upscaleEditor.value?.chooseCatalogModel(choice.id)
-  } else if (choice.mode !== 'content-factory') selectVideoModel(choice.id)
+  } else if (!['content-factory', 'gpt-video'].includes(choice.mode)) selectVideoModel(choice.id)
 }
 function useExplorationModel(id) {
+  if (id === gptVideoModel.id) {
+    chooseTool('gpt-video')
+    openGenerationComposer()
+    return
+  }
   chooseTool('text')
   if (clipModels.value.some(model => model.id === id)) selectVideoModel(id)
   else notify({ type: 'warning', position: 'top', message: 'O modelo escolhido não aceita as referências atuais. Remova ou ajuste os anexos no footer para usá-lo.' })
@@ -865,7 +897,8 @@ const { projects, records, activeId, loading: projectLoading, storageError, clou
     voiceReferenceId, prompt, generationMode, videoModel, referenceModelId, generateAudio,
     reference, referenceImages, transitionClips, sourceFrames, insertionAfter, referenceAnalysis, clipLibrary, generated, recording, componentRoles,
     trackedJobs, projectComponents, componentTypes, remakeDraft, storyboards, removedGeneratedIds, codeBackgroundFile, promptComponentIds, masterComponentIds,
-    factoryTopic, factoryStyle, factoryReferenceId, factoryAudio, factoryRows, factorySent, ugcDraft],
+    factoryTopic, factoryStyle, factoryReferenceId, factoryAudio, factoryRows, factorySent, ugcDraft,
+    gptVideoPrompt, gptVideoFormat, gptVideoAspect, gptVideoSeconds, gptVideoAttempt],
 })
 watch(projectLoading, loading => { if (!loading && activeId.value) initialProjectPending = false })
 let openedUgcRouteFor
@@ -978,7 +1011,7 @@ function closeMobilePanel(panel) {
 function openGenerationComposer() {
   if (primaryTab.value !== 'ai') chooseEditorTab('ai')
   composerOpen.value = true
-  if (!compactViewport()) nextTick(() => clipPrompt.value?.focus())
+  if (!compactViewport()) nextTick(() => (gptVideoMode.value ? gptVideoInput.value : clipPrompt.value)?.focus())
 }
 function chooseProject(id) {
   closeMobilePanel(projectsOpen)
@@ -3275,60 +3308,6 @@ function useSceneReference() {
     tab.value = 'ai'
   }
 }
-function selectAstraVideo(file) {
-  astraError.value = ''
-  astraAnswer.value = ''
-  astraVideo.value = null
-  if (!file) return
-  if (supportsNativeVideoFile(file)) astraVideo.value = file
-  else astraError.value = 'Escolha um vídeo MP4 ou MOV de até 20 MB.'
-}
-function openAstraAnalysis(file = null) {
-  if (!signedIn.value) { showAuth('login'); return }
-  if (!astra.value || busy.value) return
-  selectAstraVideo(file)
-  astraPrompt.value = ''
-  astraOpen.value = true
-}
-async function analyzeWithAstra() {
-  const file = astraVideo.value, model = astra.value
-  if (!file || !model || busy.value || !useCredits()) return
-  const access = wallet.access(), project = activeId.value
-  const question = astraPrompt.value.trim() || astraQuestion
-  await run('astra-analysis', async signal => {
-    astraError.value = ''
-    astraAnswer.value = ''
-    try {
-      const body = nativeVideoForm(file, {
-        model: model.id, walletId: walletId.value, reasoning: { effort: 'low' },
-        input: [{ role: 'user', content: [{ type: 'input_text', text: question }] }],
-      })
-      const { data } = await access.post('/aitoia/responses/video', body, {
-        headers: { 'X-Aito-Request-Id': crypto.randomUUID() }, signal, timeout: 270000,
-      })
-      signal.throwIfAborted()
-      if (!access.current() || project !== activeId.value) return
-      const answer = readAnswer(data).trim().slice(0, 20000)
-      if (!answer) throw Error('A análise não retornou texto. Tente novamente.')
-      astraAnswer.value = answer
-    } catch (cause) {
-      if (!signal.aborted) astraError.value = cause.response?.data?.message || cause.message
-    } finally { if (mounted && access.current()) wallet.refreshStatus({ silent: true }) }
-  })
-}
-function useAstraAnalysis() {
-  if (!mayEdit.value || !astraAnswer.value) return
-  astraOpen.value = false
-  useReferenceAnalysis(astraAnswer.value)
-}
-async function copyAstraAnalysis() {
-  try {
-    await copyToClipboard(astraAnswer.value)
-    notify({ type: 'positive', message: 'Análise copiada.' })
-  } catch {
-    notify({ type: 'negative', message: 'Não foi possível copiar a análise.' })
-  }
-}
 async function analyzeReference() {
   if (!videoBase.value || !useCredits()) return
   const access = wallet.access()
@@ -3354,6 +3333,103 @@ function useReferenceAnalysis(analysis = referenceAnalysis.value) {
   const direction = [prompt.value.trim(), analysis.trim()].filter(Boolean).join('\n\n')
   prompt.value = direction.slice(0, 20000)
   openGenerationComposer()
+}
+async function receiveGptVideo(receipt, signal, access, requestId, project) {
+  if (signal.aborted || !access.current() || activeId.value !== project) return
+  const state = receipt.status || (receipt.available ? 'completed' : 'failed')
+  gptVideoAttempt.value = { requestId, status: state, submittedAt: gptVideoAttempt.value.submittedAt }
+  if (state !== 'completed' || !receipt.available) {
+    const message = receipt.message || (gptVideoPending.value ? 'A geração está em processamento. Consulte o estado novamente em instantes.'
+      : state === 'expired' ? 'O prazo para recuperar este arquivo terminou.' : 'A OpenAI não entregou um arquivo compatível.')
+    const billed = receipt.billedUsdCents > 0 && tokenCost(receipt.billedUsdCents)
+    notice.value = billed ? `${message} Consumo da tentativa: ${billed}.` : message
+    return
+  }
+  const type = receipt.format === 'gif' ? 'image/gif' : 'video/mp4'
+  const { data } = await access.get(`${gptVideoPath}/generations/${requestId}/file`, { responseType: 'blob', signal })
+  if (signal.aborted || !access.current() || activeId.value !== project) return
+  if (!(data instanceof Blob) || !data.size || data.type.split(';')[0] !== type) throw Error('A geração retornou um arquivo inválido.')
+  const file = new File([data], `gpt-video.${receipt.format === 'gif' ? 'gif' : 'mp4'}`, { type })
+  gptVideoResult.value = { requestId, file, url: URL.createObjectURL(file), billed: receipt.billedUsdCents, isGif: type === 'image/gif' }
+}
+async function checkGptVideo() {
+  const attempt = gptVideoAttempt.value
+  if (!attempt || busy.value || !signedIn.value) return
+  const access = wallet.access(), project = activeId.value
+  await run('gpt-video-check', async signal => {
+    try {
+      const { data } = await access.get(`${gptVideoPath}/generations/${attempt.requestId}`, { signal })
+      await receiveGptVideo(data.data, signal, access, attempt.requestId, project)
+    } catch (cause) {
+      if (cause.response?.status !== 404) throw cause
+      if (!access.current() || activeId.value !== project || signal.aborted) return
+      if (Date.now() - attempt.submittedAt > 5 * 60000) {
+        gptVideoAttempt.value = null
+        notice.value = 'O servidor não registrou esta geração. Você pode solicitar uma nova cotação.'
+      } else {
+        notice.value = 'A geração ainda não aparece no histórico. Consulte novamente em instantes.'
+      }
+    } finally { if (access.current()) wallet.refreshStatus({ silent: true }) }
+  })
+}
+async function makeGptVideo() {
+  if (busy.value || !mayEdit.value || !activeId.value) return
+  if (gptVideoPending.value) return checkGptVideo()
+  if (!mayQuoteGptVideo.value || !useCredits()) return
+  const access = wallet.access(), project = activeId.value
+  const confirmed = gptVideoQuote.value
+  const body = { walletId: walletId.value, prompt: gptVideoPrompt.value.trim(), format: gptVideoFormat.value,
+    seconds: gptVideoSeconds.value, aspectRatio: gptVideoAspect.value }
+  if (!confirmed) {
+    await run('gpt-video-quote', async signal => {
+      const { data } = await access.post(`${gptVideoPath}/quote`, body, { signal })
+      if (signal.aborted || !access.current() || activeId.value !== project || body.walletId !== walletId.value) return
+      if (!Number.isFinite(data?.data?.maxBilledUsdCents)) throw Error('Não foi possível consultar a cotação do vídeo.')
+      gptVideoQuote.value = { body, ...data.data }
+    })
+    return
+  }
+  const requestId = crypto.randomUUID()
+  await run('gpt-video-generate', async signal => {
+    gptVideoQuote.value = null
+    gptVideoResult.value = null
+    gptVideoAttempt.value = { requestId, status: 'submitted', submittedAt: Date.now() }
+    await saveProject()
+    signal.throwIfAborted()
+    try {
+      const { data } = await access.post(`${gptVideoPath}/generations`,
+        { ...confirmed.body, maxBilledUsdCents: confirmed.maxBilledUsdCents },
+        { headers: { 'X-Aito-Request-Id': requestId }, signal, timeout: 300000 })
+      await receiveGptVideo(data.data, signal, access, requestId, project)
+    } catch (cause) {
+      if (access.current() && activeId.value === project && gptVideoAttempt.value?.status === 'submitted' &&
+        ([400, 401, 402, 403, 413, 422, 429].includes(cause.response?.status) ||
+          cause.response?.data?.code === 'AITO_MEDIA_PRICE_CHANGED')) gptVideoAttempt.value = null
+      throw cause
+    } finally { if (access.current()) wallet.refreshStatus({ silent: true }) }
+  })
+}
+async function saveGptVideo() {
+  const result = gptVideoResult.value
+  if (!result || !mayEdit.value || gptVideoSaved.value || busy.value) return
+  if (projectComponents.value.length >= 200 || (!result.isGif && clipLibrary.value.length >= 200)) {
+    error.value = 'Remova uma cena ou componente antes de salvar outra animação.'
+    return
+  }
+  const project = activeId.value
+  await run('media', async signal => {
+    let poster
+    if (!result.isGif) {
+      const [frame] = await sampleLocalVideoFrames(result.file, signal, { fractions: [0.001], maxSide: 240, jpegQuality: .72 }).catch(() => [])
+      poster = frame?.url
+    }
+    if (signal.aborted || project !== activeId.value) return
+    const asset = { id: result.requestId, file: result.file, title: result.isGif ? 'Animação Astra · GIF' : 'Animação Astra · MP4',
+      kind: 'code', poster, expiresAt: activeProject.value?.expiresAt }
+    if (!result.isGif) storeClip(asset)
+    await saveClipComponent(asset)
+    if (storageError.value) throw Error(storageError.value)
+  })
 }
 async function uploadVideoReference(post, file, contentType, put, signal, selectedWallet) {
   const { data } = await post('/aitoia/video/references', { contentType, sizeBytes: file.size, walletId: selectedWallet }, { signal })
@@ -3590,8 +3666,13 @@ async function archiveProject() {
 function resetProject() {
   promptComponentIds.value = []; masterComponentIds.value = []; componentRoles.value = {}
   projectScenesOpen.value = false
-  astraOpen.value = false
-  selectAstraVideo(null)
+  gptVideoPrompt.value = ''
+  gptVideoFormat.value = 'mp4'
+  gptVideoAspect.value = '16:9'
+  gptVideoSeconds.value = 5
+  gptVideoQuote.value = null
+  gptVideoAttempt.value = null
+  gptVideoResult.value = null
   pause()
   codeBackgroundFile.value = null
   artworkOpen.value = false
@@ -3664,6 +3745,8 @@ function snapshotProject() {
     masterAudioTracks: masterAudioTracks.value.filter(track => !track.sceneId || scenes.value.some(scene => scene.id === track.sceneId)),
     prompt: prompt.value, scriptPrompt: scriptPrompt.value, masterScript: masterScript.value, sceneScripts: sceneScripts.value,
     storyboards: storyboards.value, factory: snapshotFactoryDraft(), ugc: normalizeUgcDraft(ugcDraft.value),
+    gptVideo: { prompt: gptVideoPrompt.value, format: gptVideoFormat.value, aspectRatio: gptVideoAspect.value,
+      seconds: gptVideoSeconds.value, attempt: gptVideoAttempt.value },
     scriptTarget: scriptTarget.value, voiceReferenceId: voiceReferenceId.value,
     generationMode: generationMode.value, videoModel: videoModel.value, referenceModelId: referenceModelId.value, generateAudio: generateAudio.value,
     reference: reference.value?.file, referenceImages: referenceImages.value.map(item => item.file), referenceAnalysis: referenceAnalysis.value,
@@ -3782,6 +3865,15 @@ async function restoreProject(project, signal) {
     storyboards.value = normalizeProjectStoryboards(project.storyboards, project.storyboard)
     restoreFactoryDraft(project.factory)
     ugcDraft.value = normalizeUgcDraft(project.ugc)
+    const gpt = project.gptVideo
+    gptVideoPrompt.value = typeof gpt?.prompt === 'string' ? gpt.prompt.slice(0, 2000) : ''
+    gptVideoFormat.value = gpt?.format === 'gif' ? 'gif' : 'mp4'
+    gptVideoAspect.value = ['16:9', '9:16', '1:1'].includes(gpt?.aspectRatio) ? gpt.aspectRatio : '16:9'
+    gptVideoSeconds.value = [3, 5, 8].includes(gpt?.seconds) ? gpt.seconds : 5
+    if (typeof gpt?.attempt?.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(gpt.attempt.requestId) &&
+      Number.isFinite(gpt.attempt.submittedAt)) {
+      gptVideoAttempt.value = { requestId: gpt.attempt.requestId, submittedAt: gpt.attempt.submittedAt, status: gpt.attempt.status }
+    }
     scriptTarget.value = project.scriptTarget || null
     voiceReferenceId.value = project.voiceReferenceId || ''
     const restoredMode = studioGenerationMode(project.generationMode)
@@ -3972,7 +4064,7 @@ onBeforeUnmount(() => {
         <q-btn no-caps outline icon="mdi-view-dashboard-edit-outline" label="Storyboard" :aria-pressed="tab === 'storyboard'" :disable="!mayEdit" @click="selectEditorTab('storyboard')" />
       </div>
       <p v-if="route.query.maintenance === 'chat'" class="video-studio__notice" role="status"><img src="/ia.gif" width="30" height="30" alt="" /> O Chat AitoIA está em manutenção. Desculpe o transtorno. Estamos trazendo novas funcionalidades.</p>
-      <p v-if="videoInMaintenance && tab === 'ai'" class="video-studio__notice" role="status">
+      <p v-if="videoInMaintenance && tab === 'ai' && !gptVideoMode" class="video-studio__notice" role="status">
         <q-icon name="mdi-information-outline" size="20px" /> A geração de vídeo com IA está em manutenção. Você pode continuar na aba Vídeo por código.
       </p>
       <p v-if="!signedIn && !testerMode && !promotionDismissed" class="video-studio__notice"><q-icon name="mdi-gift-outline" size="20px" /> Ganhe 25.000 AitoTokens com Google e mais 25.000 na primeira recarga confirmada. <q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="video-studio__notice-close" @click="promotionDismissed = true" /></p>
@@ -4107,7 +4199,7 @@ onBeforeUnmount(() => {
               <div class="video-studio__catalog-browse"><button class="video-studio__secondary" type="button" @click="openModelGallery()">
                 <q-icon name="mdi-view-grid-outline" size="18px" /> Ver todos os modelos
               </button></div>
-              <AitoVideoModelCarousel v-if="modelCards.length" :cards="modelCards" :selected-id="videoModel" :active="modelListOpen"
+              <AitoVideoModelCarousel v-if="modelCards.length" :cards="modelCards" :selected-id="gptVideoMode ? gptVideoModel.id : videoModel" :active="modelListOpen"
                 :disabled="!options || !mayEdit || Boolean(busy)" @select="useExplorationModel" />
               <p v-else-if="optionsError && !optionsLoading" class="video-studio__catalog-empty" role="status">{{ optionsError }}</p>
               <p v-else class="video-studio__catalog-empty" role="status"><q-spinner-ball size="24px" aria-hidden="true" /> Carregando modelos de vídeo…</p>
@@ -4116,15 +4208,6 @@ onBeforeUnmount(() => {
               <q-spinner v-if="optionsLoading" size="19px" /><q-icon v-else name="mdi-refresh" size="21px" />
             </button>
           </div>
-          <article v-if="astra" class="video-studio__astra-card">
-            <img src="/aito-models/gpt-6.3-astra-whale.webp" alt="" width="192" height="108" loading="lazy" decoding="async" />
-            <div>
-              <small>OpenAI · Análise de vídeo</small>
-              <h2>{{ astra.label }}</h2>
-              <p>Analise cenas, áudio e enquadramentos de um vídeo para orientar a edição ou o próximo roteiro.</p>
-            </div>
-            <q-btn no-caps outline icon="mdi-movie-search-outline" label="Analisar vídeo" :disable="Boolean(busy) || projectLoading" @click="openAstraAnalysis()" />
-          </article>
           <div v-if="cartoonMode" class="video-studio__cartoon-info">
             <article v-for="model in upcomingVideoModels" :key="model.id"><img :src="model.cover" alt="Ilustração de referência" loading="lazy" /><div><strong>{{ model.name }}</strong><small>Em breve</small><p>{{ model.description }}</p></div></article>
           </div>
@@ -4137,7 +4220,7 @@ onBeforeUnmount(() => {
           :project-scope="accountId && activeId ? `${accountId}:${activeId}` : ''"
           :project-expires-at="activeProject?.expiresAt"
           :draft="remakeDraft" @draft="remakeDraft = $event"
-          :references="remakeReferences" :models="sortVideoModelsByPrice(options?.remakeModels || [], modelTokensPerUsd)" :tokens-per-usd="modelTokensPerUsd" :wallet-id="walletId" :blocked="Boolean(busy) || projectLoading"
+          :references="remakeReferences" :models="remakeCatalogModels" :tokens-per-usd="modelTokensPerUsd" :wallet-id="walletId" :blocked="Boolean(busy) || projectLoading"
           :allow-credits="useCredits" :access="wallet.access" :save-result="saveRemakeResult"
           :export-results="downloadRemakes" :export-progress="progress"
           @busy="remakeBusy = $event; if (!$event) blockedExit = false"
@@ -4210,7 +4293,6 @@ onBeforeUnmount(() => {
                 <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="createForScene"><q-icon name="mdi-creation-outline" size="18px" /> Gerar vídeo com IA</button>
                 <button v-if="selectedScene.media" class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="removeMedia"><q-icon name="mdi-close" size="18px" /> Remover mídia</button>
                 <button v-if="selectedScene.media?.isVideo && selectedScene.media.file.type === 'video/mp4'" class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="useSceneReference"><q-icon name="mdi-movie-open-edit-outline" size="18px" /> Editar vídeo com IA</button>
-                <button v-if="astra && selectedScene.media?.isVideo && !unavailableScene(selectedScene)" class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="openAstraAnalysis(selectedScene.media.file)"><q-icon name="mdi-movie-search-outline" size="18px" /> Analisar com Astra</button>
                 <button v-if="selectedScene.media?.isVideo && !unavailableScene(selectedScene)" class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="openFrameAdjust(selectedScene.media.file, selectedScene.id)"><q-icon name="mdi-crop" size="18px" /> Ajustar cena</button>
               </div>
               <div class="video-studio__fields">
@@ -4403,9 +4485,9 @@ onBeforeUnmount(() => {
       <div id="video-studio-fullscreen-content" ref="auxiliaryTarget" class="video-studio__auxiliary-content" />
       <template #shortcuts><AitoStudioFooterShortcuts :disabled="!mayEdit" @history="openGenerationHistory" @master="showMasterPreview" @storyboard="selectEditorTab('storyboard')" @voice="selectEditorTab('voice')" /></template>
     </AitoStudioGenerationFooter>
-    <AitoStudioGenerationFooter :project-title="projectTitle" v-if="composerVisible" ref="generationFooter" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" model-note
-      :title="ugcMode ? 'UGC Creator' : transitionMode ? 'Gerar transição' : 'Gerar cena'" :subtitle="selectedModelName"
-      :icon="ugcMode ? 'mdi-account-voice' : transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
+    <AitoStudioGenerationFooter :project-title="projectTitle" v-if="composerVisible" ref="generationFooter" v-model:open="composerOpen" v-model:fullscreen="composerFullscreen" :model-note="!gptVideoMode"
+      :title="gptVideoMode ? 'GPT Video' : ugcMode ? 'UGC Creator' : transitionMode ? 'Gerar transição' : 'Gerar cena'" :subtitle="selectedModelName"
+      :icon="gptVideoMode ? 'mdi-code-tags' : ugcMode ? 'mdi-account-voice' : transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
       :tools="studioTools" :active-tool="activeTool" :tools-disabled="!mayEdit" @select-tool="selectStudioTool"
       @paste="pasteStudioMedia">
       <template #components>
@@ -4418,6 +4500,12 @@ onBeforeUnmount(() => {
         <button v-if="!signedIn" class="video-studio__primary video-studio__quote-compact" type="button" @click="showAuth()">
           <q-icon name="mdi-login" size="18px" aria-hidden="true" /> Entrar
         </button>
+        <button v-else-if="gptVideoMode" class="video-studio__primary video-studio__quote-compact" type="button"
+          :disabled="gptVideoActionDisabled" @click="makeGptVideo">
+          <q-spinner v-if="busy?.startsWith('gpt-video-')" size="18px" />
+          <q-icon v-else :name="gptVideoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="18px" />
+          {{ gptVideoPending ? 'Consultar geração' : gptVideoQuote ? 'Confirmar' : 'Consultar preço' }}
+        </button>
         <button v-else class="video-studio__primary video-studio__quote-compact" type="button"
           :disabled="videoQuoteActionDisabled" @click="makeVideo">
           <q-spinner v-if="busy === 'video' || busy === 'quote'" size="18px" />
@@ -4428,7 +4516,7 @@ onBeforeUnmount(() => {
           </span>
         </button>
       </template>
-      <template #after-note>
+      <template v-if="!gptVideoMode" #after-note>
         <div class="video-studio__quote-action">
           <button v-if="!signedIn" class="video-studio__primary video-studio__quote-button" type="button" @click="showAuth()">
             <q-icon name="mdi-login" size="21px" /> Criar conta para usar IA
@@ -4442,6 +4530,45 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </template>
+      <template v-if="gptVideoMode">
+        <AitoVideoModelCarousel v-if="gptVideoCards.length" :cards="gptVideoCards" :selected-id="gptVideoModel.id" :active="true" />
+        <p v-else class="video-studio__hint" role="status">GPT-6.3 Astra indisponível nesta conta.</p>
+        <label>Descreva a animação
+          <textarea ref="gptVideoInput" v-model="gptVideoPrompt" rows="4" maxlength="2000" :disabled="Boolean(busy) || !mayEdit"
+            placeholder="Ex.: um mapa animado com um ponto luminoso percorrendo três cidades." />
+        </label>
+        <div class="video-studio__fields video-studio__fields--clip">
+          <label>Arquivo<select v-model="gptVideoFormat" :disabled="Boolean(busy) || !mayEdit"><option value="mp4">MP4</option><option value="gif">GIF animado</option></select></label>
+          <label>Proporção<select v-model="gptVideoAspect" :disabled="Boolean(busy) || !mayEdit"><option value="16:9">Horizontal 16:9</option><option value="9:16">Vertical 9:16</option><option value="1:1">Quadrado 1:1</option></select></label>
+          <label>Duração<select v-model.number="gptVideoSeconds" :disabled="Boolean(busy) || !mayEdit"><option v-for="seconds in [3, 5, 8]" :key="seconds" :value="seconds">{{ seconds }} s</option></select></label>
+        </div>
+        <p class="video-studio__hint">O Astra renderiza animações sem áudio a partir da descrição. Use para vinhetas, diagramas e loops gráficos. Escolha MP4 para usar como vídeo no projeto.</p>
+        <p v-if="gptVideoQuote" class="video-studio__estimate" role="status">Reserva máxima de {{ gptVideoCost }}. A cobrança inclui o uso do modelo e da execução na OpenAI.</p>
+        <p v-if="error" class="video-studio__notice video-studio__notice--error" role="alert">{{ error }}</p>
+        <p v-else-if="notice" class="video-studio__notice" role="status">{{ notice }}</p>
+        <div class="video-studio__quote-action">
+          <button v-if="!signedIn" class="video-studio__primary video-studio__quote-button" type="button" @click="showAuth()">Entrar para usar GPT Video</button>
+          <button v-else class="video-studio__primary video-studio__quote-button" type="button"
+            :disabled="gptVideoActionDisabled" @click="makeGptVideo">
+            <q-spinner v-if="busy?.startsWith('gpt-video-')" size="20px" />
+            <q-icon v-else :name="gptVideoQuote ? 'mdi-movie-open-play-outline' : 'mdi-calculator-variant-outline'" size="20px" />
+            {{ busy === 'gpt-video-generate' ? 'Renderizando na OpenAI…' : busy === 'gpt-video-quote' ? 'Consultando preço…' : gptVideoPending ? 'Consultar geração' : gptVideoQuote ? 'Confirmar e gerar' : 'Consultar preço antes de gerar' }}
+          </button>
+        </div>
+        <div v-if="gptVideoResult" class="video-studio__gpt-result">
+          <img v-if="gptVideoResult.isGif" :src="gptVideoResult.url" alt="Animação GIF gerada" />
+          <video v-else :src="gptVideoResult.url" controls playsinline preload="metadata" aria-label="Animação gerada" />
+          <small v-if="tokenCost(gptVideoResult.billed)">Cobrança · {{ tokenCost(gptVideoResult.billed) }}</small>
+          <div class="video-studio__actions">
+            <q-btn no-caps outline icon="mdi-download-outline" label="Baixar animação" :href="gptVideoResult.url" :download="gptVideoResult.file.name" />
+            <q-btn no-caps outline icon="mdi-content-save-outline" :label="gptVideoSaved ? 'Salvo no projeto' : 'Salvar no projeto'"
+              :disable="gptVideoSaved || Boolean(busy) || !mayEdit" @click="saveGptVideo" />
+          </div>
+        </div>
+        <q-btn v-else-if="gptVideoAttempt?.status === 'completed'" no-caps outline icon="mdi-refresh" label="Recuperar animação"
+          :disable="Boolean(busy)" @click="checkGptVideo" />
+      </template>
+      <template v-else>
       <template v-if="ugcMode">
         <AitoComponentPrompt ref="clipPrompt" v-model="ugcDescription" :component-ids="promptComponentIds" :components="projectComponents"
           rows="3" :maxlength="maxUgcDescription" long-prompt-attachment label="Descreva seu vídeo UGC" placeholder="Conte quem aparece, o que está demonstrando e como a cena começa." :disabled="!mayEdit || Boolean(busy)" @update:component-ids="updateComposerMentions" />
@@ -4520,8 +4647,7 @@ onBeforeUnmount(() => {
         <button v-if="supportsVideoReference || ugcMode || referenceCapabilities.base" class="video-studio__drop" type="button" :disabled="!mayEdit || Boolean(componentMedia.base)" @dragover.prevent @drop.prevent="!componentMedia.base && chooseReference($event.dataTransfer.files[0])" @click="referenceInput?.click()"><q-icon name="mdi-file-video-outline" size="24px" /><span><strong>{{ videoBase?.file.name || 'Anexar vídeo-base' }}</strong><small>{{ referenceModel?.sourceDuration ? `Vídeo de ${referenceModel.sourceSecondsMin ?? 4} a ${Math.min(referenceModel.sourceSecondsMax ?? maxClipSeconds, maxClipSeconds)} segundos, até 60 MB` : 'MP4, MOV, WebM e formatos comuns · até 60 MB' }}</small></span></button>
         <video v-if="reference" class="video-studio__reference-preview" :src="reference.url" controls playsinline preload="metadata" aria-label="Vídeo-base selecionado" />
         <div v-if="videoBase" class="video-studio__actions">
-          <button v-if="astra && supportsNativeVideoFile(videoBase.file)" class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="openAstraAnalysis(videoBase.file)"><q-icon name="mdi-movie-search-outline" size="18px" /> Analisar com Astra</button>
-          <button v-else class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="analyzeReference"><q-spinner v-if="busy === 'analysis'" size="18px" /><q-icon v-else name="mdi-creation-outline" size="18px" /> {{ busy === 'analysis' ? 'Analisando quadros…' : 'Analisar quadros com IA' }}</button>
+          <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="analyzeReference"><q-spinner v-if="busy === 'analysis'" size="18px" /><q-icon v-else name="mdi-creation-outline" size="18px" /> {{ busy === 'analysis' ? 'Analisando quadros…' : 'Analisar quadros com IA' }}</button>
           <button v-if="reference" class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="clearReference">Remover referência</button>
         </div>
         <input ref="imageReferenceInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden @change="chooseReferenceImages($event.target.files); $event.target.value = ''" />
@@ -4590,35 +4716,8 @@ onBeforeUnmount(() => {
       <p v-if="videoQuote?.estimated" class="video-studio__estimate" role="status"><q-icon name="mdi-information-outline" size="18px" />
         O custo será confirmado após a geração.
       </p>
+      </template>
     </AitoStudioGenerationFooter>
-    <q-dialog v-model="astraOpen" :persistent="busy === 'astra-analysis'" aria-labelledby="astra-video-analysis-title">
-      <q-card class="aito-ai-theme video-studio__dialog" :dark="isDark">
-        <q-card-section class="video-studio__scene-heading">
-          <h2 id="astra-video-analysis-title" class="video-studio__component-dialog-title"><q-icon name="mdi-movie-search-outline" /> Analisar vídeo com GPT-6.3 Astra</h2>
-          <q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar análise do vídeo" :disable="busy === 'astra-analysis'" />
-        </q-card-section>
-        <q-form @submit.prevent="analyzeWithAstra">
-          <q-card-section class="video-studio__dialog-list">
-            <label>Vídeo MP4 ou MOV, até 20 MB e 60 segundos
-              <input type="file" accept="video/mp4,video/quicktime,.mp4,.mov" :disabled="Boolean(busy)" @change="fileFrom($event, selectAstraVideo)" />
-            </label>
-            <small v-if="astraVideo" class="video-studio__hint">{{ astraVideo.name }}</small>
-            <label>O que você quer analisar?
-              <textarea v-model="astraPrompt" rows="3" maxlength="2000" :placeholder="astraQuestion" :disabled="Boolean(busy)" />
-            </label>
-            <p class="video-studio__hint">O vídeo é enviado à OpenAI. O saldo pode ter uma reserva temporária. A cobrança considera os quadros, o áudio e a resposta processados.</p>
-            <p v-if="astraError" class="video-studio__notice video-studio__notice--error" role="alert">{{ astraError }}</p>
-            <div v-if="astraAnswer" class="video-studio__astra-answer" role="status">{{ astraAnswer }}</div>
-          </q-card-section>
-          <q-card-actions align="right">
-            <q-btn v-if="astraAnswer" outline no-caps label="Copiar análise" icon="mdi-content-copy" @click="copyAstraAnalysis" />
-            <q-btn v-if="astraAnswer && mayEdit" outline no-caps label="Adicionar ao prompt" @click="useAstraAnalysis" />
-            <q-btn unelevated no-caps color="teal-8" icon="mdi-movie-search-outline" label="Analisar vídeo" type="submit"
-              :loading="busy === 'astra-analysis'" :disable="!astra || !astraVideo || Boolean(busy)" />
-          </q-card-actions>
-        </q-form>
-      </q-card>
-    </q-dialog>
     <input ref="savedReelInput" type="file" hidden accept="video/mp4,.mp4" @change="selectSavedReel">
     <AitoDeviceMediaDownload ref="deviceDownload" :prepare-video="prepareDownloadVideo" />
     <AitoProjectScenesPanel :show-launcher="tab === 'scenes'" :can-edit-scene="Boolean(selectedScene)" v-model="projectScenesOpen" :clips="clipLibrary" :disabled="!mayEdit || Boolean(busy)" :signed-in="signedIn"
@@ -4946,6 +5045,10 @@ onBeforeUnmount(() => {
 .video-studio--composing :deep(:is(.q-page-container, .q-drawer, .q-drawer__backdrop)) { visibility: hidden; }
 .video-studio__auxiliary-content { display:grid; gap:14px; min-width:0; }
 .video-studio__auxiliary-content > * { grid-column:auto !important; grid-row:auto !important; min-width:0; }
+.video-studio__gpt-result { display:grid; justify-items:start; gap:10px; min-width:0; }
+.video-studio__gpt-result > video, .video-studio__gpt-result > img {
+  display:block; width:min(100%, 560px); max-height: min(55dvh, 440px); border-radius:12px; object-fit:contain; background:#111;
+}
 .video-studio__fullscreen-models { display:grid; gap:12px; min-width:0; }
 .video-studio__ugc-reference { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 10px; border-radius: 12px; background: var(--aito-ai-panel); color: var(--aito-ai-text); }
 .video-studio__ugc-reference strong { margin-inline-start: 4px; }
@@ -5061,17 +5164,7 @@ onBeforeUnmount(() => {
 .video-studio__aspect-icon > i { display: block; border: 1.5px solid currentColor; border-radius: 3px; }
 .video-studio__catalog { grid-column: 1 / -1; grid-row: 2; min-width: 0; position: relative; }
 .video-studio__examples { display: flex; justify-content: center; gap: clamp(8px, 1.4vw, 20px); margin-block-end: 1rem; }
-.video-studio__astra-card { display: grid; grid-template-columns: minmax(110px, 192px) minmax(160px, 1fr) auto; align-items: center; gap: 14px; margin-block-start: 12px; padding: 12px; border: 1px solid var(--aito-ai-line); border-radius: 16px; background: var(--aito-ai-panel); }
-.video-studio__astra-card img { width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; }
-.video-studio__astra-card h2 { margin: .14em 0; font-size: 1rem; line-height: 1.3; }
-.video-studio__astra-card small, .video-studio__astra-card p { color: var(--aito-ai-muted); }
-.video-studio__astra-card p { margin: 0; font-size: .87rem; }
-.video-studio__astra-card .q-btn { justify-self: start; }
-.video-studio__astra-answer { max-height: min(260px, 40dvh); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--aito-ai-panel); border-radius: 10px; padding: 12px; }
-@media (max-width: 620px) {
-  .video-studio__astra-card { grid-template-columns: minmax(80px, 27%) minmax(0, 1fr); }
-  .video-studio__astra-card .q-btn { grid-column: 2; }
-}
+
 .video-studio__catalog-shell { position: relative; }
 .video-studio__quote-action { display: flex; justify-content: center; }
 .video-studio__quote-action .video-studio__quote-button {

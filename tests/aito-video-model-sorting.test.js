@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { sortVideoModelsByPrice, videoModelRate } from '../src/services/aitoVideoModelSorting.js'
 
@@ -14,4 +15,11 @@ test('orders known model rates in both directions, including estimated quotes; u
   assert.deepEqual(sortVideoModelsByPrice(models, 50000, 'desc').map(model => model.id), ['high','medium','low','unknown'])
   assert.equal(models[0].id, 'unknown')
   assert.equal(videoModelRate(models[2], null), Infinity)
+})
+
+test('the full studio catalog shares a stable remake model list with the mounted editor', () => {
+  const studio = readFileSync(new URL('../src/pages/AitoIAVideoStudioPage.vue', import.meta.url), 'utf8')
+  assert.match(studio, /const remakeCatalogModels = computed\(\(\) => sortVideoModelsByPrice\(options\.value\?\.remakeModels/)
+  assert.match(studio, /<AitoStudioVideoRemake[\s\S]*?:models="remakeCatalogModels"/)
+  assert.match(studio, /modelGalleryScene\.value == null \? remakeCatalogModels\.value\s*:\s*remakeEditor\.value\?\.catalogModelsFor/)
 })

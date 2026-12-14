@@ -401,6 +401,7 @@ onBeforeUnmount(() => { currentLoad?.abort(); modelLoad?.abort(); billingLoad?.a
           <q-badge v-if="typeof config.checkoutConfigured === 'boolean'" outline :color="config.checkoutConfigured ? 'green-4' : 'orange-4'" :label="config.checkoutConfigured ? 'Checkout InfinitePay configurado' : 'Checkout InfinitePay pendente'" />
         </div>
         <p>O modelo é usado pelo assistente gerenciado no Desktop e Whitelabel e por integrações que omitem essa escolha. Esforço e processamento se aplicam ao assistente interno de Comunicação.</p>
+        <p>Atualizar modelos também consulta as tarifas oficiais de novos modelos de chat. As tarifas do chat usam o multiplicador OpenAI abaixo.</p>
         <p v-if="modelsError" role="alert" class="token-admin__warning">{{ modelsError }}</p>
         <q-select :model-value="config.model" :display-value="selectedModel?.label || config.model" dark outlined emit-value map-options use-input
           input-debounce="0" :options="modelOptions" :loading="modelsLoading" label="Modelo" @filter="filterModels" @update:model-value="selectModel">

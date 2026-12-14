@@ -96,6 +96,13 @@ const previewFamilies = new Set(videoCatalog.filter(item => item.type !== 'image
 const variantCovers = new Set(['genjutsu-motion-transfer', 'genjutsu-light-object-swap',
   'kling-3.0-turbo-text', 'kling-3.0-pro-text', 'kling-3.0-4k-text'])
 
+export const gptVideoModel = Object.freeze({
+  id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', maker: 'OpenAI', type: 'video',
+  summary: 'Animações por código, motion graphics e loops em MP4 ou GIF.',
+  preview: Object.freeze({ cover: '/aito-models/gpt-6.3-astra-whale.webp' }),
+  requirement: 'Texto para animação', durationLabel: '3, 5 ou 8 s', mode: 'gpt-video',
+})
+
 export function videoModelPreview(model) {
   const family = model?.familyId || model?.id
   if (!previewFamilies.has(family)) return null

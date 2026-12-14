@@ -29,6 +29,17 @@ test('scene and transition composer starts closed and allows explicit manual ope
   assert.match(video, /function openGenerationComposer\(\) \{[\s\S]*?composerOpen.value = true/)
 })
 
+test('Astra is a video catalog card and opens its own quoted MP4/GIF composer', async () => {
+  const video = await read('AitoIAVideoStudioPage')
+  assert.doesNotMatch(video, /video-studio__astra-card|openAstraAnalysis/)
+  assert.match(video, /id: 'cartoon'[^\n]+\n\s*\{ id: 'gpt-video', label: 'GPT Video'/)
+  assert.match(video, /if \(id === gptVideoModel.id\) \{\s*chooseTool\('gpt-video'\)/)
+  assert.match(video, /choice: \{ mode: 'gpt-video', id: gptVideoModel.id \}/)
+  assert.match(video, /async function makeGptVideo\(\)[\s\S]+gptVideoPath\}\/quote[\s\S]+maxBilledUsdCents: confirmed.maxBilledUsdCents/)
+  assert.match(video, /v-model="gptVideoFormat"[^\n]+value="gif"/)
+  assert.match(video, /gptVideoPath\}\/generations\/\$\{requestId\}\/file/)
+})
+
 test('compact tool selection opens the half-height composer, independent of exploration', async () => {
   const video = await read('AitoIAVideoStudioPage')
   assert.match(video, /async function selectStudioTool\(id\)[\s\S]*?chooseTool\(id\)[\s\S]*?composerFullscreen.value = false\s+composerOpen.value = true/)

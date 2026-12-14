@@ -46,7 +46,7 @@ const visibleCards = computed(() => {
   })
 })
 const tokens = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
-const priceUnits = { second: 'AitoTokens/s', image: 'AitoTokens/imagem', millionTokens: 'AitoTokens por milhão de tokens' }
+const priceUnits = { second: 'AitoTokens/s', image: 'AitoTokens/imagem', generation: 'AitoTokens por geração', millionTokens: 'AitoTokens por milhão de tokens' }
 function modePrice(mode) {
   const unit = priceUnits[mode.unit || 'second']
   return Number.isFinite(mode.estimatedAitoTokens) && unit ? `≈ ${tokens.format(mode.estimatedAitoTokens)} ${unit}` : 'Preço sob consulta'
@@ -135,6 +135,7 @@ watch(opened, value => {
             <div class="model-gallery__actions">
               <strong v-if="card.availability === 'coming_soon'">Em breve</strong>
               <strong v-else-if="Number.isFinite(card.minimum)">A partir de ≈ {{ tokens.format(card.minimum) }} AitoTokens/s</strong>
+              <strong v-else-if="card.modes.some(mode => mode.unit === 'generation')">Preço por geração sob consulta</strong>
               <strong v-else>Preço por segundo sob consulta</strong>
               <button v-if="card.choice" type="button" :disabled="disabled" @click="emit('choose', card.choice); opened = false">
                 Usar modelo <q-icon name="mdi-arrow-top-right" size="17px" />
