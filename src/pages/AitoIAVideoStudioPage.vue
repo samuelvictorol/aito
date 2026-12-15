@@ -425,18 +425,18 @@ const referenceGalleryEnabled = false
 const AitoVideoReferencesGallery = defineAsyncComponent(() => import('components/AitoVideoReferencesGallery.vue'))
 const generationModes = [
   { id: 'text', label: 'Criar por texto', icon: 'mdi-text-box-outline', description: 'Gere um vídeo com IA a partir de uma descrição.' },
-  { id: 'ugc-creator', label: 'UGC Creator', icon: 'mdi-account-voice', description: 'Crie um vídeo de influenciador digital com referências, voz e falas.' },
-  ...(referenceGalleryEnabled ? [{ id: 'gallery', label: 'Referências', icon: 'mdi-play-box-multiple-outline' }] : []),
   { id: 'remake', label: 'Refazer vídeos', icon: 'mdi-movie-roll', description: 'Divida um vídeo em trechos e recrie cada cena.' },
-  { id: 'content-factory', label: 'Content Factory', icon: 'mdi-movie-open-star-outline', description: 'Fluxo automático da Aito para roteiro e três cenas verticais via API.' },
-  { id: 'upscale', label: 'Upscale Video', icon: 'mdi-arrow-expand-all', description: 'Aumente a resolução e restaure detalhes de um vídeo.' },
-  { id: 'edit', label: 'Editar vídeo-base', icon: 'mdi-filmstrip-box-multiple', description: 'Altere um vídeo existente seguindo sua descrição.' },
-  { id: 'reference', label: 'Remixar com referência', icon: 'mdi-movie-open-edit-outline', description: 'Combine referências visuais e crie um novo vídeo.' },
-  { id: 'transition', label: 'Transição entre vídeos', icon: 'mdi-transition', description: 'Crie uma transição de um trecho para o próximo.' },
-  { id: 'continuation', label: 'Continuar cena', icon: 'mdi-movie-open-outline', description: 'Prolongue a cena a partir de seu quadro final.' },
-  { id: 'genjutsu', label: 'Trocar Personagens', icon: 'mdi-motion-play-outline', description: 'Transfira movimentos ou substitua personagens com referências.' },
   { id: 'cartoon', label: 'Criar Cartoon', icon: 'mdi-animation-play-outline', description: 'Crie cenas animadas no estilo de cartoons e anime.' },
+  { id: 'genjutsu', label: 'Trocar Personagens', icon: 'mdi-motion-play-outline', description: 'Transfira movimentos ou substitua personagens com referências.' },
+  { id: 'transition', label: 'Transição entre vídeos', icon: 'mdi-transition', description: 'Crie uma transição de um trecho para o próximo.' },
+  { id: 'reference', label: 'Remixar com referência', icon: 'mdi-movie-open-edit-outline', description: 'Combine referências visuais e crie um novo vídeo.' },
+  { id: 'edit', label: 'Editar vídeo-base', icon: 'mdi-filmstrip-box-multiple', description: 'Altere um vídeo existente seguindo sua descrição.' },
+  { id: 'upscale', label: 'Upscale Video', icon: 'mdi-arrow-expand-all', description: 'Aumente a resolução e restaure detalhes de um vídeo.' },
+  { id: 'ugc-creator', label: 'UGC Creator', icon: 'mdi-account-voice', description: 'Crie um vídeo de influenciador digital com referências, voz e falas.' },
+  { id: 'content-factory', label: 'ContentFactory', icon: 'mdi-movie-open-star-outline', description: 'Fluxo automático da Aito para roteiro e três cenas verticais via API.' },
   { id: 'gpt-video', label: 'GPT Video', icon: 'mdi-code-tags', description: 'Crie animações curtas em MP4 ou GIF com o GPT-6.3 Astra.' },
+  { id: 'continuation', label: 'Continuar cena', icon: 'mdi-movie-open-outline', description: 'Prolongue a cena a partir de seu quadro final.' },
+  ...(referenceGalleryEnabled ? [{ id: 'gallery', label: 'Referências', icon: 'mdi-play-box-multiple-outline' }] : []),
 ]
 const studioTools = computed(() => [
   ...generationModes.filter(mode => mode.id !== 'continuation' || generationMode.value === mode.id),

@@ -32,7 +32,7 @@ test('scene and transition composer starts closed and allows explicit manual ope
 test('Astra is a video catalog card and opens its own quoted MP4/GIF composer', async () => {
   const video = await read('AitoIAVideoStudioPage')
   assert.doesNotMatch(video, /video-studio__astra-card|openAstraAnalysis/)
-  assert.match(video, /id: 'cartoon'[^\n]+\n\s*\{ id: 'gpt-video', label: 'GPT Video'/)
+  assert.match(video, /id: 'gpt-video', label: 'GPT Video'/)
   assert.match(video, /if \(id === gptVideoModel.id\) \{\s*chooseTool\('gpt-video'\)/)
   assert.match(video, /choice: \{ mode: 'gpt-video', id: gptVideoModel.id \}/)
   assert.match(video, /async function makeGptVideo\(\)[\s\S]+gptVideoPath\}\/quote[\s\S]+maxBilledUsdCents: confirmed.maxBilledUsdCents/)
@@ -68,6 +68,10 @@ test('one sticky main navigation exposes exploration, video master, tools, voice
   assert.doesNotMatch(createForScene, /storyboardMode/)
   assert.match(video, /const generationModes = \[[\s\S]*?\]\s*const studioTools/)
   const generationTools = video.slice(video.indexOf('const generationModes ='), video.indexOf('const activeTool ='))
+  assert.deepEqual([...generationTools.matchAll(/id: '([^']+)'/g)].map(match => match[1])
+    .filter(id => !['continuation', 'gallery'].includes(id)), [
+    'text', 'remake', 'cartoon', 'genjutsu', 'transition', 'reference', 'edit', 'upscale', 'ugc-creator', 'content-factory', 'gpt-video',
+  ])
   assert.doesNotMatch(generationTools, /id: 'storyboard'|id: 'voice'/)
   assert.match(video, /<label>Descrição<textarea :value="componentForm.prompt"/)
   assert.doesNotMatch(video, /Descrição ou prompt/)

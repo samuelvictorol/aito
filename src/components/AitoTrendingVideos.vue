@@ -142,7 +142,6 @@ function downloadVideo(item) {
     </summary>
     <div v-if="expanded" class="aito-trending__body">
       <div class="aito-trending__toolbar">
-        <p>{{ available.length }} vídeos</p>
         <div class="aito-trending__actions">
           <button class="aito-trending__view" type="button" :aria-pressed="showAll" @click="toggleGallery">{{ showAll ? 'Ver carrossel' : 'Ver todos' }}</button>
           <template v-if="!showAll">
@@ -190,9 +189,7 @@ function downloadVideo(item) {
 .aito-trending__subtitle { font-size: .79rem; color: #b6c9c5; margin-left: auto; }
 .aito-trending[open] .aito-trending__chevron { transform: rotate(180deg); }
 .aito-trending__body { min-width: 0; padding: 12px clamp(12px,2vw,22px) 13px; }
-.aito-trending__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.aito-trending__toolbar p { margin: 0; font-size: .82rem; line-height: 1.4; font-weight: 660; }
-.aito-trending__toolbar p span { color: #9eb1ad; font-weight: 400; font-size: .75rem; }
+.aito-trending__toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }
 .aito-trending__actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .aito-trending__actions button { border: 1px solid #ffffff25; color: #f5f8f7; border-radius: 999px; background: #ffffff0b; cursor: pointer; padding: 0; min-height: 31px; }
 .aito-trending__actions button:hover:not(:disabled) { background: #ffffff25; border-color: #7fe0c4; }
@@ -216,6 +213,5 @@ function downloadVideo(item) {
   .aito-trending__subtitle { display: none; }
   .aito-trending__rail { grid-auto-columns: clamp(135px,42vw,178px); gap: 7px; }
   .aito-trending__rail--all { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .aito-trending__toolbar p span { display: block; }
 }
 </style>

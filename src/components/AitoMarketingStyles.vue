@@ -88,7 +88,6 @@ async function copyStyle(style) {
     </summary>
     <div v-if="expanded" class="style-guide__body">
       <div class="style-guide__toolbar">
-        <p>{{ studioStyles.length }} estilos</p>
         <div class="style-guide__actions">
           <button type="button" class="style-guide__view" :aria-pressed="showAll" @click="toggleGallery">{{ showAll ? 'Ver carrossel' : 'Ver todos' }}</button>
           <template v-if="!showAll">
@@ -133,8 +132,7 @@ async function copyStyle(style) {
 .style-guide[open] .style-guide__chevron { transform: rotate(180deg); }
 .style-guide summary:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: -4px; border-radius: 14px; }
 .style-guide__body { padding: 0 clamp(14px, 2.3vw, 22px) clamp(14px, 2.3vw, 22px); }
-.style-guide__toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
-.style-guide__toolbar p { margin:0; color:var(--aito-ai-muted); font-size:.82rem; font-weight:650; }
+.style-guide__toolbar { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-bottom:10px; }
 .style-guide__actions { display:flex; align-items:center; gap:5px; flex-shrink:0; }
 .style-guide__actions button { min-height:33px; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--aito-ai-line); border-radius:999px; background:var(--aito-ai-panel); color:var(--aito-ai-text); cursor:pointer; }
 .style-guide__actions button:hover:not(:disabled) { border-color:var(--aito-ai-accent); background:var(--aito-ai-accent-soft); }
