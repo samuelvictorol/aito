@@ -412,6 +412,11 @@ function closeWorkspace() {
   nextTick(() => drawerButton.value?.$el?.focus())
 }
 
+function setWorkspace(open) {
+  if (open) showWorkspace()
+  else closeWorkspace()
+}
+
 function selectProject(id) {
   openProject(id)
   if (mobileDrawer.value) closeWorkspace()
@@ -851,7 +856,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <q-layout view="hHh Lpr fFf" class="aito-ai-theme marketing">
+  <q-layout v-studio-menu-swipe="{ open: drawerOpen, onChange: setWorkspace, breakpoint: drawerBreakpoint, disabled: composerOpen }"
+    view="hHh Lpr fFf" class="aito-ai-theme marketing">
     <q-header class="marketing__header" :inert="mobileDrawer && drawerOpen">
       <div class="marketing__bar">
         <div class="marketing__navigation">
@@ -869,7 +875,7 @@ onBeforeUnmount(() => {
       </div>
     </q-header>
 
-    <q-drawer v-model="drawerOpen" bordered :dark="isDark" no-swipe-open :breakpoint="drawerBreakpoint" :width="drawerWidth" class="marketing__drawer">
+    <q-drawer v-model="drawerOpen" bordered :dark="isDark" no-swipe-open no-swipe-close no-swipe-backdrop :breakpoint="drawerBreakpoint" :width="drawerWidth" class="marketing__drawer">
       <aside id="marketing-workspace" class="marketing__drawer-content" aria-labelledby="marketing-workspace-title" :inert="!drawerOpen" @keydown.esc.stop="closeWorkspace">
         <div class="marketing__section-title marketing__drawer-title">
           <h2 id="marketing-workspace-title">MarketingStudio</h2>
@@ -922,7 +928,7 @@ onBeforeUnmount(() => {
       </aside>
     </q-drawer>
 
-    <q-page-container v-studio-menu-swipe="showWorkspace" class="marketing__content" :inert="mobileDrawer && drawerOpen">
+    <q-page-container class="marketing__content" :inert="mobileDrawer && drawerOpen">
       <q-page tag="main" class="marketing__main" @paste="pasteReferences">
         <div class="marketing__intro">
           <h1>{{ projectTitle || 'Estúdio de Marketing' }}</h1>

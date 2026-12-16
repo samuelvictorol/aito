@@ -319,7 +319,10 @@
   min-height: 34px; padding: 2px 4px; font-size: .78rem;
 }
 @media (max-width: 900px) {
-  html:has(:is(.video-studio,.marketing)) { overscroll-behavior-x: contain; }
+  html:has(:is(.video-studio,.marketing)) { overscroll-behavior-x: none; }
+}
+@media (max-width: 740px) {
+  html:has(.aito-studio) { overscroll-behavior-x: none; }
 }
 @media (max-height: 560px) {
   :root[data-aito-glass='studio'] :is(.video-studio__drawer-content,.marketing__drawer-content) {

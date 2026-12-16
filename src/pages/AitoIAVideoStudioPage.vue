@@ -1004,7 +1004,6 @@ async function analyzeReel(file, signal) {
   } finally { if (mounted && access.current()) wallet.refreshStatus({ silent: true }) }
 }
 const compactViewport = () => window.matchMedia('(max-width: 900px)').matches
-function openVideoMenu() { projectsOpen.value = true }
 function closeMobilePanel(panel) {
   if (compactViewport()) panel.value = false
 }
@@ -4002,7 +4001,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <q-layout view="hHh Lpr lFf" class="aito-ai-theme video-studio" :class="{ 'video-studio--composing': composerFullscreen }" :style="{ '--video-header-height': headerHeight + 'px', '--video-tabs-height': editorTabsHeight + 'px' }">
+  <q-layout v-studio-menu-swipe="{ open: projectsOpen, onChange: value => projectsOpen = value, disabled: composerFullscreen }"
+    view="hHh Lpr lFf" class="aito-ai-theme video-studio" :class="{ 'video-studio--composing': composerFullscreen }" :style="{ '--video-header-height': headerHeight + 'px', '--video-tabs-height': editorTabsHeight + 'px' }">
     <q-header class="video-studio__header">
       <header ref="studioHeader" class="video-studio__bar">
         <div class="video-studio__header-start">
@@ -4019,7 +4019,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
     </q-header>
-    <q-drawer v-model="projectsOpen" :dark="isDark" bordered :breakpoint="900" :width="306" class="video-studio__drawer">
+    <q-drawer v-model="projectsOpen" :dark="isDark" bordered :breakpoint="900" :width="306" no-swipe-open no-swipe-close no-swipe-backdrop class="video-studio__drawer">
       <aside id="video-studio-project-drawer" class="video-studio__drawer-content" aria-labelledby="video-studio-drawer-title" :inert="!projectsOpen">
         <header class="video-studio__drawer-heading">
           <h2 id="video-studio-drawer-title">VideoStudio</h2>
@@ -4048,7 +4048,7 @@ onBeforeUnmount(() => {
         </footer>
       </aside>
     </q-drawer>
-    <q-page-container v-studio-menu-swipe="openVideoMenu">
+    <q-page-container>
     <main class="video-studio__main" @paste="pasteStudioMedia">
       <div class="video-studio__intro">
         <div class="video-studio__project-heading">

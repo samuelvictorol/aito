@@ -12,6 +12,7 @@ import { aitoTokenCost, aitoTokens, useAitoIA } from 'src/composables/useAitoIA'
 import { useAitoAvailability } from 'src/composables/useAitoAvailability'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { useAitoWorkGuard } from 'src/composables/useAitoWorkGuard'
+import { vStudioMenuSwipe } from 'src/directives/studioMenuSwipe'
 import { chatVideoModels } from 'src/data/aitoiaVideoCatalog'
 import { homeIntro, publicPages } from 'src/data/publicPagesSeo'
 import { fileKind, MAX_PROMPT_LENGTH, supportsNativeVideoFile } from 'src/services/aitoiaChat'
@@ -233,7 +234,8 @@ onBeforeUnmount(() => videoSwitch?.abort())
 </script>
 
 <template>
-  <div class="aito-ai-theme aito-studio" :class="{ 'aito-studio--sidebar': sidebarOpen, 'aito-studio--light': !isDark }">
+  <div v-studio-menu-swipe="{ open: sidebarOpen, onChange: value => sidebarOpen = value, breakpoint: 740 }"
+    class="aito-ai-theme aito-studio" :class="{ 'aito-studio--sidebar': sidebarOpen, 'aito-studio--light': !isDark }">
     <button v-if="sidebarOpen" type="button" class="aito-studio__scrim" aria-label="Fechar conversas" @click="sidebarOpen = false" />
     <aside class="aito-studio__sidebar" aria-label="Conversas">
       <div class="aito-studio__brand-row">

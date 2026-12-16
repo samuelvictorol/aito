@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { vStudioMenuSwipe } from '../src/directives/studioMenuSwipe.js'
 
-test('a studio menu opens on an intentional left swipe while editors, drag handles, pinch and carousels keep their gestures', t => {
+test('mobile studio swipes open to the right and close to the left while preserving other gestures', t => {
   const originals = ['window', 'getComputedStyle'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
   t.after(() => {
     for (const [key, descriptor] of originals) {
@@ -14,11 +14,13 @@ test('a studio menu opens on an intentional left swipe while editors, drag handl
   globalThis.getComputedStyle = el => el.style
   const container = new EventTarget()
   const target = { parentElement: container, closest: () => null, clientWidth: 300, scrollWidth: 300, style: {} }
-  let opens = 0
-  vStudioMenuSwipe.mounted(container, { value: () => { opens++ } })
+  const changes = []
+  const options = { open: false, onChange: open => changes.push(open) }
+  const bind = value => vStudioMenuSwipe.updated(container, { value: { ...options, ...value } })
+  vStudioMenuSwipe.mounted(container, { value: options })
   function touch(type, x, y, count) {
     const event = new Event(type, { cancelable: true })
-    const point = { clientX: x, clientY: y }
+    const point = { clientX: x, clientY: y, identifier: 1 }
     Object.defineProperties(event, {
       target: { value: target }, changedTouches: { value: [point] },
       touches: { value: Array(count).fill(point) },
@@ -26,15 +28,19 @@ test('a studio menu opens on an intentional left swipe while editors, drag handl
     container.dispatchEvent(event)
     return event.defaultPrevented
   }
-  function swipe(x = 350, y = 150, touches = 1) {
+  function swipe({ x = 50, y = 150, direction = 1, touches = 1 } = {}) {
     touch('touchstart', x, 150, touches)
-    const claimed = touch('touchmove', x - 90, y, touches)
-    touch('touchend', x - 110, y, 0)
+    const claimed = touch('touchmove', x + 90 * direction, y, touches)
+    touch('touchend', x + 110 * direction, y, 0)
     return claimed
   }
-  assert.equal(swipe(80), false)
-  assert.equal(swipe(350, 280), false)
-  assert.equal(swipe(350, 150, 2), false)
+  assert.equal(swipe({ x: 290 }), false)
+  assert.equal(swipe({ x: 160, direction: -1 }), false)
+  assert.equal(swipe({ y: 280 }), false)
+  assert.equal(swipe({ touches: 2 }), false)
+  assert.equal(touch('touchstart', 5, 150, 1), true)
+  assert.equal(touch('touchstart', 385, 150, 1), true)
+  touch('touchcancel', 385, 150, 0)
   target.scrollWidth = 500
   target.style.overflowX = 'auto'
   assert.equal(swipe(), false)
@@ -48,15 +54,24 @@ test('a studio menu opens on an intentional left swipe while editors, drag handl
   window.visualViewport.scale = 2
   assert.equal(swipe(), false)
   window.visualViewport.scale = 1
-  window.innerWidth = 1280
-  assert.equal(swipe(1200), false)
+  window.innerWidth = 800
+  bind({ breakpoint: 740 })
+  assert.equal(swipe(), false)
   window.innerWidth = 390
-  touch('touchstart', 350, 150, 1)
-  touch('touchmove', 315, 152, 1)
-  touch('touchend', 245, 290, 0)
-  assert.equal(opens, 0)
+  bind({ disabled: true })
+  assert.equal(swipe(), false)
+  assert.equal(touch('touchstart', 5, 150, 1), false)
+  bind()
+  touch('touchstart', 50, 150, 1)
+  touch('touchmove', 85, 152, 1)
+  touch('touchend', 155, 290, 0)
+  assert.deepEqual(changes, [])
   assert.equal(swipe(), true)
-  assert.equal(opens, 1)
+  bind({ open: true })
+  assert.equal(swipe(), false)
+  assert.equal(swipe({ x: 245, direction: -1 }), true)
+  assert.deepEqual(changes, [true, false])
   vStudioMenuSwipe.unmounted(container)
   assert.equal(swipe(), false)
+  assert.equal(touch('touchstart', 5, 150, 1), false)
 })
