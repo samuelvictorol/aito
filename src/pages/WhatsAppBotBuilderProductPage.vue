@@ -26,7 +26,7 @@ const catalog = ref(defaultProductCatalog())
 const activeSlide = ref('cloud')
 const planCart = useProductCart()
 const productsPath = '/app?tab=products'
-const prototypeUrl = '/whatsapp-solucoes/teste-gratis'
+const prototypeUrl = '/whatsapp-solucoes/prototipo'
 
 const offer = computed(() => catalog.value.desktop)
 const productVideo = computed(() => ({
@@ -210,7 +210,7 @@ function scrollToProductSection(event) {
           :show-project-login="false" @authenticated="openProducts" />
         <aside class="product-action-dock" aria-label="Ações do produto">
           <a class="kit-buy-float" href="#planos"><q-icon name="mdi-cart-outline" /><span>Ver planos</span></a>
-          <a class="floating-prototype" :href="prototypeUrl" target="_blank" rel="noopener noreferrer"><q-icon name="mdi-play-circle" /><span>Explorar por dentro</span></a>
+          <a class="floating-prototype" :href="prototypeUrl" target="_blank" rel="noopener noreferrer" data-funnel="demo_open"><q-icon name="mdi-play-circle" /><span>Ver por dentro</span></a>
           <button class="product-assistant" type="button" aria-label="Tirar dúvidas com o assistente AITO" @click="assistantOpen = true"><img src="/ia.gif" alt="" width="42" height="42" /></button>
         </aside>
         <q-dialog v-model="assistantOpen"><IAChatComponent @close="assistantOpen = false" /></q-dialog>

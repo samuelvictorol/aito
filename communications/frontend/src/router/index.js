@@ -7,6 +7,7 @@ import { routeAllowed, firstAllowed } from '../services/access.js'
 import { installRouteLoading } from '../services/route-loading.js'
 import { prototypeDestination } from '../services/prototype-mode.js'
 import { isAitoZapAdminPreview } from '../services/embedded-host.js'
+import { communicationStudioTarget } from '../services/communication-studios.js'
 
 const aitozapPreview = isAitoZapAdminPreview()
 const whatsAppChats = () => import('../modules/whatsapp-web/pages/ChatsPage.vue')
@@ -147,6 +148,11 @@ router.beforeEach(async (to, from) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
   if (!to.meta.public && !routeAllowed(to.fullPath, auth.user)) return firstAllowed(auth.user)
+
+  if (aitozapPreview && auth.user?.role === 'admin') {
+    const studio = communicationStudioTarget(to.path, to.query, to.hash)
+    if (studio) return studio
+  }
 
   if (to.meta.channel) {
     const app = useAppStore()

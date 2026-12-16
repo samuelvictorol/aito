@@ -46,10 +46,10 @@ test('each labeled landing slot is wired to a unique public monitor', async () =
   for (const id of ids) assert.equal(sources.split(id).length - 1, 1, id)
 })
 
-test('the AitoZap admin video slot points to the embedded monitor', async () => {
-  const page = landingVideoPages.find(item => item.path === '/admin/comunicacao');
+test('the AitoZap admin video slot points to the embedded help page', async () => {
+  const page = landingVideoPages.find(item => item.path === '/admin/comunicacao/help');
   assert.deepEqual(page?.slots.map(({ id, anchor }) => ({ id, anchor })), [{ id: 'aitozap-home', anchor: 'apresentacao' }]);
-  const workspace = await readFile(new URL('../communications/frontend/src/pages/AiAgentPage.vue', import.meta.url), 'utf8');
+  const workspace = await readFile(new URL('../communications/frontend/src/pages/HelpPage.vue', import.meta.url), 'utf8');
   assert.match(workspace, /aitozap-home/);
   assert.match(workspace, /id="apresentacao"/);
 });

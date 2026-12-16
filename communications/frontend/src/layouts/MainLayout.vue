@@ -19,6 +19,7 @@ import { AUTH_REFRESHED_EVENT } from '../services/auth-refresh.js'
 import { applyChatAlert, loadChatAlerts, clearChatAlerts } from '../services/chat-alerts.js'
 import { normalizeUsefulLinks } from '../services/useful-links.js'
 import { isAitoZapAdminPreview } from '../services/embedded-host.js'
+import { CHATBOT_STUDIO, NOTIFICATION_STUDIO } from '../services/communication-studios.js'
 import WhiteLabelBrand from '../components/WhiteLabelBrand.vue'
 import CompactPagination from '../components/CompactPagination.vue'
 import WhiteLabelFooter from '../components/WhiteLabelFooter.vue'
@@ -55,7 +56,8 @@ const expandedNavigation = ref({ home: false, governance: false, whatsapp: route
 watch(() => route.path, path => { if (path.startsWith('/whatsapp')) expandedNavigation.value.whatsapp = true })
 const appHeader = ref(null)
 const headerHeight = ref(68)
-const isWhatsappWebChat = computed(() => route.meta.whatsappWebChat === true || route.path.startsWith('/whatsapp-web'))
+const isWhatsappWebChat = computed(() => route.meta.whatsappWebChat === true || route.path.startsWith('/whatsapp-web')
+  || (aitozapPreview && route.path === CHATBOT_STUDIO && route.query.tab === 'conversations'))
 const hideWebChatFooter = computed(() => isWhatsappWebChat.value && $q.screen.width <= 850)
 let headerObserver
 const markingNotificationReads = new Set()
@@ -138,11 +140,17 @@ const usefulNavigationLinks = computed(() => normalizeUsefulLinks(app.settings?.
 })))
 
 const navigation = computed(() => {
-  const entries = createAppNavigation({ invitesAvailable: app.canAccessInvites, inviteAccessExplanation, usefulLinks: usefulNavigationLinks.value, channelEnabled: app.isChannelEnabled, creditsAvailable: auth.user?.role === 'admin', aitozapPreview }).map(item => item.children ? { ...item, children: item.children.map(child => !aitozapPreview && child.to === '/whatsapp-web' ? { ...child, to: firstAllowedWeb(auth.user) || child.to } : child).filter(child => routeAllowed(child.to, auth.user)) } : item).filter(item => !auth.isCollaborator || (item.separator ? true : item.children ? item.children.length > 0 : item.external ? canArea(auth.user, 'help') : item.to && routeAllowed(item.to, auth.user)))
+  const entries = createAppNavigation({ invitesAvailable: app.canAccessInvites, inviteAccessExplanation, usefulLinks: usefulNavigationLinks.value, channelEnabled: app.isChannelEnabled, creditsAvailable: auth.user?.role === 'admin', aitozapPreview, centralized: aitozapPreview && auth.user?.role === 'admin' }).map(item => item.children ? { ...item, children: item.children.map(child => !aitozapPreview && child.to === '/whatsapp-web' ? { ...child, to: firstAllowedWeb(auth.user) || child.to } : child).filter(child => routeAllowed(child.to, auth.user)) } : item).filter(item => !auth.isCollaborator || (item.separator ? true : item.children ? item.children.length > 0 : item.external ? canArea(auth.user, 'help') : item.to && routeAllowed(item.to, auth.user)))
   return entries.filter((item,index) => { if(!item.separator)return true;const next=entries.findIndex((entry,position)=>position>index&&entry.separator);return entries.slice(index+1,next<0?entries.length:next).some(entry=>!entry.separator) })
 })
 
 function isNavigationActive(item) {
+  if (aitozapPreview && (item.to?.startsWith(NOTIFICATION_STUDIO) || item.to?.startsWith(CHATBOT_STUDIO))) {
+    const [path, query] = item.to.split('?')
+    if (path !== route.path) return false
+    if (path === CHATBOT_STUDIO) return true
+    return (new URLSearchParams(query).get('tab') || 'compose') === (route.query.tab || 'compose')
+  }
   if (route.path === item.to) return true
   if (aitozapPreview && item.to === '/whatsapp-web') return route.path === '/whatsapp-web/chats'
   return item.to !== '/' && route.path.startsWith(item.to + '/')
@@ -851,7 +859,7 @@ onBeforeUnmount(() => {
     <q-footer v-if="!isMobileApp && !hideWebChatFooter" class="app-footer" :style="{ bottom: '0px' }">
       <WhiteLabelFooter />
     </q-footer>
-    <AdminAssistant v-if="auth.isAuthenticated && !['ai-campaigns', 'ai-campaign-logs', 'ai-chatbot'].includes(route.name) && (auth.user?.role === 'admin' || canArea(auth.user, 'assistant'))" ref="assistant" :chat-mode="isWhatsappWebChat || ['/app-mobile/cloud','/telegram','/email'].includes(route.path)" />
+    <AdminAssistant v-if="auth.isAuthenticated && !(aitozapPreview && ['home', 'ai-agent'].includes(route.name)) && !['ai-campaigns', 'ai-campaign-logs', 'ai-chatbot'].includes(route.name) && (auth.user?.role === 'admin' || canArea(auth.user, 'assistant'))" ref="assistant" :chat-mode="isWhatsappWebChat || ['/app-mobile/cloud','/telegram','/email'].includes(route.path)" />
   </q-layout>
 </template>
 

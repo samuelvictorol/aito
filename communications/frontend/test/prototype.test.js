@@ -15,9 +15,12 @@ describe('isolated public prototype',()=>{
   it('recognizes only the dedicated namespace and maps every guided screen',()=>{
     expect(isPrototypePath('/prototype')).toBe(true);expect(isPrototypePath('/prototype/app-mobile?from=demo')).toBe(true)
     for(const path of ['/prototype-evil','/app-mobile','/login','/api/contacts'])expect(isPrototypePath(path)).toBe(false)
-    expect(DEMO_SECTIONS).toHaveLength(32)
-    expect(new Set(DEMO_SECTIONS.map(item=>item.key)).size).toBe(32)
-    expect([1,2,3].flatMap(tourSections)).toHaveLength(32)
+    const keys = DEMO_SECTIONS.map(item => item.key)
+    expect(keys).toEqual(expect.arrayContaining(['agent-ai', 'agent-ai/campaigns', 'agent-ai/chatbot']))
+    expect(new Set(keys).size).toBe(keys.length)
+    expect([1,2,3].flatMap(tourSections)).toHaveLength(keys.length)
+    expect(prototypeSection('/prototype').key).toBe('agent-ai')
+    expect(prototypeSection('/prototype/agent-ai/campaigns?tab=webhook').key).toBe('agent-ai/campaigns')
     for(const section of DEMO_SECTIONS)expect(prototypeSection(prototypeUrl(section.key))?.key).toBe(section.key)
     expect(prototypeSection('/prototype/app-mobile/web').key).toBe('whatsapp-web')
     expect(prototypeSection('/prototype/app-mobile/cloud').key).toBe('whatsapp-cloud')
@@ -51,6 +54,14 @@ describe('isolated public prototype',()=>{
     for(const [url,method] of [['/whatsapp/start','post'],['/whatsapp/logout','post'],['/actions/test','post'],['/settings/credentials','post'],['/integrations/openai/profiles/test','put'],['/integrations/infinitepay/configs/test','delete'],['/flows/demo-flow','put']])expect(()=>prototypeRequest({baseURL:'/api/whatsapp-web',url,method,data:{}})).toThrow('Demonstração')
     expect(()=>prototypeRequest({url:'/admin-assistant/confirm',method:'post',data:{}})).toThrow('Demonstração')
     expect(()=>prototypeRequest({url:'/flows/simulate',method:'post',data:{}})).toThrow('Demonstração')
+  })
+  it('serves an illustrative Meta webhook history inside the notifications studio', () => {
+    const url = '/whatsapp-cloud/webhook-events'
+    const result = prototypeRequest({ url, method: 'get', params: { eventType: 'message_status' } }).data
+    expect(result.items).toHaveLength(1)
+    expect(prototypeRequest({ url: url + '/' + result.items[0]._id, method: 'get' }).data.payload.example)
+      .toBe('Notificação de exemplo entregue.')
+    expect(() => prototypeRequest({ url, method: 'delete' })).toThrow('Demonstração')
   })
   it('runs the graph currently being edited locally, including choices and an AI placeholder',()=>{
     const flow=structuredClone(PROTOTYPE_FLOW)

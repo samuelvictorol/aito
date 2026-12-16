@@ -1,18 +1,29 @@
 <script setup>
 import { fabMeta } from '@quasar/extras/fontawesome-v6'
-import { computed, nextTick, ref } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import AdminAssistant from '../components/AdminAssistant.vue'
 import NotificationsPage from './NotificationsPage.vue'
 import NotificationSchedulesPage from './NotificationSchedulesPage.vue'
 import TemplatesPage from './TemplatesPage.vue'
 import { createAssistantSessionApi } from '../services/admin-assistant.js'
+import { usesCommunicationStudios } from '../services/communication-studios.js'
+import { inPrototype } from '../services/prototype-runtime.js'
 
 const $q = useQuasar()
 const assistant = createAssistantSessionApi('campaign')
+const demo = inPrototype()
+const centralized = usesCommunicationStudios()
+const route = useRoute()
+const router = useRouter()
+const openDemoAssistant = inject('aito-prototype-assistant:open', null)
+const officialTabs = { conversations: 'conversations', webhook: 'webhook', official: 'broadcast' }
+const campaignTabs = ['compose', 'library', 'schedule', 'monitor']
 const section = ref('compose')
-const visited = ref(new Set(['compose']))
+const visited = ref(new Set(centralized ? [] : ['compose']))
+const officialSection = ref('')
+const WhatsAppCloudPage = defineAsyncComponent(() => import('./WhatsappCloudPage.vue'))
 const composer = ref(null)
 const library = ref(null)
 const schedules = ref(null)
@@ -31,20 +42,42 @@ const proposalTitle = computed(() => {
   return 'Proposta de envio com template'
 })
 const contextText = computed(() => [
-  'Estúdio de disparos em massa. Canais do estúdio: e-mail, Telegram e WhatsApp API oficial.',
+  centralized
+    ? 'Estúdio de notificações. Canais para campanhas: e-mail, Telegram e WhatsApp API oficial. Abas: Montar disparo, Templates, Campanhas programadas, Conversas, Webhook, Envio direto e Monitor. Conversas, Webhook e Envio direto usam o número oficial da Meta. Conexão por QR Code fica no Estúdio de chatbot.'
+    : 'Estúdio de disparos em massa. Canais do estúdio: e-mail, Telegram e WhatsApp API oficial.',
   'Use prepare_campaign_draft para propor alterações na prévia do compositor. Para criar ou clonar templates, mantenha a revisão de ações. Se o operador pedir uma imagem e a ferramenta estiver disponível, gere a imagem e indique como escolher o arquivo no campo de imagem de um template compatível.',
   'Compositor atual: ' + (composer.value?.studioContext || '{}'),
   reference.value ? 'Template selecionado como referência: ' + JSON.stringify(reference.value) : '',
 ].filter(Boolean).join('\n'))
 
-function showSection(value) {
+function setSection(value) {
   visited.value.add(value)
   section.value = value
+  if (Object.hasOwn(officialTabs, value)) officialSection.value = officialTabs[value]
 }
+
+async function showSection(value) {
+  if (!centralized) { setSection(value); return }
+  if (value === section.value) return
+  const query = { ...route.query, tab: value }
+  if (value !== 'conversations') delete query.chatId
+  await router.push({ path: route.path, query })
+}
+
+watch(() => route.query.tab, value => {
+  if (!centralized) return
+  const valid = typeof value === 'string' && (campaignTabs.includes(value) || Object.hasOwn(officialTabs, value))
+  setSection(valid ? value : 'compose')
+}, { immediate: true })
 
 function selectReference(template) {
   reference.value = template
-  conversation.value?.show()
+  openAssistant()
+}
+
+function openAssistant() {
+  if (demo) openDemoAssistant?.()
+  else conversation.value?.show()
 }
 
 function receiveProposal(value) {
@@ -57,7 +90,7 @@ function receiveFiles(files = []) {
 
 async function useProposal() {
   if (!proposal.value) return
-  showSection('compose')
+  await showSection('compose')
   await nextTick()
   if (!composer.value || !proposal.value) return
   const message = composer.value.applyCampaignDraft(proposal.value)
@@ -74,16 +107,16 @@ function refreshAfterAction() {
   library.value?.refresh()
   schedules.value?.refresh()
 }
-onBeforeRouteLeave(() => window.confirm('Sair da tela de campanhas? As alterações ainda não salvas podem ser perdidas.'))
+onBeforeRouteLeave(() => demo || window.confirm('Sair da tela de campanhas? As alterações ainda não salvas podem ser perdidas.'))
 </script>
 
 <template>
   <q-page class="page-container campaign-studio">
     <header class="studio-hero">
       <div class="studio-heading">
-        <div class="studio-eyebrow"><q-icon :name="fabMeta" /> Estúdio de campanhas</div>
-        <h1>Disparo em Massa</h1>
-        <p>Monte o conteúdo de cada canal, revise a campanha e acompanhe as entregas em um só lugar.</p>
+        <div class="studio-eyebrow"><q-icon :name="fabMeta" /> {{ centralized ? 'WhatsApp API oficial' : 'Estúdio de campanhas' }}</div>
+        <h1>{{ centralized ? 'Estúdio de notificações' : 'Disparo em Massa' }}</h1>
+        <p>{{ centralized ? 'Monte e programe disparos. Acompanhe as entregas, responda no número oficial e confira os eventos da Meta.' : 'Monte o conteúdo de cada canal, revise a campanha e acompanhe as entregas em um só lugar.' }}</p>
         <div class="studio-channels">
           <q-badge v-for="channel in channels" :key="channel.key" :color="channel.tone + '-9'">
             <q-icon :name="channel.icon" />{{ channel.label }}
@@ -91,8 +124,10 @@ onBeforeRouteLeave(() => window.confirm('Sair da tela de campanhas? As alteraç�
         </div>
       </div>
       <div class="studio-actions">
-        <q-btn outline no-caps icon="monitor_heart" label="Monitor de disparos" to="/agent-ai/campaigns/logs" />
-        <q-btn flat no-caps icon="arrow_back" label="Aito IA" to="/agent-ai" />
+        <q-btn v-if="centralized" unelevated color="blue-9" no-caps icon="auto_awesome" label="Criar com a IA" @click="openAssistant" />
+        <q-btn v-if="centralized" outline no-caps icon="monitor_heart" label="Monitor de disparos" @click="showSection('monitor')" />
+        <q-btn v-else outline no-caps icon="monitor_heart" label="Monitor de disparos" to="/agent-ai/campaigns/logs" />
+        <q-btn flat no-caps icon="arrow_back" label="Aito IA" :to="demo ? '/prototype' : '/agent-ai'" />
       </div>
     </header>
 
@@ -110,6 +145,12 @@ onBeforeRouteLeave(() => window.confirm('Sair da tela de campanhas? As alteraç�
           <q-tab name="compose" icon="draw" label="Montar disparo" />
           <q-tab name="library" icon="dashboard_customize" label="Templates" />
           <q-tab name="schedule" icon="schedule_send" label="Campanhas programadas" />
+          <template v-if="centralized">
+            <q-tab name="conversations" icon="forum" label="Conversas" />
+            <q-tab name="webhook" icon="webhook" label="Webhook" />
+            <q-tab name="official" icon="cloud_upload" label="Envio direto" />
+            <q-tab name="monitor" icon="monitor_heart" label="Monitor" />
+          </template>
         </q-tabs>
 
         <q-banner v-if="proposal" rounded class="draft-proposal q-my-md" aria-live="polite">
@@ -126,7 +167,7 @@ onBeforeRouteLeave(() => window.confirm('Sair da tela de campanhas? As alteraç�
 
         <div class="studio-panel">
           <NotificationsPage
-            v-show="section === 'compose'" ref="composer" mode="campaign"
+            v-if="visited.has('compose')" v-show="section === 'compose'" ref="composer" mode="campaign"
             :generated-images="generatedImages" :download-generated="assistant.download"
           />
           <TemplatesPage
@@ -136,11 +177,13 @@ onBeforeRouteLeave(() => window.confirm('Sair da tela de campanhas? As alteraç�
           <NotificationSchedulesPage
             v-if="visited.has('schedule')" v-show="section === 'schedule'" ref="schedules" embedded
           />
+          <WhatsAppCloudPage v-if="officialSection" v-show="Object.hasOwn(officialTabs, section)" :initial-tab="officialSection" studio />
+          <NotificationsPage v-if="visited.has('monitor')" v-show="section === 'monitor'" mode="logs" />
         </div>
       </section>
 
     </div>
-    <AdminAssistant ref="conversation" scope="campaign" :workspace-context="contextText"
+    <AdminAssistant v-if="!demo" ref="conversation" scope="campaign" :workspace-context="contextText"
       @action-applied="refreshAfterAction" @draft-updated="receiveProposal" @files-updated="receiveFiles" />
   </q-page>
 </template>

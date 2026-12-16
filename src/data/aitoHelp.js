@@ -25,7 +25,7 @@ export const helpTopics = [
     ],
   },
   {
-    id: 'video', label: 'Estúdio de Vídeo', icon: 'mdi-movie-open-play-outline', route: '/estudio-de-video',
+    id: 'video', label: 'Estúdio de Vídeo', icon: 'mdi-movie-open-play-outline', route: '/videostudio',
     heading: 'Como criar e refazer vídeos com IA',
     intro: 'No Estúdio de Vídeo da Aito, você pode descrever uma cena ou refazer trechos de um vídeo existente. Escolha o modelo Higgsfield, consulte o custo em AitoTokens e reúna os clipes no Vídeo Master.',
     videoSlot: 'help-video', screenshot: '/aitoia-help/video.png', screenshotWidth: 1718, screenshotHeight: 1313, alt: 'Tela real do Estúdio de Vídeo Aito IA com modelos, ferramentas, Trending Aito e rodapé de geração.',

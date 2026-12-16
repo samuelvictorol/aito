@@ -11,7 +11,7 @@
     <AitoSocialLinks />
     <button v-if="adPreferencesAvailable" type="button" class="public-social-footer__preferences" @click="adPreferencesOpen = true">Preferências de publicidade</button>
   </footer>
-  <aside v-if="adPreferencesAvailable && (adPreferencesOpen || (!adConsent && adPage && !screenLoading))"
+  <aside v-if="adPreferencesAvailable && (adPreferencesOpen || (!adConsent && adPage && !screenLoading && route.name !== 'aito-home'))"
     class="ad-preferences" aria-labelledby="ad-preferences-title">
     <div>
       <strong id="ad-preferences-title">Medição de anúncios</strong>
@@ -124,7 +124,7 @@ const platform = typeof navigator === 'undefined' ? 'desktop' : installPlatform(
 const inlineInstall = computed(() => route.name === 'landing-3d' || route.name === 'bio-links')
 const isAitoManifest = computed(() => siteManifest(route).url === '/aitoia.webmanifest')
 const hasInstallShortcut = computed(() => route.name === 'landing-3d' || offersAitoInstall(route) ||
-  (route.name !== 'aito-ia-gifs' && Boolean(installEvent.value)))
+  (!['aito-ia-gifs', 'aito-home'].includes(route.name) && Boolean(installEvent.value)))
 const floatingActionsAllowed = computed(() => route.name !== 'landing-3d' || landingEdgeActionsVisible.value)
 const canPromoteInstall = computed(() => floatingActionsAllowed.value && !installDismissed.value && isAitoManifest.value && !installed.value && !screenLoading.value && !maintenance.value && !checkingAvailability.value && hasInstallShortcut.value)
 const customerSession = ref(false)

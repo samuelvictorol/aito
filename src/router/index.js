@@ -7,6 +7,8 @@ import { applySiteManifest } from '../services/siteManifest'
 import { landing3dSections } from '../data/landing3dSections'
 import { api } from '../boot/axios'
 
+const legacyVideoQuery = ['tab', 'ferramenta', 'draft', 'modo', 'auth', 'maintenance', 'recortarReel', 'adicionarGeracao']
+
 /*
  * If not building with SSR mode, you can
  * directly export the Router instantiation;
@@ -49,6 +51,9 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 
     if (to.path === '/' && to.hash && landing3dSections.some(section => `#${section.id}` === to.hash)) {
       return { name: 'landing-3d', query: to.query, hash: to.hash }
+    }
+    if (to.name === 'aito-home' && legacyVideoQuery.some(key => to.query[key] != null)) {
+      return { name: 'aito-ia-video-studio', query: to.query, hash: to.hash }
     }
 
     const token = localStorage.getItem('aito_user_token')

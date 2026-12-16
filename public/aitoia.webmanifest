@@ -3,7 +3,7 @@
   "name": "Aito IA",
   "short_name": "Aito IA",
   "lang": "pt-BR",
-  "start_url": "/",
+  "start_url": "/videostudio",
   "scope": "/",
   "display": "standalone",
   "background_color": "#071b1a",

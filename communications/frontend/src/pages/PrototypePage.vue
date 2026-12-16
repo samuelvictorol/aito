@@ -1,6 +1,6 @@
 <script setup>
 const coinIcon = import.meta.env.BASE_URL + 'aitotokens.svg'
-import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import WhiteLabelBrand from '../components/WhiteLabelBrand.vue'
@@ -19,6 +19,7 @@ let stopLinkObserver
 onMounted(()=>{stopLinkObserver=observePrototypeLinks(router)})
 onBeforeUnmount(()=>stopLinkObserver?.())
 const drawer=ref($q.screen.gt.sm),onboarding=ref(false),stage=ref(1),finished=ref(false),assistant=ref(null)
+provide('aito-prototype-assistant:open', () => assistant.value?.open())
 function savedTour(){try{return restoreTour(JSON.parse(localStorage.getItem(TOUR_STORAGE_KEY)||'null'))}catch{return restoreTour(null)}}
 const previousTour=savedTour(),tourIndex=ref(previousTour.index),tourStarted=ref(previousTour.started),tourCompleted=ref(previousTour.completed),spotlight=ref(false)
 const tourStep=computed(()=>SHOWROOM_STEPS[tourIndex.value])
@@ -37,14 +38,20 @@ const profileLabel=computed(()=>isContact.value?'Contato Ana':prototypeAuth.isCo
 function readProgress(){try{const value=JSON.parse(sessionStorage.getItem('aito.communication.prototype.visited.v1')||'[]');return Array.isArray(value)?[...new Set(value.filter(key=>DEMO_SECTIONS.some(item=>item.key===key)))]:[]}catch{return[]}}
 function remember(){try{sessionStorage.setItem('aito.communication.prototype.visited.v1',JSON.stringify(visited.value))}catch{}}
 watch(()=>route.path,()=>{if(current.value&&!visited.value.includes(current.value.key)){visited.value.push(current.value.key);remember()}if(current.value?.key==='colaborador')setPrototypeProfile('collaborator');else if(prototypeAuth.isCollaborator&&!routeAllowed('/'+current.value?.key,prototypeAuth.user))setPrototypeProfile('admin')},{immediate:true})
-try{onboarding.value=!previousTour.started&&sessionStorage.getItem('aito.communication.prototype.showroom.intro.v2')!=='true'}catch{onboarding.value=true}
-watch(onboarding,value=>{if(!value)try{sessionStorage.setItem('aito.communication.prototype.showroom.intro.v2','true')}catch{}})
 function go(key){spotlight.value=false;router.push(prototypeUrl(key));if($q.screen.lt.md)drawer.value=false}
 function selectProfile(role){setPrototypeProfile(role);go(role==='collaborator'?'colaborador':role==='contact'?'meu-perfil':'settings')}
 function startTour(){showTour(tourStarted.value&&!tourCompleted.value?tourIndex.value:0)}
+function openTour(){
+  if (!tourStarted.value) { onboarding.value = true; return }
+  showTour(tourCompleted.value ? 0 : tourIndex.value)
+}
 
 // These are the actual screens. Sandbox adapters supply fictional reads and reject writes.
 const pages={
+  'agent-ai':defineAsyncComponent(()=>import('./AiAgentPage.vue')),
+  'agent-ai/campaigns':defineAsyncComponent(()=>import('./AiCampaignStudioPage.vue')),
+  'agent-ai/campaigns/logs':defineAsyncComponent(()=>import('./AiCampaignLogsPage.vue')),
+  'agent-ai/chatbot':defineAsyncComponent(()=>import('./AiChatbotStudioPage.vue')),
   sistema:defineAsyncComponent(()=>import('./PrototypeSystemPage.vue')),
   settings:defineAsyncComponent(()=>import('./HomePage.vue')),
   contacts:defineAsyncComponent(()=>import('./ContactsPage.vue')),
@@ -88,15 +95,15 @@ const mobileProps=computed(()=>route.path==='/prototype/app-mobile/web'?{channel
 </script>
 <template>
   <q-layout view="lHh Lpr lFf" class="app-shell prototype-faithful" :class="{'prototype-mobile':isMobileApp,'prototype-contact':isContact}">
-    <q-header v-if="!isMobileApp&&!isContact" class="app-header glass"><q-toolbar class="app-toolbar"><q-btn flat round dense icon="menu" aria-label="Abrir menu da demonstração" @click="drawer=!drawer"/><WhiteLabelBrand compact class="prototype-compact-brand"/><q-space/><q-btn flat dense no-caps :label="$q.screen.gt.xs ? 'AitoIA' : undefined" aria-label="Abrir AitoIA de demonstração" @click="assistant?.open()"><img :src="coinIcon" width="25" height="25" alt="" /></q-btn><q-badge outline color="primary" class="prototype-demo-badge">Demonstração</q-badge><q-btn flat round dense icon="school" aria-label="Abrir onboarding" @click="showTour(tourCompleted?0:tourIndex)"/><q-btn flat round dense icon="notifications" aria-label="Notificações de exemplo"><q-badge floating rounded color="negative" label="2"/><q-menu><q-list style="min-width:260px"><q-item clickable @click="go('whatsapp-web')"><q-item-section avatar><q-icon name="mdi-whatsapp" color="teal"/></q-item-section><q-item-section>🟢 Ana Martins<q-item-label caption>Quero conhecer as opções de atendimento.</q-item-label></q-item-section></q-item><q-item clickable @click="go('whatsapp-cloud')"><q-item-section avatar><q-icon name="cloud" color="blue"/></q-item-section><q-item-section>🔵 Bruno Lima<q-item-label caption>Recebi a confirmação, obrigado!</q-item-label></q-item-section></q-item></q-list></q-menu></q-btn><q-btn-dropdown flat no-caps icon="account_circle" :label="profileLabel" class="prototype-profile"><q-list><q-item clickable v-close-popup @click="selectProfile('admin')"><q-item-section>Perfil administrador</q-item-section></q-item><q-item clickable v-close-popup @click="selectProfile('collaborator')"><q-item-section>Perfil colaborador</q-item-section></q-item><q-item clickable v-close-popup @click="selectProfile('contact')"><q-item-section>Perfil do contato</q-item-section></q-item><q-separator/><q-item tag="a" data-prototype-exit href="/admin/login" target="_top"><q-item-section>Voltar ao login real</q-item-section></q-item></q-list></q-btn-dropdown></q-toolbar></q-header>
+    <q-header v-if="!isMobileApp&&!isContact" class="app-header glass"><q-toolbar class="app-toolbar"><q-btn flat round dense icon="menu" aria-label="Abrir menu da demonstração" @click="drawer=!drawer"/><WhiteLabelBrand compact class="prototype-compact-brand"/><q-space/><q-btn flat dense no-caps :label="$q.screen.gt.xs ? 'AitoIA' : undefined" aria-label="Abrir AitoIA de demonstração" @click="assistant?.open()"><img :src="coinIcon" width="25" height="25" alt="" /></q-btn><q-badge outline color="primary" class="prototype-demo-badge">Demonstração</q-badge><q-btn flat round dense icon="school" aria-label="Abrir onboarding" @click="openTour"/><q-btn flat round dense icon="notifications" aria-label="Notificações de exemplo"><q-badge floating rounded color="negative" label="2"/><q-menu><q-list style="min-width:260px"><q-item clickable @click="go('agent-ai/chatbot?tab=conversations')"><q-item-section avatar><q-icon name="mdi-whatsapp" color="teal"/></q-item-section><q-item-section>🟢 Ana Martins<q-item-label caption>Quero conhecer as opções de atendimento.</q-item-label></q-item-section></q-item><q-item clickable @click="go('agent-ai/campaigns?tab=conversations')"><q-item-section avatar><q-icon name="cloud" color="blue"/></q-item-section><q-item-section>🔵 Bruno Lima<q-item-label caption>Recebi a confirmação, obrigado!</q-item-label></q-item-section></q-item></q-list></q-menu></q-btn><q-btn-dropdown flat no-caps icon="account_circle" :label="profileLabel" class="prototype-profile"><q-list><q-item clickable v-close-popup @click="selectProfile('admin')"><q-item-section>Perfil administrador</q-item-section></q-item><q-item clickable v-close-popup @click="selectProfile('collaborator')"><q-item-section>Perfil colaborador</q-item-section></q-item><q-item clickable v-close-popup @click="selectProfile('contact')"><q-item-section>Perfil do contato</q-item-section></q-item><q-separator/><q-item tag="a" data-prototype-exit href="/admin/login" target="_top"><q-item-section>Voltar ao login real</q-item-section></q-item></q-list></q-btn-dropdown></q-toolbar></q-header>
     <q-drawer v-if="!isMobileApp&&!isContact" v-model="drawer" show-if-above :width="276" :breakpoint="1024" class="app-drawer"><PrototypeNavigation :visited="visited" @navigate="go"/></q-drawer>
     <q-page-container>
-      <section class="prototype-tour"><q-btn v-if="isMobileApp||isContact" flat round dense icon="menu" aria-label="Voltar ao painel da demonstração" @click="go('settings')"/><div class="prototype-tour-copy"><strong>{{tourCompleted?'Visita concluída':'Sua visita guiada'}} <span>· {{tourIndex+1}} de {{SHOWROOM_STEPS.length}} destaques</span></strong><small>{{tourStarted?tourStep.chapter:'Descubra a solução certa para sua operação'}} · {{count}} telas exploradas</small></div><q-linear-progress :value="tourCompleted?1:(tourIndex+1)/SHOWROOM_STEPS.length" rounded color="primary" size="3px"/><q-btn flat dense no-caps icon="restart_alt" class="prototype-tour-help" label="Recomeçar" @click="restartTour"/><q-btn unelevated no-caps dense color="primary" icon="school" :label="tourCompleted?'Rever visita':tourStarted?'Retomar visita':'Começar visita'" @click="showTour(tourCompleted?0:tourIndex)"/></section>
+      <section class="prototype-tour"><q-btn v-if="isMobileApp||isContact" flat round dense icon="menu" aria-label="Voltar ao painel da demonstração" @click="go('agent-ai')"/><div class="prototype-tour-copy"><strong>{{tourCompleted?'Visita concluída':'Sua visita guiada'}} <span>· {{tourIndex+1}} de {{SHOWROOM_STEPS.length}} destaques</span></strong><small>{{tourStarted?tourStep.chapter:'Descubra a solução certa para sua operação'}} · {{count}} telas exploradas</small></div><q-linear-progress :value="tourCompleted?1:(tourIndex+1)/SHOWROOM_STEPS.length" rounded color="primary" size="3px"/><q-btn flat dense no-caps icon="restart_alt" class="prototype-tour-help" label="Recomeçar" @click="restartTour"/><q-btn unelevated no-caps dense color="primary" icon="school" :label="tourCompleted?'Rever visita':tourStarted?'Retomar visita':'Começar visita'" @click="openTour"/></section>
       <div class="prototype-sandbox-note"><q-icon name="science"/><span>Você está explorando o sistema com dados fictícios. Pode abrir telas, campos e prévias; salvar, excluir, conectar canais e enviar mensagens estão bloqueados.</span></div>
       <div class="prototype-screen" :inert="spotlight || undefined" :class="{'prototype-screen--web':isWeb,'prototype-screen--spotlight-flow':spotlight&&tourStep.id==='flow'}">
         <WorkspaceLayout v-if="isWeb&&!isMobileApp&&selectedWebPage" :key="current?.key" :preview-page="selectedWebPage" :preview-visited="visited"/>
         <component :is="selectedPage" v-else-if="selectedPage" :key="current?.key+(route.path.endsWith('/web')?'-web':route.path.endsWith('/cloud')?'-cloud':'')" v-bind="mobileProps"/>
-        <section v-else class="q-pa-xl"><h1>Esta tela não está na demonstração.</h1><q-btn color="primary" no-caps label="Voltar ao início" @click="go('settings')"/></section>
+        <section v-else class="q-pa-xl"><h1>Esta tela não está na demonstração.</h1><q-btn color="primary" no-caps label="Voltar ao início" @click="go('agent-ai')"/></section>
       </div>
       <footer class="prototype-footer"><span>AitoZap · Demonstração da Aito IA</span><a :href="SOLUTIONS_URL" target="_top">Conhecer os planos <q-icon name="north_east"/></a></footer>
     </q-page-container>

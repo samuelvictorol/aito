@@ -273,18 +273,6 @@ html[data-aito-glass='public'] .lab .lab-builder .q-field__control { background:
 html[data-aito-glass='public'] .aito-dance :is(.aito-dance__header,.aito-dance__panel,.aito-dance__credits-card,.aito-dance__switcher,.aito-dance__hotspot,.aito-dance__controls) { border-color: var(--public-dark-edge); box-shadow: var(--public-dark-control-shadow); }
 html[data-aito-glass='public'] .aito-dance :is(.aito-dance__switcher,.aito-dance__hotspot,.aito-dance__credits-toggle,.aito-dance__back) { background: var(--public-dark-float); border-radius: 999px; }
 
-/* Preserve the /links starfield, the hexagons, colors and exact positions.
-   The extra gradient is a small polished edge, not a replacement of the media. */
-html[data-aito-glass='public'] .links-page .link-cell {
-  filter: drop-shadow(0 9px 12px #0008) drop-shadow(0 1px 3px #d0fff429);
-}
-html[data-aito-glass='public'] .links-page .link-cell__link { background: linear-gradient(147deg,#ffffff8f 0%,var(--cell-stroke) 33%,var(--cell-stroke) 72%,#ffffff36); }
-html[data-aito-glass='public'] .links-page .link-cell__surface { background: linear-gradient(145deg,var(--glint) 2%,var(--paper) 53%,var(--top) 100%); }
-html[data-aito-glass='public'] .links-page .link-cell__surface::after { content: ''; position: absolute; inset: 0; pointer-events: none; clip-path: inherit; background: linear-gradient(166deg,#ffffff4b,transparent 22%,transparent 81%,#ffffff14); }
-html[data-aito-glass='public'] .links-page .link-cell__caption { z-index: 1; }
-html[data-aito-glass='public'] .links-page .link-cell__arrow { background: #ffffff1a; box-shadow: inset 0 1px 0 #fff7; z-index: 1; }
-html[data-aito-glass='public'] .links-page .link-cell__link:hover .link-cell__arrow,
-html[data-aito-glass='public'] .links-page .link-cell__link:focus-visible .link-cell__arrow { background: var(--accent); }
 html[data-aito-glass='public'] .links-page :is(.link-cell__help button,.link-cell__zoom i) { background: linear-gradient(145deg,#fff,#eefaf1); box-shadow: var(--public-light-control-shadow); }
 html[data-aito-glass='public'] .links-page .link-cell__help button[aria-expanded='true'] { background: #205e49; color: #fff; }
 html[data-aito-glass='public'] .links-page .link-cell__help p { background: var(--public-dark-surface); border-radius: 16px; box-shadow: var(--public-dark-shadow); }

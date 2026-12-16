@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '../components/PageHeader.vue'
@@ -12,11 +12,15 @@ import { http, unwrap, errorMessage } from '../services/http.js'
 import { whatsappPermissionCommandFromSettings } from '../services/whatsapp.js'
 import { telegramPermissionCommandFromSettings } from '../services/telegram.js'
 import { createHelpGuides, filterHelpGuides, HELP_GROUPS, youtubeVideoId, youtubeWatchUrl, youtubeEmbedUrl } from '../services/help-guides.js'
+import { isAitoZapAdminPreview } from '../services/embedded-host.js'
 
 const $q = useQuasar(), app = useAppStore(), route = useRoute(), router = useRouter(), { branding } = useWhiteLabel()
 const mayConfigureHelp = computed(() => canAction(getStoredUser(), 'help', 'configure'))
 const search = ref(''), group = ref('all'), selected = ref(String(route.query.guide || 'settings')), tab = ref('overview'), slide = ref('settings')
 const guidePanel = ref(null)
+const presentation = ref('')
+const presentationOpen = ref(false)
+const presentationRequest = new AbortController()
 const videos = ref({}), videoLoaded = ref(false), videoDialog = ref(false), videoInput = ref(''), videoError = ref(''), videoSaving = ref(false), videosLoading = ref(false), loadError = ref(''), videoTarget = ref('')
 const profileImageAvailable = ref(true)
 const guides = computed(() => createHelpGuides({ name:branding.appName,whatsappCommand:whatsappPermissionCommandFromSettings(app.settings),telegramCommand:telegramPermissionCommandFromSettings(app.settings),origin:window.location.origin }))
@@ -46,13 +50,40 @@ async function saveVideo(){
     videoLoaded.value=false;videoDialog.value=false;$q.notify({type:'positive',message:value?'Vídeo do guia salvo.':'Vídeo removido deste guia.'})
   }catch(error){videoError.value=errorMessage(error)}finally{videoSaving.value=false}
 }
-onMounted(()=>{if(!Object.keys(app.settings||{}).length)app.fetchSettings().catch(()=>undefined);loadVideos()})
+async function loadPresentation() {
+  if (!isAitoZapAdminPreview() || getStoredUser()?.role !== 'admin') return
+  const origin = import.meta.env.VITE_AITO_PLATFORM_API_URL || import.meta.env.VITE_SOCKET_URL || 'https://api.aitosoftwares.com'
+  try {
+    const response = await fetch(new URL('/public/landing-videos', origin), {
+      credentials: 'omit', signal: presentationRequest.signal,
+    })
+    if (response.ok) presentation.value = youtubeEmbedUrl((await response.json())?.data?.videos?.['aitozap-home'])
+    if (presentation.value && route.hash === '#apresentacao') {
+      await nextTick()
+      document.getElementById('apresentacao')?.scrollIntoView({ block: 'start' })
+    }
+  } catch { /* The guides remain available. */ }
+}
+onMounted(()=>{
+  if(!Object.keys(app.settings||{}).length)app.fetchSettings().catch(()=>undefined)
+  loadVideos()
+  void loadPresentation()
+})
+onBeforeUnmount(() => presentationRequest.abort())
 </script>
 
 <template>
   <q-page class="help-page">
     <PageHeader eyebrow="Aprenda no seu ritmo" title="Central de Ajuda" icon="help_center" />
     <section class="help-intro"><div><span class="help-kicker">GUIAS DO {{branding.appName}}</span><h2>Um caminho claro para<br class="desktop-break"/> cada parte do seu sistema.</h2><p>Encontre o menu, entenda cada campo e siga os passos. Do primeiro canal às automações com Aito I.A.</p></div><div class="help-intro-mark" aria-hidden="true"><q-icon name="menu_book"/><span>{{guides.length}} guias práticos</span></div></section>
+
+    <q-card v-if="presentation" id="apresentacao" flat bordered class="q-my-md">
+      <q-card-section class="row items-center justify-between q-gutter-sm">
+        <strong>Apresentação do AitoZap</strong>
+        <q-btn v-if="!presentationOpen" outline no-caps color="primary" icon="play_arrow" label="Assistir ao vídeo" @click="presentationOpen = true" />
+      </q-card-section>
+      <q-video v-if="presentationOpen" :src="presentation" :ratio="16/9" title="Apresentação do AitoZap" referrerpolicy="strict-origin-when-cross-origin" />
+    </q-card>
 
     <q-carousel v-if="!search" v-model="slide" animated swipeable navigation arrows height="190px" control-color="primary" class="help-carousel" aria-label="Percursos sugeridos">
       <q-carousel-slide v-for="(item,index) in quickGuides" :key="item.id" :name="item.id" class="help-slide"><div class="help-slide-copy"><small>COMECE POR AQUI · {{String(index+1).padStart(2,'0')}}</small><h2>{{item.id==='assistant'?'Seu agente dentro do painel':item.title}}</h2><p>{{item.summary}}</p><q-btn dense flat no-caps color="primary" :label="item.id==='assistant'?'Conhecer e configurar':'Ver passo a passo'" icon-right="arrow_forward" @click="choose(item.id)"/></div><q-icon :name="item.icon" class="help-slide-icon" aria-hidden="true"/></q-carousel-slide>

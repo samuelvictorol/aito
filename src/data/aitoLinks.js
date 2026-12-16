@@ -1,6 +1,6 @@
 export const aitoLinks = [
   {
-    id: 'video', title: 'Vídeos com I.A.', category: 'Aito IA', path: '/estudio-de-video',
+    id: 'video', title: 'Vídeos com I.A.', category: 'Aito IA', path: '/videostudio',
     logo: '/ia.gif', images: 3, tone: 'blue',
     help: 'Gere cenas com IA, refaça trechos de um vídeo e combine as cenas e a locução no vídeo master.',
   },
@@ -35,12 +35,12 @@ export const aitoLinks = [
     help: 'Compare os pacotes, consulte o valor em reais e recarregue a carteira usada no Chat, nos Estúdios e no AitoCodex.',
   },
   {
-    id: 'stickers', title: 'Criador de figurinhas', category: 'WhatsApp · Com áudio', path: '/estudio-de-video?tab=ferramentas',
+    id: 'stickers', title: 'Criador de figurinhas', category: 'WhatsApp · Com áudio', path: '/videostudio?tab=ferramentas',
     logo: '/brands/whatsapp.svg', images: 2, tone: 'green',
     help: 'Crie figurinhas estáticas, animadas ou clipes com áudio para compartilhar no WhatsApp. Explore também a biblioteca GIPHY.',
   },
   {
-    id: 'reels', title: 'Reels Downloader', category: 'Instagram', path: '/estudio-de-video?tab=ferramentas',
+    id: 'reels', title: 'Reels Downloader', category: 'Instagram', path: '/videostudio?tab=ferramentas',
     logo: '/brands/instagram.svg', images: 2, tone: 'purple',
     help: 'Visualize e baixe Reels, depois recorte os trechos no Estúdio de Vídeo.',
   },

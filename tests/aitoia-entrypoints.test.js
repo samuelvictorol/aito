@@ -15,7 +15,7 @@ test('public, client and admin routes advertise distinct app installations', asy
   const notify = await manifest('../communications/frontend/public/manifest.webmanifest')
   assert.notEqual(aito.id, notify.id)
   assert.notEqual(aito.scope, notify.scope)
-  assert.equal(aito.start_url, '/')
+  assert.equal(aito.start_url, '/videostudio')
   assert.equal(aito.id, '/aitoia')
   assert.equal(siteManifest({ path: '/app' }).title, 'Aito IA')
   assert.equal(siteManifest({ path: '/whatsapp-solucoes' }).title, 'Aito IA')
@@ -23,9 +23,9 @@ test('public, client and admin routes advertise distinct app installations', asy
   assert.equal(siteManifest({ path: '/generate-notifications' }).title, 'Notification Lab')
 })
 
-test('the home route opens video studio and historical routes keep their destinations', () => {
+test('the public home and video studio have distinct routes and historical destinations still work', () => {
   const router = createRouter({ history: createMemoryHistory(), routes })
-  assert.equal(router.resolve('/').name, 'aito-ia-video-studio')
+  assert.equal(router.resolve('/').name, 'aito-home')
   assert.equal(router.resolve('/chat').name, 'aito-ia')
   assert.equal(router.resolve('/ia').name, 'aito-ia')
   assert.equal(router.resolve('/afiliados').name, 'affiliate-landing')
@@ -36,10 +36,12 @@ test('the home route opens video studio and historical routes keep their destina
   assert.equal(router.resolve('/links').name, 'bio-links')
   assert.equal(router.resolve('/aito-codex').name, 'aito-codex-product')
   assert.equal(router.resolve('/estudio-de-video').name, 'aito-ia-video-studio')
+  assert.equal(router.resolve('/videostudio').name, 'aito-ia-video-studio')
+  assert.equal(router.resolve({ name: 'aito-ia-video-studio' }).href, '/videostudio')
   assert.equal(router.resolve({ name: 'aito-ia-marketing-studio' }).href, '/marketing-studio')
   for (const [aliases, path] of [
     [['/aitocodex', '/aitoia-codex'], '/aito-codex'],
-    [['/videostudio', '/video-studio', '/aitoia-video-studio'], '/estudio-de-video'],
+    [['/video-studio', '/aitoia-video-studio'], '/videostudio'],
     [['/marketingstudio', '/aitoia-marketing-studio'], '/marketing-studio'],
   ]) {
     for (const alias of aliases) {

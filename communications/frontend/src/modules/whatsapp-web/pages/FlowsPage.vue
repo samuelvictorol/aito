@@ -5,7 +5,15 @@ import { useRouter } from 'vue-router'
 import { api, messageOf } from '../services.js'
 
 const router = useRouter()
+const props = defineProps({ studio: Boolean })
 const items = ref([]), page = ref(1), pages = ref(1), search = ref(''), loading = ref(false), toggling = ref(''), error = ref('')
+
+function openFlow(id) {
+  const path = router.currentRoute.value.path
+  return router.push(props.studio
+    ? { path, query: { tab: 'flows', flow: id } }
+    : '/whatsapp-web/flows/' + id)
+}
 
 async function load(next = page.value) {
   loading.value = true
@@ -21,10 +29,10 @@ async function createFlow() {
       channels: ['whatsapp'], settings: { collectWindowMs: 1600, resetAfterMinutes: 60, messageIntervalMs: 1000, fallbackMessage: 'Não entendi. Escreva *menu* para recomeçar.' },
       nodes: [{ nodeId: 'start', type: 'start', position: { x: 120, y: 180 }, data: { label: 'Boas-vindas', messages: [{ outputId: id, type: 'text', text: 'Olá, {{nome}}! Como posso ajudar?' }] } }], edges: [],
     })
-    router.push(`/whatsapp-web/flows/${data.flow._id}`)
+    openFlow(data.flow._id)
   } catch (cause) { error.value = messageOf(cause) }
 }
-async function duplicate(id) { try { const { data } = await api.post(`/flows/${id}/duplicate`); await load(); router.push(`/whatsapp-web/flows/${data._id}`) } catch (cause) { error.value = messageOf(cause) } }
+async function duplicate(id) { try { const { data } = await api.post(`/flows/${id}/duplicate`); await load(); openFlow(data._id) } catch (cause) { error.value = messageOf(cause) } }
 async function toggleActive(flow) { toggling.value = flow._id; try { await api.patch(`/flows/${flow._id}/active`, { active: !flow.active }); await load() } catch (cause) { error.value = messageOf(cause) } finally { toggling.value = '' } }
 async function remove(id) { if (!confirm('Excluir este fluxo? Esta ação não pode ser desfeita.')) return; try { await api.delete(`/flows/${id}`); await load() } catch (cause) { error.value = messageOf(cause) } }
 onMounted(() => load())
@@ -42,7 +50,7 @@ onMounted(() => load())
         <div><span :class="['status-chip', flow.active ? '' : 'warn']">{{ flow.active ? 'Ativo em tempo real' : 'Inativo' }}</span><span class="version">v{{ flow.version }}</span></div>
         <h2>{{ flow.name }}</h2><p>{{ flow.description || 'Sem descrição.' }}</p>
         <div class="flow-meta"><span>⌘ {{ flow.nodes.length }} cards</span><span>↗ {{ flow.edges.length }} conexões</span><span>◉ WhatsApp Web</span></div>
-        <footer><button class="btn" @click="router.push(`/whatsapp-web/flows/${flow._id}`)">Abrir editor</button><button v-can-action="'web_flows.execute'" class="btn secondary state-button" :disabled="toggling === flow._id" @click="toggleActive(flow)">{{ flow.active ? 'Desativar' : 'Ativar' }}</button><button v-can-action="'web_flows.create'" class="icon-button" title="Duplicar fluxo" @click="duplicate(flow._id)">⧉</button><button v-can-action="'web_flows.delete'" class="icon-button danger-icon" title="Excluir fluxo" @click="remove(flow._id)">×</button></footer>
+        <footer><button class="btn" @click="openFlow(flow._id)">Abrir editor</button><button v-can-action="'web_flows.execute'" class="btn secondary state-button" :disabled="toggling === flow._id" @click="toggleActive(flow)">{{ flow.active ? 'Desativar' : 'Ativar' }}</button><button v-can-action="'web_flows.create'" class="icon-button" title="Duplicar fluxo" @click="duplicate(flow._id)">⧉</button><button v-can-action="'web_flows.delete'" class="icon-button danger-icon" title="Excluir fluxo" @click="remove(flow._id)">×</button></footer>
       </article>
     </div>
     <div v-if="pages > 1" class="pagination"><button v-for="n in pages" :key="n" :class="{ active: n === page }" @click="load(n)">{{ n }}</button></div>

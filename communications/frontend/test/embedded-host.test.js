@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { communicationHostTarget, installedAppContext, isAitoZapAdminPreview } from '../src/services/embedded-host.js'
 import { createAppNavigation } from '../src/services/app-navigation.js'
+import { communicationStudioTarget } from '../src/services/communication-studios.js'
 
 describe('installed AitoSoftwares communication host', () => {
   it('enables the unified AitoZap navigation only inside the same-origin administrative host', () => {
@@ -13,10 +14,32 @@ describe('installed AitoSoftwares communication host', () => {
     const items = createAppNavigation({ aitozapPreview: true })
     expect(items[0]).toMatchObject({ label: 'Início', to: '/' })
     expect(items.find(item => item.key === 'home').children[0].to).toBe('/settings')
-    expect(items.find(item => item.key === 'whatsapp').children.map(item => item.to)).toEqual(expect.arrayContaining([
-      '/whatsapp-web', '/whatsapp-web/connection', '/whatsapp-web/flows', '/whatsapp-web/settings', '/whatsapp-web/colaboradores',
-    ]))
+    expect(items.find(item => item.label === 'WhatsApp Web').to).toBe('/agent-ai/chatbot?tab=conversations')
+    expect(items.find(item => item.label === 'WhatsApp Cloud').to).toBe('/agent-ai/campaigns?tab=conversations')
+    expect(items.find(item => item.key === 'home').children.find(item => item.label === 'Templates').to)
+      .toBe('/agent-ai/campaigns?tab=library')
     expect(createAppNavigation()[0].children[0].to).toBe('/')
+    expect(createAppNavigation({ aitozapPreview: true, centralized: false }).find(item => item.key === 'whatsapp').children.map(item => item.to))
+      .toEqual(expect.arrayContaining(['/whatsapp-web', '/whatsapp-web/connection', '/whatsapp-web/settings']))
+  })
+  it('retains chat, webhook and linked editor targets in their matching studios', () => {
+    expect(communicationStudioTarget('/whatsapp-web/chats', { chatId: 'example' }, '#latest')).toEqual({
+      path: '/agent-ai/chatbot', query: { chatId: 'example', tab: 'conversations' }, hash: '#latest',
+    })
+    expect(communicationStudioTarget('/whatsapp-web/flows/507f1f77bcf86cd799439011')).toMatchObject({
+      path: '/agent-ai/chatbot', query: { flow: '507f1f77bcf86cd799439011', tab: 'flows' },
+    })
+    expect(communicationStudioTarget('/whatsapp-web/flows')).toMatchObject({
+      path: '/agent-ai/chatbot', query: { tab: 'manage-flows' },
+    })
+    expect(communicationStudioTarget('/whatsapp-cloud', { tab: 'webhook' })).toMatchObject({
+      path: '/agent-ai/campaigns', query: { tab: 'webhook' },
+    })
+    expect(communicationStudioTarget('/whatsapp-cloud', { tab: 'broadcast' })).toMatchObject({
+      path: '/agent-ai/campaigns', query: { tab: 'official' },
+    })
+    expect(communicationStudioTarget('/whatsapp-web/catalogo/loja')).toBe(null)
+    expect(communicationStudioTarget('/app-mobile/web')).toBe(null)
   })
   it('recovers legacy direct launches without dropping a deep conversation link', () => {
     expect(communicationHostTarget('/comunicacao/app/app-mobile/web?chatId=example#latest'))

@@ -1,7 +1,7 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { MarkerType, VueFlow } from '@vue-flow/core'
@@ -12,13 +12,34 @@ import FlowBuilderPage from '../modules/whatsapp-web/pages/FlowBuilderPage.vue'
 import FlowNode from '../modules/whatsapp-web/components/FlowNode.vue'
 import FlowSimulator from '../modules/whatsapp-web/components/FlowSimulator.vue'
 import { api, messageOf } from '../modules/whatsapp-web/services.js'
-import { canAction, canArea } from '../services/access.js'
+import { canAction, canArea, routeAllowed } from '../services/access.js'
 import { getStoredUser } from '../services/tokens.js'
+import { chatbotTabs, usesCommunicationStudios } from '../services/communication-studios.js'
+import { inPrototype } from '../services/prototype-runtime.js'
 import '../modules/whatsapp-web/styles.css'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 
 const $q = useQuasar()
+const demo = inPrototype()
+const centralized = usesCommunicationStudios()
+const route = useRoute()
+const router = useRouter()
+const openDemoAssistant = inject('aito-prototype-assistant:open', null)
+const WorkspaceLayout = defineAsyncComponent(() => import('../modules/whatsapp-web/WorkspaceLayout.vue'))
+const webPages = {
+  conversations: defineAsyncComponent(() => import('../modules/whatsapp-web/pages/ChatsPage.vue')),
+  connection: defineAsyncComponent(() => import('../modules/whatsapp-web/pages/HomePage.vue')),
+  'manage-flows': defineAsyncComponent(() => import('../modules/whatsapp-web/pages/FlowsPage.vue')),
+  'native-flows': defineAsyncComponent(() => import('../modules/whatsapp-web/pages/NativeFlowsPage.vue')),
+  contacts: defineAsyncComponent(() => import('../modules/whatsapp-web/pages/ContactsPage.vue')),
+  catalog: defineAsyncComponent(() => import('../modules/whatsapp-web/pages/CatalogPage.vue')),
+  files: defineAsyncComponent(() => import('../modules/whatsapp-web/pages/AssetsPage.vue')),
+  integrations: defineAsyncComponent(() => import('../modules/whatsapp-web/pages/IntegrationsPage.vue')),
+  logs: defineAsyncComponent(() => import('../modules/whatsapp-web/pages/LogsPage.vue')),
+  settings: defineAsyncComponent(() => import('../modules/whatsapp-web/pages/SettingsPage.vue')),
+  team: defineAsyncComponent(() => import('./CollaboratorsPage.vue')),
+}
 const editor = ref(null)
 const agent = ref(null)
 const editorFullscreen = ref(false)
@@ -45,6 +66,8 @@ let listRequest = 0
 let destroyed = false
 
 const user = getStoredUser()
+const visibleTabs = chatbotTabs.filter(item => routeAllowed('/whatsapp-web' + item.path, user))
+const section = computed(() => centralized && visibleTabs.some(item => item.key === route.query.tab) ? route.query.tab : 'flows')
 const mayCreate = canAction(user, 'web_flows', 'create')
 const maySimulate = canAction(user, 'web_flows', 'execute')
 const maySeeFlows = canArea(user, 'web_flows')
@@ -52,6 +75,20 @@ const activeFlow = computed(() => editorState.value?.id === selected.value?._id 
 const options = computed(() => selected.value && !flows.value.some(flow => flow._id === selected.value._id)
   ? [selected.value, ...flows.value]
   : flows.value)
+
+function openAssistant() {
+  if (demo) openDemoAssistant?.()
+  else agent.value?.show()
+}
+
+function selectTab(tab) {
+  if (tab === section.value) return
+  closeSimulation()
+  editor.value?.exitFullscreen()
+  const query = { ...route.query, tab }
+  if (tab !== 'conversations') delete query.chatId
+  return router.push({ path: route.path, query })
+}
 
 function flowTarget(action) {
   const pathname = action.path?.split('?')[0]
@@ -138,7 +175,11 @@ async function loadFlows(search = '') {
   error.value = ''
   try {
     const { data } = await api.get('/flows', { params: { limit: 50, search } })
-    if (request === listRequest && !destroyed) flows.value = data.items || []
+    if (request === listRequest && !destroyed) {
+      flows.value = data.items || []
+      const selectedFlow = flows.value.find(flow => flow._id === selected.value?._id)
+      if (selectedFlow) selected.value = selectedFlow
+    }
   } catch (cause) {
     if (request === listRequest && !destroyed) error.value = messageOf(cause)
   } finally {
@@ -158,15 +199,31 @@ function setFlow(flow) {
   notice.value = ''
 }
 
+function updateSelectedFlow(flow) {
+  setFlow(flow)
+  if (!centralized || (route.query.flow || '') === (flow?._id || '')) return
+  const query = { ...route.query }
+  if (flow) query.flow = flow._id
+  else delete query.flow
+  void router.replace({ path: route.path, query })
+}
+
 function chooseFlow(flow) {
   if (flow?._id === selected.value?._id) return
   if (!activeFlow.value?.dirty) {
-    setFlow(flow)
+    updateSelectedFlow(flow)
     return
   }
   $q.dialog({ title: 'Trocar de fluxo?', message: 'As alterações ainda abertas neste editor serão descartadas.', cancel: true })
-    .onOk(() => setFlow(flow))
+    .onOk(() => updateSelectedFlow(flow))
 }
+
+watch(() => route.query.flow, id => {
+  if (!centralized || !maySeeFlows) return
+  if (typeof id === 'string' && (/^[a-f0-9]{24}$/i.test(id) || (demo && /^[a-z0-9-]{1,40}$/i.test(id)))) {
+    if (id !== selected.value?._id) setFlow(flows.value.find(flow => flow._id === id) || { _id: id, name: 'Fluxo selecionado' })
+  } else if (selected.value) setFlow(null)
+}, { immediate: true })
 
 function filterFlows(search, update) {
   loadFlows(search).finally(() => update())
@@ -186,7 +243,7 @@ async function createFlow() {
       edges: [],
     })
     if (destroyed) return
-    setFlow(data.flow)
+    updateSelectedFlow(data.flow)
     creating.value = false
     newName.value = ''
     await loadFlows()
@@ -205,10 +262,10 @@ async function onActionApplied(action) {
     return
   }
   if (action.method === 'DELETE' && target.id === selected.value?._id) {
-    if (!activeFlow.value?.dirty) setFlow(null)
+    if (!activeFlow.value?.dirty) updateSelectedFlow(null)
   } else if (action.method === 'POST' && !activeFlow.value?.dirty) {
     const created = action.result?.flow || action.result
-    if (/^[a-f0-9]{24}$/i.test(created?._id || '')) setFlow(created)
+    if (/^[a-f0-9]{24}$/i.test(created?._id || '')) updateSelectedFlow(created)
   } else if (target.id === selected.value?._id) {
     mode.value = 'editor'
     const refreshed = await editor.value?.reloadIfClean()
@@ -294,11 +351,15 @@ async function copyLink(url) {
   }
 }
 
-onBeforeRouteLeave(() => window.confirm(
+onBeforeRouteLeave(() => demo || window.confirm(
   activeFlow.value?.dirty
     ? 'O fluxo tem alterações sem salvar. Sair da tela e descartar essas alterações?'
     : 'Sair da tela Criar chatbot?',
 ))
+onBeforeRouteUpdate((to, from) => {
+  if (!centralized || to.path !== from.path || to.query.flow === from.query.flow || to.query.flow === selected.value?._id || !activeFlow.value?.dirty) return true
+  return window.confirm('O fluxo tem alterações sem salvar. Abrir outro fluxo e descartar essas alterações?')
+})
 
 onMounted(() => loadFlows())
 onBeforeUnmount(() => { destroyed = true })
@@ -308,25 +369,35 @@ onBeforeUnmount(() => { destroyed = true })
   <main class="chatbot-studio">
     <header class="studio-hero">
       <div>
-        <q-btn class="studio-back" flat dense no-caps icon="arrow_back" label="Aito IA" to="/agent-ai" />
-        <div class="studio-badges"><span><q-icon name="qr_code_2" /> WhatsApp QR Code</span><span><q-icon name="auto_awesome" /> IA</span></div>
-        <h1>Criar chatbot</h1>
-        <p>Desenhe a conversa, ajuste decisões com a IA e percorra o atendimento no simulador.</p>
+        <q-btn class="studio-back" flat dense no-caps icon="arrow_back" label="Aito IA" :to="demo ? '/prototype' : '/agent-ai'" />
+        <div class="studio-badges"><span><q-icon name="qr_code_2" /> {{ centralized ? 'WhatsApp Web · QR Code' : 'WhatsApp QR Code' }}</span><span><q-icon name="auto_awesome" /> IA</span></div>
+        <h1>{{ centralized ? 'Estúdio de chatbot' : 'Criar chatbot' }}</h1>
+        <p>{{ centralized ? 'Conecte o aparelho, monte o fluxo e acompanhe as conversas. Teste o atendimento no simulador antes de ativar.' : 'Desenhe a conversa, ajuste decisões com a IA e percorra o atendimento no simulador.' }}</p>
       </div>
       <div class="studio-hero-actions">
-        <q-btn v-if="maySeeFlows" outline no-caps icon="link" label="Links públicos" @click="loadLinks" />
-        <q-btn v-if="maySimulate" class="studio-simulate" unelevated no-caps icon="smartphone" :label="simulatorOpen ? 'Fechar simulador' : reviewingProposal ? 'Simular proposta' : 'Abrir simulador'" :disable="!simulatorOpen && (!simulatorReady || actionInProgress)" @click="simulate" />
+        <q-btn v-if="centralized" class="studio-simulate" unelevated no-caps icon="auto_awesome" label="Criar com a IA" @click="openAssistant" />
+        <q-btn v-if="maySeeFlows && section === 'flows'" outline no-caps icon="link" label="Links públicos" @click="loadLinks" />
+        <q-btn v-if="maySimulate && section === 'flows'" :class="{ 'studio-simulate': !centralized }" :outline="centralized" :unelevated="!centralized" no-caps icon="smartphone" :label="simulatorOpen ? 'Fechar simulador' : reviewingProposal ? 'Simular proposta' : 'Abrir simulador'" :disable="!simulatorOpen && (!simulatorReady || actionInProgress)" @click="simulate" />
       </div>
     </header>
 
-    <q-banner v-if="error && !creating" rounded class="bg-red-1 text-red-10 q-mb-md" role="alert">
+    <q-banner v-if="error && !creating && section === 'flows'" rounded class="bg-red-1 text-red-10 q-mb-md" role="alert">
       {{ error }}
       <template #action><q-btn flat no-caps label="Tentar novamente" @click="loadFlows()" /></template>
     </q-banner>
 
-    <WhatsAppWebShortcuts :user="user" />
+    <q-tabs v-if="centralized" :model-value="section" align="left" inline-label no-caps class="studio-tabs" @update:model-value="selectTab">
+      <q-tab v-for="item in visibleTabs" :key="item.key" :name="item.key" :icon="item.icon" :label="item.label" />
+    </q-tabs>
+    <WhatsAppWebShortcuts v-else :user="user" />
+    <WorkspaceLayout
+      v-if="centralized && webPages[section]"
+      studio
+      :preview-page="webPages[section]"
+      :inbox-only="section === 'conversations'"
+    />
 
-    <div class="studio-grid">
+    <div v-show="section === 'flows'" class="studio-grid">
       <section class="studio-workspace" aria-label="Área de criação do fluxo">
         <header v-if="maySeeFlows" class="studio-picker">
           <q-select :model-value="selected" :options="options" option-value="_id" option-label="name" use-input input-debounce="300" outlined dense clearable label="Abrir um fluxo" :loading="loading" :disable="actionInProgress || activeFlow?.saving" @filter="filterFlows" @update:model-value="chooseFlow">
@@ -377,17 +448,17 @@ onBeforeUnmount(() => { destroyed = true })
         </section>
         <nav v-if="maySeeFlows" class="studio-resources" aria-label="Recursos do chatbot">
           <q-btn v-if="proposal && !reviewingProposal" flat no-caps icon="account_tree" label="Ver proposta no diagrama" @click="showProposal" />
-          <q-btn v-if="canArea(user, 'web_catalog')" flat no-caps icon="storefront" label="Catálogo" to="/whatsapp-web/catalog" />
-          <q-btn v-if="canArea(user, 'web_integrations')" flat no-caps icon="hub" label="Integrações e perfis de IA" to="/whatsapp-web/integrations" />
-          <q-btn v-if="canArea(user, 'web_connection')" flat no-caps icon="qr_code_2" label="Conexão WhatsApp" to="/whatsapp-web/connection" />
+          <q-btn v-if="canArea(user, 'web_catalog')" flat no-caps icon="storefront" label="Catálogo" :to="centralized ? undefined : '/whatsapp-web/catalog'" @click="centralized && selectTab('catalog')" />
+          <q-btn v-if="canArea(user, 'web_integrations')" flat no-caps icon="hub" label="Integrações e perfis de IA" :to="centralized ? undefined : '/whatsapp-web/integrations'" @click="centralized && selectTab('integrations')" />
+          <q-btn v-if="canArea(user, 'web_connection')" flat no-caps icon="qr_code_2" label="Conexão WhatsApp" :to="centralized ? undefined : '/whatsapp-web/connection'" @click="centralized && selectTab('connection')" />
         </nav>
       </section>
 
     </div>
-    <AdminAssistant ref="agent" scope="chatbot" :workspace-context="contextText" :action-allowed="canApplyAction"
+    <AdminAssistant v-if="!demo" ref="agent" scope="chatbot" :workspace-context="contextText" :action-allowed="canApplyAction"
       @actions-updated="onActionsUpdated" @action-applied="onActionApplied" @visibility-change="onAgentVisibility" />
     <Teleport to="body">
-      <AssistantFloat v-if="maySimulate" kind="simulator" :expanded="simulatorOpen" :disabled="!simulatorOpen && !simulatorReady"
+      <AssistantFloat v-if="maySimulate && section === 'flows'" kind="simulator" :expanded="simulatorOpen" :disabled="!simulatorOpen && !simulatorReady"
         :label="simulatorOpen ? 'Fechar simulador' : simulatorReady ? 'Abrir simulador' : 'Abra um fluxo para simular'"
         :loading="!simulatorOpen && actionInProgress" @toggle="simulate">
         <q-icon :name="simulatorOpen ? 'close' : 'smartphone'" />
@@ -440,6 +511,10 @@ onBeforeUnmount(() => { destroyed = true })
 }
 
 .chatbot-studio { max-width: 1660px; margin: auto; padding: clamp(12px, 2vw, 26px); padding-bottom: 90px; color: #13352d; background: linear-gradient(155deg,#f8fffc,#ebf9f2); }
+.studio-tabs{margin:0 0 15px;min-width:0;background:#f7fffb;border:1px solid #b6dfce;border-radius:15px;color:#1e634f}
+.studio-tabs :deep(.q-tab--active){background:#d9f3e9;color:#124634}
+.chatbot-studio :deep(.web-workspace--studio){padding:0;max-width:none}
+.chatbot-studio :deep(.web-workspace--studio.web-workspace--chat){height:clamp(440px,65dvh,800px)}
 .studio-hero { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 16px; padding: clamp(18px, 3vw, 35px); border: 1px solid #b9e6d2; border-radius: 24px; background: radial-gradient(ellipse at top right, #a1e3cb, transparent 69%), linear-gradient(135deg,#f4fff9,#c5efdc); color: #143d30; }
 .studio-back { margin: -8px 0 16px; color: #1c5d48; }
 .studio-badges, .studio-hero-actions, .studio-resources, .studio-modes { display: flex; flex-wrap: wrap; gap: 8px; }

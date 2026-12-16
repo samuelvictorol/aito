@@ -1,15 +1,27 @@
 <script setup>
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { watch } from 'vue'
 import { prototypeAuth } from '../../services/prototype-runtime.js'
+import { prototypeSection } from '../../services/prototype-data.js'
 import WhatsAppWebShortcuts from '../WhatsAppWebShortcuts.vue'
 
 const route = useRoute()
 const coinIcon = import.meta.env.BASE_URL + 'aitotokens.svg'
 import { createAssistantComposerKeys } from '../../services/assistant-composer-keys.js'
 const dialog=ref(false),draft=ref(''),files=ref([]),thread=ref(null),messages=ref([]),preview=ref('')
-watch(() => route.path, () => { dialog.value = false })
+const studio = computed(() => {
+  if (route.path.startsWith('/prototype/agent-ai/campaigns')) return 'campaign'
+  if (route.path.startsWith('/prototype/agent-ai/chatbot')) return 'flow'
+  return ''
+})
+const showFloat = computed(() => !studio.value && prototypeSection(route.path)?.key !== 'agent-ai')
+watch(studio, () => {
+  dialog.value = false
+  draft.value = ''
+  messages.value = []
+  files.value = []
+  preview.value = ''
+})
 const capabilities=[
   {icon:'dashboard_customize',title:'Templates a partir de prints',text:'Interpreta idioma, categoria, variáveis e botões; prepara clones e sites para revisão.',prompt:'Como você cria e clona templates a partir dos prints oficiais da Meta?'},
   {icon:'account_tree',title:'Fluxogramas completos',text:'Desenha jornadas, decisões, IA e transferência para a equipe; gera JSON compatível.',prompt:'Como você cria um fluxograma completo e sugere melhorias para o atendimento?'},
@@ -18,6 +30,15 @@ const capabilities=[
   {icon:'manage_search',title:'Consultar e organizar',text:'Consulta registros, contatos e histórico conforme as permissões do perfil.',prompt:'Como você consulta contatos, histórico, logs e permissões?'},
   {icon:'mic',title:'Texto, áudio e arquivos',text:'No app real, usa áudio, prints e documentos para entender pedidos e gerar conteúdos.',prompt:'Como funcionam áudio, imagens, documentos, geração de arquivos e o consumo de tokens?'},
 ]
+const studioCapabilities = computed(() => studio.value === 'campaign'
+  ? [capabilities[2], capabilities[0], {icon:'hub',title:'Conferir Webhook',text:'Veja como acompanhar os eventos que chegam pela API oficial.',prompt:'O que eu verifico na aba Webhook?'}]
+  : studio.value === 'flow'
+    ? [capabilities[1], {icon:'qr_code_2',title:'Conectar por QR Code',text:'Entenda onde conectar o aparelho para usar o chatbot.',prompt:'Onde conecto o aparelho pelo QR Code?'}, {icon:'forum',title:'Passar para a equipe',text:'Veja como uma conversa chega a um atendente.',prompt:'Como passo a conversa do bot para um atendente?'}]
+    : capabilities)
+const heading = computed(() => ({
+  campaign: 'Vamos preparar uma notificação?',
+  flow: 'Como seu bot deve atender?',
+})[studio.value] || 'Seu agente dentro da operação.')
 const { keydown, reset } = createAssistantComposerKeys(answer)
 function open(){dialog.value=true}
 defineExpose({open})
@@ -29,7 +50,10 @@ function answer(){
   const lower=text.toLowerCase()
   preview.value=''
   let response='Sou o AitoIA, seu agente de atendimento e notificações. No aplicativo real posso ajudar a criar templates e sites, gerar fluxogramas em JSON, preparar campanhas e e-mails, consultar contatos e histórico, orientar integrações e configurar canais. Você revisa as ações antes da execução; as permissões do perfil e as limitações de cada canal continuam valendo. Nesta demonstração, minhas respostas são exemplos e não consomem créditos.'
-  if(/template|print|modelo|clon/.test(lower)||names.length){response='Eu leria os prints e preservaria o nome oficial, idioma, categoria e ordem das variáveis. Se uma URL estiver cortada ou faltar informação, perguntaria antes de preparar o cadastro. Para clonar, criaria um novo registro sem alterar o original. Veja abaixo um exemplo fictício de revisão.';preview.value='template'}
+  if(studio.value==='campaign'&&/webhook/.test(lower)){response='No Estúdio de Notificações, abra Webhook para conferir se a Meta está enviando eventos e se eles foram processados. Configurações e credenciais ficam na Central. Você pode explorar os eventos fictícios sem conectar uma conta.';preview.value='webhook'}
+  else if(studio.value==='flow'&&/qr code|conect/.test(lower)){response='No Estúdio de Chatbot, abra Conexão. Em uma conta real, o WhatsApp do aparelho lê o QR Code pela opção Aparelhos conectados. Aqui você verá somente o estado fictício da sessão.';preview.value='connection'}
+  else if(studio.value==='flow'&&/atendente|equipe/.test(lower)){response='No editor, use uma saída para atendimento humano quando o bot não puder continuar. Na aba Conversas, a equipe acompanha a triagem e pode assumir a conversa. Abra a conversa fictícia da Ana para experimentar.';preview.value='inbox'}
+  else if(/template|print|modelo|clon/.test(lower)||names.length){response='Eu leria os prints e preservaria o nome oficial, idioma, categoria e ordem das variáveis. Se uma URL estiver cortada ou faltar informação, perguntaria antes de preparar o cadastro. Para clonar, criaria um novo registro sem alterar o original. Veja abaixo um exemplo fictício de revisão.';preview.value='template'}
   else if(/email|e-mail|campanha|disparo|notifica/.test(lower)){response='Primeiro eu confirmaria o canal, o público, o template e as variáveis. Antes do envio, verificaria as permissões e as limitações do canal. Depois mostraria destinatários e conteúdo para sua confirmação. Aqui não há envio nem consulta de contatos reais.';preview.value='campaign'}
   else if(/flux|bot/.test(lower)){response='Podemos desenhar boas-vindas → escolha → resposta com IA ou triagem humana. No app real eu gero um JSON compatível, valido conexões e preparo a importação para revisão. Nesta demonstração, abra Fluxos e simulador para conhecer os cards.';preview.value='flow'}
   else if(/configur|chave|canal|seguran|api token/.test(lower)){response='No app real eu explico cada campo e preparo alterações com confirmação. A chave da OpenAI fica protegida no servidor; colaboradores só usam as áreas liberadas. Nunca informe uma chave, senha ou dado pessoal nesta demonstração.';preview.value='settings'}
@@ -42,13 +66,13 @@ function shortcut(value){draft.value=value}
 function explainCapability(value){draft.value=value;answer()}
 </script>
 <template>
-  <button class="demo-ai-float" aria-label="Conhecer Aito I.A na demonstração" @click="open"><img src="/comunicacao/app/ia.gif" alt=""/><q-tooltip>Aito I.A · demonstração fictícia</q-tooltip></button>
+  <button v-if="showFloat" class="demo-ai-float" aria-label="Conhecer Aito I.A na demonstração" @click="open"><img src="/comunicacao/app/ia.gif" alt=""/><q-tooltip>Aito I.A · demonstração fictícia</q-tooltip></button>
   <q-dialog v-model="dialog" persistent :maximized="$q.screen.lt.md"><q-card class="demo-ai-dialog"><header><img src="/comunicacao/app/ia.gif" alt=""/><div><strong class="demo-ai-name">Aito IA <img :src="coinIcon" width="22" height="22" alt="" /></strong><small>AitoTokens de demonstração</small></div><q-space/><q-btn flat round dense icon="refresh" aria-label="Limpar conversa fictícia" @click="messages=[];preview=''"/><q-btn flat round dense icon="close" aria-label="Fechar agente demonstrativo" @click="dialog=false"/></header>
     <WhatsAppWebShortcuts :user="prototypeAuth.user" compact />
     <q-banner class="demo-ai-notice">Respostas de exemplo. Nenhuma ação é executada e nenhum arquivo é enviado.</q-banner>
-    <div ref="thread" class="demo-ai-thread"><section v-if="!messages.length" class="demo-ai-welcome"><q-icon name="auto_awesome"/><h2>Seu agente dentro da operação.</h2><p>Conheça as principais funcionalidades do Aito I.A. No Desktop, ele usa os AitoTokens da licença para criar campanhas, preparar fluxos e investigar falhas. Você revisa as ações antes de executar.</p><div class="demo-ai-capabilities"><button v-for="item in capabilities" :key="item.title" @click="explainCapability(item.prompt)"><q-icon :name="item.icon"/><strong>{{item.title}}</strong><span>{{item.text}}</span><small>Ver exemplo <q-icon name="arrow_forward"/></small></button></div></section><article v-for="(message,index) in messages" :key="index" :class="['demo-ai-message',message.role]"><small>{{message.role==='user'?'Você':'Aito I.A · exemplo'}}</small><p>{{message.text}}</p><span v-for="name in message.names||[]" :key="name" class="demo-ai-file"><q-icon name="attach_file"/> {{name}}</span></article>
-      <section v-if="preview" class="demo-ai-preview"><q-badge outline color="primary">REVISÃO ILUSTRATIVA</q-badge><h3>{{({template:'Cadastrar template de confirmação',campaign:'Preparar campanha por grupo',flow:'Criar fluxo de atendimento',settings:'Configurar canal com segurança'})[preview]}}</h3><template v-if="preview==='template'"><p v-pre>Nome: appointment_reminder · pt_BR · Utilidade<br/>Cabeçalho: Seu agendamento<br/>Corpo: Olá {{1}}, seu atendimento será em {{2}}.<br/>Variáveis: nome e data, ambas dinâmicas.</p></template><p v-else-if="preview==='campaign'">Canal: WhatsApp Cloud · Grupo: Clientes<br/>Template: Lembrete de agendamento<br/>Público fictício: 120 contatos · sem envio real.</p><p v-else>Dados e ações seriam apresentados em um cartão de revisão, respeitando as permissões e validações da plataforma.</p><q-btn outline no-caps color="primary" label="Execução indisponível no protótipo" disable/></section>
-    </div><section class="demo-ai-composer"><div class="demo-ai-shortcuts"><q-btn flat dense no-caps label="Cadastrar por print" @click="shortcut('Como você cadastra um template a partir de prints oficiais?')"/><q-btn flat dense no-caps label="Criar fluxograma" @click="shortcut('Como você cria um fluxograma completo?')"/><q-btn flat dense no-caps label="Preparar campanha" @click="shortcut('Como você prepara uma campanha para grupos?')"/></div><q-input v-model="draft" outlined autogrow type="textarea" maxlength="1500" label="Pergunte sobre o agente (simulação)" @keydown="keydown" @blur="reset"/><div class="demo-ai-bottom"><q-file v-model="files" multiple outlined dense label="Ver anexos localmente" accept="image/*,.pdf,.txt" :max-files="8"/><q-btn round color="primary" icon="arrow_upward" aria-label="Ver resposta simulada" :disable="!draft.trim()&&!files.length" @click="answer"/></div><small>Não informe dados pessoais ou credenciais. Anexos ficam apenas neste dispositivo durante a simulação.</small></section>
+    <div ref="thread" class="demo-ai-thread"><section v-if="!messages.length" class="demo-ai-welcome"><q-icon name="auto_awesome"/><h2>{{heading}}</h2><p>Conheça as principais funcionalidades do Aito I.A. No Desktop, ele usa os AitoTokens da licença para criar campanhas, preparar fluxos e investigar falhas. Você revisa as ações antes de executar.</p><div class="demo-ai-capabilities"><button v-for="item in studioCapabilities" :key="item.title" @click="explainCapability(item.prompt)"><q-icon :name="item.icon"/><strong>{{item.title}}</strong><span>{{item.text}}</span><small>Ver exemplo <q-icon name="arrow_forward"/></small></button></div></section><article v-for="(message,index) in messages" :key="index" :class="['demo-ai-message',message.role]"><small>{{message.role==='user'?'Você':'Aito I.A · exemplo'}}</small><p>{{message.text}}</p><span v-for="name in message.names||[]" :key="name" class="demo-ai-file"><q-icon name="attach_file"/> {{name}}</span></article>
+      <section v-if="preview" class="demo-ai-preview"><q-badge outline color="primary">REVISÃO ILUSTRATIVA</q-badge><h3>{{({template:'Cadastrar template de confirmação',campaign:'Preparar campanha por grupo',flow:'Criar fluxo de atendimento',settings:'Configurar canal com segurança',webhook:'Ver eventos da API oficial',connection:'Conectar aparelho do chatbot',inbox:'Encaminhar para a equipe'})[preview]}}</h3><template v-if="preview==='template'"><p v-pre>Nome: appointment_reminder · pt_BR · Utilidade<br/>Cabeçalho: Seu agendamento<br/>Corpo: Olá {{1}}, seu atendimento será em {{2}}.<br/>Variáveis: nome e data, ambas dinâmicas.</p></template><p v-else-if="preview==='campaign'">Canal: WhatsApp Cloud · Grupo: Clientes<br/>Template: Lembrete de agendamento<br/>Público fictício: 120 contatos · sem envio real.</p><p v-else-if="preview==='webhook'">Evento de exemplo: status de mensagem recebido e processado pela integração.</p><p v-else-if="preview==='connection'">Canal de exemplo: aparelho conectado e pronto para simular o fluxo.</p><p v-else-if="preview==='inbox'">Ana Martins · triagem fictícia · aguardando atendente.</p><p v-else>Dados e ações seriam apresentados em um cartão de revisão, respeitando as permissões e validações da plataforma.</p><q-btn outline no-caps color="primary" label="Execução indisponível no protótipo" disable/></section>
+    </div><section class="demo-ai-composer"><div class="demo-ai-shortcuts"><q-btn v-for="item in studioCapabilities.slice(0,3)" :key="item.title" flat dense no-caps :label="item.title" @click="shortcut(item.prompt)"/></div><q-input v-model="draft" outlined autogrow type="textarea" maxlength="1500" label="Pergunte sobre o agente (simulação)" @keydown="keydown" @blur="reset"/><div class="demo-ai-bottom"><q-file v-model="files" multiple outlined dense label="Ver anexos localmente" accept="image/*,.pdf,.txt" :max-files="8"/><q-btn round color="primary" icon="arrow_upward" aria-label="Ver resposta simulada" :disable="!draft.trim()&&!files.length" @click="answer"/></div><small>Não informe dados pessoais ou credenciais. Anexos ficam apenas neste dispositivo durante a simulação.</small></section>
   </q-card></q-dialog>
 </template>
 <style scoped>

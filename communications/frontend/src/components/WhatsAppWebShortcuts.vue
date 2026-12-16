@@ -4,15 +4,23 @@ import { routeAllowed } from '../services/access.js'
 import { inPrototype } from '../services/prototype-runtime.js'
 import { whatsappWebNavigation } from '../modules/whatsapp-web/navigation.js'
 import { vGrabScroll } from '../services/grab-scroll.js'
+import { communicationStudioTarget, usesCommunicationStudios } from '../services/communication-studios.js'
 
 const props = defineProps({ user: { type: Object, required: true }, compact: Boolean })
 const base = inPrototype() ? '/prototype/whatsapp-web' : '/whatsapp-web'
+const centralized = usesCommunicationStudios() && props.user?.role === 'admin'
 const visible = computed(() => whatsappWebNavigation.filter(item => routeAllowed('/whatsapp-web' + item.path, props.user)))
+
+function destination(item) {
+  if (!centralized) return base + item.path
+  const studio = communicationStudioTarget('/whatsapp-web' + item.path)
+  return { ...studio, path: (inPrototype() ? '/prototype' : '') + studio.path }
+}
 </script>
 
 <template>
   <nav v-if="visible.length" v-grab-scroll class="whatsapp-shortcuts" :class="{ 'whatsapp-shortcuts--compact': compact }" aria-label="Atalhos do WhatsApp Web">
-    <q-btn v-for="item in visible" :key="item.path" flat no-caps :icon="item.icon" :label="item.label" :to="base + item.path" />
+    <q-btn v-for="item in visible" :key="item.path" flat no-caps :icon="item.icon" :label="item.label" :to="destination(item)" />
   </nav>
 </template>
 

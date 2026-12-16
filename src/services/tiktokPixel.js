@@ -4,7 +4,7 @@ const consentKey = 'aito.ad-measurement.v1'
 const clickKey = 'aito.tiktok-click.v1'
 const clickLifetime = 7 * 24 * 60 * 60 * 1000
 const hosts = new Set(['aitoia.app', 'www.aitoia.app', 'aitosoftwares.com', 'www.aitosoftwares.com'])
-const publicPaths = new Set(['/', '/estudio-de-video', '/marketing-studio', '/marketingstudio', '/chat', '/aitoia', '/ia',
+const publicPaths = new Set(['/', '/videostudio', '/estudio-de-video', '/marketing-studio', '/marketingstudio', '/chat', '/aitoia', '/ia',
   '/aitotokens', '/sobre', '/quem-somos', '/links'])
 const clickIdPattern = /^[A-Za-z0-9_.~-]{1,512}$/
 const testIdPattern = new RegExp(`^${pixelId}_\\d{10}$`)

@@ -24,6 +24,10 @@ const webSettings={branding:{...DEMO_BRANDING,title:'AitoNotify'},runtime:{colle
 const page=(items,params={})=>{const limit=Math.max(1,Number(params.limit)||100),page=Math.max(1,Number(params.page)||1);return {items:items.slice((page-1)*limit,page*limit),total:items.length,page,pages:Math.max(1,Math.ceil(items.length/limit)),limit}}
 const list=(items,key,params)=>({...page(items,params),[key]:page(items,params).items})
 const logs=DEMO_EVENTS.map((event,i)=>({_id:id(100+i),level:'info',scope:'demo',message:event[3],event:event[1],channel:['whatsapp_web','whatsapp_cloud','email'][i%3],createdAt:now(),timestamp:now()}))
+const cloudWebhookEvents = [
+  { _id: id(110), field: 'messages', eventType: 'message_status', processingStatus: 'processed', status: 'delivered', receivedAt: now(), createdAt: now(), payload: { example: 'Notificação de exemplo entregue.' } },
+  { _id: id(111), field: 'messages', eventType: 'inbound_message', processingStatus: 'processed', receivedAt: now(), createdAt: now(), payload: { example: 'Mensagem fictícia encaminhada ao atendimento.' } },
+]
 
 export function prototypeRead(config){
   const url=new URL(config.url||'/', 'https://demo.invalid'),path=url.pathname.replace(/^\/api/,'').replace(/\/$/,'')||'/',params={...Object.fromEntries(url.searchParams),...config.params}
@@ -81,7 +85,14 @@ export function prototypeRead(config){
   if(/^\/whatsapp-cloud\/conversations\/[^/]+\/messages$/.test(path))return list(prototypeMessages(path.split('/')[3]),'messages',params)
   if(/^\/whatsapp-cloud\/conversations\/[^/]+$/.test(path))return prototypeChats.find(c=>c._id===path.split('/')[3])||prototypeChats[0]
   if(/^\/conversations\/[^/]+\/messages$/.test(path))return list(prototypeMessages(path.split('/')[2]),'messages',params)
-  if(path==='/whatsapp-cloud/status')return {enabled:true,configured:true,connected:true,displayPhoneNumber:'5511900000100',phoneNumberId:'demo-phone-id',businessAccountId:'demo-waba',webhookConfigured:true}
+  if(path==='/whatsapp-cloud/status')return {enabled:true,configured:true,connected:true,displayPhoneNumber:'5511900000100',phoneNumberId:'demo-phone-id',businessAccountId:'demo-waba',webhookConfigured:true,webhookVerificationConfigured:true}
+  if(path==='/whatsapp-cloud/webhook-events') {
+    const filtered = cloudWebhookEvents.filter(event => ['field', 'eventType', 'processingStatus'].every(key => !params[key] || event[key] === params[key]))
+    return page(filtered, params)
+  }
+  if(path.startsWith('/whatsapp-cloud/webhook-events/')) {
+    return cloudWebhookEvents.find(event => event._id === path.split('/').at(-1)) || {}
+  }
   if(path==='/telegram/status')return {...DEMO_STATUS.telegram,botUsername:'atendimento_exemplo_bot',connected:true,webhook:{configured:true,healthy:true}}
   if(path==='/telegram/groups')return {groups:[{_id:'demo-telegram-group',chatId:'-1000100',title:'Comunidade de exemplo',name:'Comunidade de exemplo',isGroup:true,active:true}]}
   if(path==='/logs')return list(logs,'logs',params)

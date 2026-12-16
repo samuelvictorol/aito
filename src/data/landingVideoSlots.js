@@ -20,8 +20,8 @@ export const landingVideoPages = [
     { id: 'desktop-botbuilder', section: 'Conheça o WhatsApp Bot Builder', anchor: 'chatbots' },
     { id: 'desktop-installation', section: 'Passo a passo de instalação', anchor: 'instalacao' },
   ] },
-  { title: 'AitoZap · Início', path: '/admin/comunicacao', slots: [
-    { id: 'aitozap-home', section: 'Vídeo do banner inicial da AitoIA', anchor: 'apresentacao' },
+  { title: 'AitoZap · Ajuda', path: '/admin/comunicacao/help', slots: [
+    { id: 'aitozap-home', section: 'Apresentação do AitoZap', anchor: 'apresentacao' },
   ] },
   { title: 'AitoTokens', path: '/aitotokens', slots: [
     { id: 'aitotokens-presentation', section: 'Um saldo para criar com IA', anchor: 'apresentacao' },

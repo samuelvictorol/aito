@@ -9,10 +9,22 @@ import WhiteLabelBrand from '../WhiteLabelBrand.vue'
 const props=defineProps({visited:{type:Array,default:()=>[]}}),emit=defineEmits(['navigate'])
 const route=useRoute(),expanded=reactive({home:false,whatsapp:route.path.includes('/whatsapp')})
 watch(()=>route.path,path=>{if(path.includes('/whatsapp'))expanded.whatsapp=true})
-const key=item=>item.to==='/'?'settings':item.to==='/whitelabel#storage'?'backup':item.to.slice(1)
-const active=item=>prototypeSection(route.path)?.key===key(item)||(key(item)==='whatsapp-web'&&route.path.startsWith('/prototype/whatsapp-web'))
-const checked=item=>props.visited.includes(key(item))
-const navigation=computed(()=>createAppNavigation().map(item=>item.children?{...item,children:item.children.filter(child=>routeAllowed(child.to,prototypeAuth.user))}:item).filter(item=>item.separator||item.children?.length||item.to&&routeAllowed(item.to,prototypeAuth.user)))
+const key=item=>item.to==='/'?'agent-ai':item.to==='/whitelabel#storage'?'backup':item.to.slice(1)
+const sectionKey=item=>key(item).split(/[?#]/)[0]
+function active(item) {
+  const target = sectionKey(item)
+  if (target === 'agent-ai/campaigns' && prototypeSection(route.path)?.key === target) {
+    const tab = new URLSearchParams(item.to.split('?')[1]).get('tab') || 'compose'
+    return (route.query.tab || 'compose') === tab
+  }
+  return prototypeSection(route.path)?.key === target || (target === 'whatsapp-web' && route.path.startsWith('/prototype/whatsapp-web'))
+}
+const checked=item=>props.visited.includes(sectionKey(item))
+const navigation=computed(()=>{
+  const user=prototypeAuth.user
+  return createAppNavigation({aitozapPreview:user.role==='admin'}).map(item=>item.children?{...item,children:item.children.filter(child=>routeAllowed(child.to,user))}:item)
+    .filter(item=>item.separator||item.children?.length||item.to&&routeAllowed(item.to,user))
+})
 function go(item){emit('navigate',key(item))}
 </script>
 <template><div class="drawer-content"><WhiteLabelBrand class="drawer-brand"/><q-list class="nav-list"><template v-for="(item,index) in navigation" :key="item.key||item.label||index"><div v-if="item.separator" class="nav-section-label">{{item.label}}</div><q-expansion-item v-else-if="item.children" v-model="expanded[item.key]" :label="item.label" :icon="item.icon" :class="item.key==='home'?'home-navigation-menu':'whatsapp-channel-menu'" :header-class="item.key==='home'?'home-navigation-heading':'whatsapp-channel-heading'"><q-item v-for="child in item.children" :key="child.to" clickable :active="active(child)" active-class="nav-item--active" class="nav-item" @click="go(child)"><q-item-section avatar><q-icon :name="child.icon"/></q-item-section><q-item-section>{{child.label}}</q-item-section><q-item-section v-if="checked(child)" side><q-icon name="check" color="teal" size="15px" aria-label="Tela visitada"/></q-item-section></q-item></q-expansion-item><q-item v-else clickable :active="active(item)" active-class="nav-item--active" :class="['nav-item',item.channelColor&&'nav-item--'+item.channelColor]" @click="go(item)"><q-item-section avatar><q-icon :name="item.icon"/></q-item-section><q-item-section>{{item.label}}</q-item-section><q-item-section v-if="checked(item)" side><q-icon name="check" color="teal" size="15px" aria-label="Tela visitada"/></q-item-section></q-item></template></q-list><div class="demo-drawer-bottom"><q-btn flat no-caps icon="north_east" label="Conhecer os planos" href="https://aitosoftwares.com/whatsapp-solucoes" target="_top"/><a data-prototype-exit href="/admin/login" target="_top">Voltar ao login</a></div></div></template>

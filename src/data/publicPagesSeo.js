@@ -5,6 +5,7 @@ import { aitoLinks } from './aitoLinks.js'
 import { codexInstallSteps } from '../services/aitoCodexInstall.js'
 import { productRouteAliases } from './productRouteAliases.js'
 import { helpFaq, helpIndex, helpTopics } from './aitoHelp.js'
+import { aitoHomeCards } from './aitoHome.js'
 
 export const siteOrigin = 'https://aitoia.app'
 const siteName = 'AitoSoftwares'
@@ -13,7 +14,7 @@ const socialImageAlt = 'Robô da Aito IA em fundo verde escuro'
 
 export const homeIntro = ''
 export const homeLinks = [
-  { path: '/estudio-de-video', label: 'Aito Estúdio de Vídeo com IA' },
+  { path: '/videostudio', label: 'Aito Estúdio de Vídeo com IA' },
   { path: '/marketing-studio', label: 'Estúdio de Marketing' },
   { path: '/aito-codex', label: 'Aito Codex para Windows' },
   { path: '/whatsapp-solucoes', label: 'Soluções para WhatsApp' },
@@ -66,9 +67,17 @@ export const publicPages = {
     intro: desktopSolutions.intro,
     sections: [desktopSolutions.notifications, desktopSolutions.bot, desktopSolutions.agent],
     faq: desktopSolutionsFaq,
-    links: [{ path: '/whatsapp-solucoes/teste-gratis', label: 'Experimentar a demonstração' }],
+    links: [{ path: '/whatsapp-solucoes/prototipo', label: 'Ver o AitoZap por dentro' }],
   },
   '/': {
+    title: 'AitoSoftwares | Aito IA, WhatsApp e serviços digitais',
+    heading: 'AitoSoftwares',
+    description: 'Conheça o Chat e os estúdios de Vídeo e Marketing da Aito IA, as soluções de WhatsApp, a equipe e os serviços da AitoSoftwares.',
+    features: aitoHomeCards.map(({ title, help }) => ({ title, text: help })),
+    images: aitoHomeCards.map(({ id }) => `/home-banners/${id}.webp`),
+    links: [...aitoHomeCards.map(({ path, title }) => ({ path, label: title })), { path: '/aitotokens', label: 'Conhecer ou recarregar AitoTokens' }],
+  },
+  '/videostudio': {
     title: 'Aito IA – Estúdio de Vídeo com IA | AitoSoftwares',
     heading: 'Aito Estúdio de Vídeo com IA',
     description: 'Aito Estúdio de Vídeo é a plataforma de criação de vídeos com inteligência artificial da AitoSoftwares. Crie cenas, cartoons, refaça vídeos e monte o Vídeo Master pagando em AitoTokens.',
@@ -87,7 +96,7 @@ export const publicPages = {
     title: 'Estúdio de Marketing Aito IA | Criar posts e stories com IA',
     heading: 'Estúdio de Marketing da Aito IA',
     description: 'Crie posts para Instagram, stories, capas de Reels e banners com os modelos de imagem da OpenAI. Use o logo, a paleta de cores e as referências da sua marca.',
-    links: [{ path: '/ajuda/marketing', label: 'Como criar peças para redes sociais com a sua marca' }, { path: '/estudio-de-video', label: 'Estúdio de Vídeo com IA' }, { path: '/aitotokens', label: 'Como funcionam os AitoTokens' }],
+    links: [{ path: '/ajuda/marketing', label: 'Como criar peças para redes sociais com a sua marca' }, { path: '/videostudio', label: 'Estúdio de Vídeo com IA' }, { path: '/aitotokens', label: 'Como funcionam os AitoTokens' }],
   },
   '/aitotokens': {
     title: 'AitoTokens | Créditos pré-pagos para usar IA sem mensalidade',
@@ -117,13 +126,13 @@ export const publicPages = {
       { question: 'O que pago para usar o Codex com a AitoKey?', answer: 'O uso dos modelos é cobrado em AitoTokens da carteira vinculada à chave. Você escolhe quando recarregar e pode consultar o saldo pelo próprio Codex. As assinaturas do ChatGPT são oferecidas separadamente pela OpenAI.' },
       { question: 'Posso usar a Aito IA sem instalar o Codex?', answer: 'Sim. Para conversar sobre um arquivo ou um trecho de código, abra o Chat Aito IA no navegador. Para trabalhar diretamente nas pastas do seu computador com o plugin, use o aplicativo Codex para Windows.' },
     ],
-    links: [{ path: '/chat', label: 'Abrir o Chat Aito IA' }, { path: '/', label: 'Estúdio de vídeo' }, { path: '/aitotokens', label: 'Ver recargas de AitoTokens' }],
+    links: [{ path: '/chat', label: 'Abrir o Chat Aito IA' }, { path: '/videostudio', label: 'Estúdio de vídeo' }, { path: '/aitotokens', label: 'Ver recargas de AitoTokens' }],
   },
   '/afiliados': {
     title: 'Aito Afiliados | Indique AitoTokens e ganhe comissões',
     heading: 'Programa de afiliados AitoSoftwares',
     description: 'Indique recargas AitoTokens, ofereça 5% de desconto em compras elegíveis e participe da campanha temporária de aquisição com até 30% na primeira recarga com cupom e 1% nas seguintes, sujeito às condições do programa.',
-    links: [{ path: '/aitotokens', label: 'Conhecer AitoTokens' }, { path: '/affiliate/login', label: 'Entrar como afiliado' }, { path: '/', label: 'Estúdio de vídeo com IA' }],
+    links: [{ path: '/aitotokens', label: 'Conhecer AitoTokens' }, { path: '/affiliate/login', label: 'Entrar como afiliado' }, { path: '/videostudio', label: 'Estúdio de vídeo com IA' }],
   },
   '/links': {
     title: 'Links da AitoSoftwares | Aito IA, AitoTokens e WhatsApp',
@@ -154,15 +163,15 @@ export const publicPages = {
 }
 
 export const publicPageAliases = {
-  ...Object.fromEntries(Object.entries(productRouteAliases).map(([alias, destination]) => [alias, destination === '/estudio-de-video' ? '/' : destination])),
-  '/estudio-de-video': '/', '/aitoia': '/chat', '/ia': '/chat', '/gn': '/generate-notifications', '/quem-somos': '/sobre',
+  ...productRouteAliases,
+  '/estudio-de-video': '/videostudio', '/aitoia': '/chat', '/ia': '/chat', '/gn': '/generate-notifications', '/quem-somos': '/sobre',
   '/whatsappbotbuilder': '/whatsapp-solucoes', '/cursos': '/aitolearn',
 }
 
 const products = {
   '/chat': { name: 'Aito IA', alternateName: 'Aito IA Chat', applicationCategory: 'ProductivityApplication' },
   '/aito-codex': { name: 'AitoCodex', alternateName: 'Aito Codex', applicationCategory: 'DeveloperApplication', operatingSystem: 'Windows' },
-  '/': { name: 'Aito Estúdio de Vídeo', alternateName: ['Estúdio de Vídeo Aito IA', 'Aito IA Vídeo'], applicationCategory: 'MultimediaApplication' },
+  '/videostudio': { name: 'Aito Estúdio de Vídeo', alternateName: ['Estúdio de Vídeo Aito IA', 'Aito IA Vídeo'], applicationCategory: 'MultimediaApplication' },
   '/marketing-studio': { name: 'Estúdio de Marketing Aito IA', applicationCategory: 'DesignApplication' },
 }
 

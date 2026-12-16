@@ -6,7 +6,7 @@ describe('curated prototype showroom',()=>{
  it('takes visitors through official campaigns, an actual local flow editor, human attendance and both extra channels without leaving the sandbox',()=>{
   expect(new Set(SHOWROOM_STEPS.map(step=>step.id)).size).toBe(SHOWROOM_STEPS.length)
   for(const step of SHOWROOM_STEPS){expect(step.path.startsWith('/prototype/')).toBe(true);expect(prototypeSection(step.path)?.key).toBe(step.key);expect(step.target).toBeTruthy();expect(step.description.length).toBeGreaterThan(60)}
-  expect(SHOWROOM_STEPS.find(step=>step.id==='flow').path).toBe('/prototype/whatsapp-web/flows/demo-flow')
+  expect(SHOWROOM_STEPS.find(step=>step.id==='flow').path).toBe('/prototype/agent-ai/chatbot?tab=flows&flow=demo-flow')
   expect(SHOWROOM_STEPS.find(step=>step.id==='official').description).toContain('API oficial da Meta')
   expect(SHOWROOM_STEPS.find(step=>step.id==='flow').description).toContain('QR Code')
   expect(SHOWROOM_STEPS.map(step=>step.key)).toEqual(expect.arrayContaining(['telegram','email','collaborators']))
@@ -18,7 +18,8 @@ describe('curated prototype showroom',()=>{
   const last=SHOWROOM_STEPS.length-1
   expect(restoreTour(storeTour({index:last,started:true,completed:false}))).toEqual({index:last,started:true,completed:false})
   expect(tourIndexForPath('/prototype/app-mobile?source=demo',last)).toBe(last)
-  expect(tourIndexForPath('/prototype/whatsapp-web/flows/demo-flow',0)).toBe(SHOWROOM_STEPS.findIndex(step=>step.id==='flow'))
+  expect(tourIndexForPath('/prototype/agent-ai/chatbot?tab=flows&flow=demo-flow',0)).toBe(SHOWROOM_STEPS.findIndex(step=>step.id==='flow'))
+  expect(tourIndexForPath('/prototype/agent-ai/campaigns?tab=library&utm_source=demo',0)).toBe(SHOWROOM_STEPS.findIndex(step=>step.id==='templates'))
   expect(tourIndexForPath('/admin')).toBe(-1)
  })
  it('falls back safely for missing or offscreen anchors and clamps the spotlight and card to small viewports',()=>{

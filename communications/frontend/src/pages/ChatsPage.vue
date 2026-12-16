@@ -536,7 +536,7 @@ import {
   shouldLoadOlderChatMessages,
 } from '../services/chat-pagination.js'
 
-const props = defineProps({ embedded: { type: Boolean, default: false } })
+const props = defineProps({ embedded: { type: Boolean, default: false }, studio: Boolean })
 const newConversationOpen = ref(false)
 const mayStartConversation = computed(() => getStoredUser()?.role === 'admin')
 async function onConversationStarted({ conversation }) {
@@ -1349,7 +1349,7 @@ onBeforeUnmount(() => {
       </template>
     </PageHeader>
 
-    <CloudInboxTools v-if="props.embedded" />
+    <CloudInboxTools v-if="props.embedded && !props.studio" />
     <q-card
       flat
       class="glass-card chats-shell"

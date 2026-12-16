@@ -189,7 +189,7 @@
         <span>{{ String(activeSection + 1).padStart(2, '0') }}</span><i></i><span>{{ String(landing3dSections.length).padStart(2, '0') }}</span>
       </p>
       <div v-if="introTextVisible" class="landing-3d__studio-links">
-        <router-link class="landing-3d__aitoia-fixed" to="/">
+        <router-link class="landing-3d__aitoia-fixed" :to="{ name: 'aito-ia-video-studio' }">
           <img src="/ia.gif" alt="" width="23" height="23" />
           <span>Aito IA</span>
           <q-icon name="mdi-arrow-top-right" aria-hidden="true" />
@@ -294,7 +294,7 @@ const { activeSection, prefersReducedMotion, scrollProgress, scrollToSection: sc
 const operationCases = [
   { name: 'Soluções para WhatsApp', href: '/whatsapp-solucoes', imgUrl: '/brands/whatsapp.svg', product: true },
   { name: 'Aito Codex para Windows', href: '/aito-codex', imgUrl: '/codex-app-icon.png', product: true },
-  { name: 'Chat Aito IA', href: '/', imgUrl: '/ia.gif', product: true },
+  { name: 'Chat Aito IA', href: '/chat', imgUrl: '/ia.gif', product: true },
   ...institutionalBrands,
 ]
 

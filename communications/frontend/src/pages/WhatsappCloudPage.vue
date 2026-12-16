@@ -655,7 +655,7 @@ const mayConfigureChannel = computed(() => canAction(getStoredUser(), 'whatsapp_
 const mayBroadcast = computed(() => canAction(getStoredUser(), 'notifications', 'send') && canArea(getStoredUser(), 'contacts'))
 const route = useRoute()
 const router = useRouter()
-const props = defineProps({ toolsMode: Boolean, initialTab: String })
+const props = defineProps({ toolsMode: Boolean, studio: Boolean, initialTab: String })
 const activeTab = ref(normalizeCloudTab(props.initialTab || route.query.tab))
 const teamAccess = isCollaborator(getStoredUser())
 if (activeTab.value === 'webhook' && !mayConfigureChannel.value || activeTab.value === 'broadcast' && !mayBroadcast.value) activeTab.value = 'conversations'
@@ -697,16 +697,17 @@ let webhookEventDetailsRequestSequence = 0
 function selectCloudTab(value) {
   if (value === 'webhook' && !mayConfigureChannel.value || value === 'broadcast' && !mayBroadcast.value) value = 'conversations'
   activeTab.value = value
-  if (props.toolsMode) return
+  if (props.toolsMode || props.studio) return
   if (String(route.query.tab || '') === value) return
   void router.replace({ query: { ...route.query, tab: value } })
 }
 
 watch(() => route.query.tab, (value) => {
-  if (props.toolsMode) return
+  if (props.toolsMode || props.studio) return
   const tab = normalizeCloudTab(value)
   activeTab.value = tab === 'webhook' && !mayConfigureChannel.value || tab === 'broadcast' && !mayBroadcast.value ? 'conversations' : tab
 })
+watch(() => props.initialTab, value => { if (props.studio) selectCloudTab(normalizeCloudTab(value)) })
 
 const form = reactive({
   recipientMode: 'contact',
@@ -1232,11 +1233,11 @@ defineExpose({ refresh: loadData })
 </script>
 
 <template>
-  <q-page class="page-container">
+  <q-page class="page-container" :class="{ 'cloud-studio-panel': props.studio }">
     <PageHeader
       v-if="!props.toolsMode"
       eyebrow="Meta Cloud API"
-      title="WhatsApp oficial"
+      :title="props.studio && activeTab === 'webhook' ? 'Eventos da API oficial' : 'WhatsApp oficial'"
       :description="activeTab === 'conversations'
         ? 'Atenda conversas iniciadas pelos clientes e acompanhe a janela oficial de 24 horas em tempo real.'
         : activeTab === 'webhook'
@@ -1297,7 +1298,7 @@ defineExpose({ refresh: loadData })
       />
     </section>
 
-    <q-card flat class="glass-card cloud-tabs-card q-mb-lg">
+    <q-card v-if="!props.studio" flat class="glass-card cloud-tabs-card q-mb-lg">
       <q-tabs
         :model-value="activeTab"
         no-caps
@@ -1313,7 +1314,7 @@ defineExpose({ refresh: loadData })
       </q-tabs>
     </q-card>
 
-    <ChatsPage v-if="activeTab === 'conversations'" embedded />
+    <ChatsPage v-if="activeTab === 'conversations'" :studio="props.studio" embedded />
 
     <div v-show="activeTab !== 'conversations'" class="cloud-broadcast-panel">
     <div v-show="activeTab === 'broadcast'" class="cloud-broadcast-content">
@@ -1947,6 +1948,7 @@ defineExpose({ refresh: loadData })
 </template>
 
 <style scoped>
+.cloud-studio-panel{padding:0;min-height:0!important;max-width:none}
 .cloud-identity {
   display: flex;
   align-items: center;

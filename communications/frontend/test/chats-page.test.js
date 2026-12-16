@@ -289,7 +289,7 @@ describe('Chats oficiais do WhatsApp Cloud', () => {
     expect(layout).not.toContain("label: 'Chats'")
     expect(router).toContain("path: 'chats'")
     expect(router).toContain("redirect: { name: 'whatsapp-cloud', query: { tab: 'conversations' } }")
-    expect(source('pages/WhatsappCloudPage.vue')).toContain('<ChatsPage v-if="activeTab === \'conversations\'" embedded />')
+    expect(source('pages/WhatsappCloudPage.vue')).toContain('<ChatsPage v-if="activeTab === \'conversations\'" :studio="props.studio" embedded />')
     expect(chats).not.toMatch(/\/whatsapp-web/)
     expect(layout).toContain("to: '/whatsapp-web'")
     expect(router).toContain("path: 'whatsapp-web'")

@@ -1,6 +1,10 @@
 // Public, deliberately fictional fixtures. This module never imports a client or an account store.
 export const SOLUTIONS_URL = 'https://aitosoftwares.com/whatsapp-solucoes'
 export const DEMO_SECTIONS = [
+  ['agent-ai','Início','space_dashboard','Início',1,'Escolha um estúdio para criar um chatbot ou preparar uma notificação.'],
+  ['agent-ai/campaigns','Estúdio de Notificações','cloud','Canais',1,'Prepare campanhas, gerencie templates e acompanhe o WhatsApp oficial.'],
+  ['agent-ai/campaigns/logs','Monitor de disparos','monitor_heart','Canais',1,'Confira as etapas de entrega de uma campanha de exemplo.'],
+  ['agent-ai/chatbot','Estúdio de Chatbot','mdi-whatsapp','Canais',2,'Explore conversas, conexão por QR Code e fluxos com simulador.'],
   ['settings','Configurações','settings','Início',1,'Conecte os canais, personalize remetentes e defina a autorização automática.'],
   ['sistema','Sistema','dns','Início',3,'Configuração protegida dos canais, infraestrutura e importação de parâmetros.'],
   ['templates','Templates e sites','dashboard_customize','Início',1,'Modelos por canal, variáveis dinâmicas e páginas completas em um link.'],
@@ -68,6 +72,6 @@ export const DEMO_EVENTS = [
   ['10:35','Notificação enviada','Gmail','Orientações do atendimento entregues ao serviço de e-mail.'],
   ['10:30','Programação preparada','Sistema','Lembrete de amanhã aguardando o horário definido.'],
 ]
-export function prototypeUrl(key='settings') { return '/prototype/'+key }
-export function prototypeSection(path) { let key=String(path).split(/[?#]/)[0].replace(/^\/prototype\/?/,'').replace(/\/$/,'')||'settings';if(key==='app-mobile/web')key='whatsapp-web';if(key==='app-mobile/cloud')key='whatsapp-cloud';if(key.startsWith('whatsapp-web/flows/'))key='whatsapp-web/flows';if(key.startsWith('notificacao/'))key='templates';return DEMO_SECTIONS.find(item=>item.key===key)||null }
+export function prototypeUrl(key='agent-ai') { return '/prototype/'+key }
+export function prototypeSection(path) { let key=String(path).split(/[?#]/)[0].replace(/^\/prototype\/?/,'').replace(/\/$/,'')||'agent-ai';if(key==='app-mobile/web')key='whatsapp-web';if(key==='app-mobile/cloud')key='whatsapp-cloud';if(key.startsWith('whatsapp-web/flows/'))key='whatsapp-web/flows';if(key.startsWith('notificacao/'))key='templates';return DEMO_SECTIONS.find(item=>item.key===key)||null }
 export function tourSections(stage) { return DEMO_SECTIONS.filter(item=>item.stage===stage) }

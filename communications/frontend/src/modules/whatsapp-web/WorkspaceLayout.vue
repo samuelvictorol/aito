@@ -15,7 +15,7 @@ import './mobile-layout.css'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 
-const props = defineProps({ collaboratorOnly: Boolean, inboxOnly: Boolean, previewPage: [Object, Function], previewVisited: { type: Array, default: () => [] } })
+const props = defineProps({ collaboratorOnly: Boolean, inboxOnly: Boolean, studio: Boolean, previewPage: [Object, Function], previewVisited: { type: Array, default: () => [] } })
 const route = useRoute()
 const sharedMenu = isAitoZapAdminPreview()
 const webBase = inPrototype() ? '/prototype/whatsapp-web' : '/whatsapp-web'
@@ -39,7 +39,7 @@ function updateViewport() {
   workspace.value?.style.setProperty('--web-viewport-height', `${Math.round(viewportHeight)}px`)
   document.documentElement.style.setProperty('--web-viewport-height', `${Math.round(viewportHeight)}px`)
 }
-watch(() => route.path, () => { conversationSelected.value = false })
+watch(() => [route.path, route.query.tab], () => { conversationSelected.value = false })
 
 function onStatus(status) { connected.value = Boolean(status.ready) }
 async function loadSession() {
@@ -90,8 +90,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section ref="workspace" class="whatsapp-web-workspace web-workspace--unified" :class="{ 'web-workspace--chat': chatView, 'web-workspace--conversation': conversationSelected, 'web-workspace--standalone': collaboratorOnly }">
-    <header class="web-workspace-header">
+  <section ref="workspace" class="whatsapp-web-workspace web-workspace--unified" :class="{ 'web-workspace--chat': chatView, 'web-workspace--conversation': conversationSelected, 'web-workspace--standalone': collaboratorOnly, 'web-workspace--studio': studio }">
+    <header v-if="!studio" class="web-workspace-header">
       <WhiteLabelBrand v-if="collaboratorOnly" compact />
       <div><h1>{{ collaboratorOnly ? 'Central de atendimento' : 'WhatsApp Web' }}</h1><p v-if="!sharedMenu">{{ collaboratorOnly ? (currentUser?.nick || currentUser?.name || 'Acesso da equipe') : 'Conversas, equipe e automações em um só lugar' }}</p></div>
       <span :class="['status-chip', { warn: !connected }]"><i class="status-dot"></i>{{ connected ? 'Sessão conectada' : 'Sessão desconectada' }}</span>
@@ -107,10 +107,14 @@ onBeforeUnmount(() => {
     <template v-else>
       <aside v-if="!licenseActive" class="card web-license-notice" role="status"><strong>Canal aguardando ativação</strong><p>Ative a licença do WhatsApp Web nas configurações da instalação para conectar o aparelho e usar as automações.</p></aside>
       <div v-if="collaboratorOnly" class="web-collaborator-session"><span>{{ currentUser.nick || currentUser.name }}</span><button class="btn secondary" @click="logout">Sair do atendimento</button></div>
-      <nav v-if="!sharedMenu && !collaboratorOnly && visibleNavigation.length" v-grab-scroll class="workspace-tabs" aria-label="Áreas do WhatsApp Web">
+      <nav v-if="!studio && !sharedMenu && !collaboratorOnly && visibleNavigation.length" v-grab-scroll class="workspace-tabs" aria-label="Áreas do WhatsApp Web">
         <RouterLink v-for="item in visibleNavigation" :key="item.path" :to="`${webBase}${item.path}`" active-class="" exact-active-class="tab-active" :class="{ 'tab-active': item.path === '/flows' && route.path.startsWith(webBase+'/flows') }"><span class="material-icons" aria-hidden="true">{{ item.icon }}</span><span>{{ item.label }}</span><q-icon v-if="webVisited(item)" name="check" size="13px" color="teal"/></RouterLink>
       </nav>
-      <main class="workspace-content"><component :is="previewPage" v-if="previewPage"/><ChatsPage v-else-if="inboxOnly || collaboratorOnly"/><RouterView v-else /></main>
+      <component :is="studio ? 'div' : 'main'" class="workspace-content">
+        <component :is="previewPage" v-if="previewPage" v-bind="studio && route.query.tab === 'manage-flows' ? { studio: true } : {}" />
+        <ChatsPage v-else-if="inboxOnly || collaboratorOnly" />
+        <RouterView v-else />
+      </component>
     </template>
   </section>
 </template>

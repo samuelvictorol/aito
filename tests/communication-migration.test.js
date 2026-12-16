@@ -22,6 +22,8 @@ test('stored media links are remapped without altering opaque signatures or thir
 test('host gates administration and exposes the public prototype separately; landing floats are never suppressed',()=>{
   assert.equal(routes.find(r=>r.name==='communication-admin').meta.requiresAuth,'admin')
   assert.equal(routes.find(r=>r.name==='communication-demo').meta.communicationDemo,true)
+  assert.ok(routes.find(r=>r.name==='communication-demo').alias.includes('/whatsapp-solucoes/prototipo/:section(.*)*'))
+  assert.ok(routes.find(r=>r.name==='communication-demo').alias.includes('/prototipo/:section(.*)*'))
   assert.ok(routes.find(r=>r.name==='communication-system'))
   assert.doesNotMatch(read('src/pages/WhatsAppBotBuilderProductPage.vue'),/demoInView|v-show="!demo/)
   const bridge=read('communications/frontend/src/services/embedded-session.js')
