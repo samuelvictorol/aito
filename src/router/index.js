@@ -4,10 +4,8 @@ import { createRouter, createMemoryHistory, createWebHistory, createWebHashHisto
 import routes from './routes'
 import {installScreenLoading} from '../services/screen-loading'
 import { applySiteManifest } from '../services/siteManifest'
-import { landing3dSections } from '../data/landing3dSections'
+import { siteEntryRedirect } from './siteEntry'
 import { api } from '../boot/axios'
-
-const legacyVideoQuery = ['tab', 'ferramenta', 'draft', 'modo', 'auth', 'maintenance', 'recortarReel', 'adicionarGeracao']
 
 /*
  * If not building with SSR mode, you can
@@ -27,6 +25,9 @@ export default defineRouter(function (/* { store, ssrContext } */) {
     scrollBehavior: (to, _from, savedPosition) => {
       if (to.name === 'whatsapp-solutions-product' && !to.hash) return { left: 0, top: 0 }
       if (savedPosition) return savedPosition
+      if (to.name === 'aito-home' && to.hash === '#redes-sociais') {
+        return { el: to.hash, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }
+      }
       if (/^#[a-z][a-z\d-]*$/i.test(to.hash) && ['landing-3d', 'whatsapp-solutions-product', 'aito-tokens-product', 'aito-codex-product', 'aitolearn-catalog', 'affiliate-landing'].includes(to.name)) {
         return { el: to.hash, top: 80 }
       }
@@ -49,12 +50,8 @@ export default defineRouter(function (/* { store, ssrContext } */) {
   Router.beforeEach(async (to, from) => {
     if (process.env.SERVER) return true
 
-    if (to.path === '/' && to.hash && landing3dSections.some(section => `#${section.id}` === to.hash)) {
-      return { name: 'landing-3d', query: to.query, hash: to.hash }
-    }
-    if (to.name === 'aito-home' && legacyVideoQuery.some(key => to.query[key] != null)) {
-      return { name: 'aito-ia-video-studio', query: to.query, hash: to.hash }
-    }
+    const entry = siteEntryRedirect(to, window.location.hostname)
+    if (entry) return entry
 
     const token = localStorage.getItem('aito_user_token')
     const affiliateToken = localStorage.getItem('aito_affiliate_token')

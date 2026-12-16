@@ -66,7 +66,7 @@ test('static build publishes crawlable content, unique metadata, redirects and c
     await writeFile(new URL('index.html', dist), fallback)
     await buildPublicPages(dist, '/comunicacao/app/* /comunicacao/app/index.html 200\r\n/* /index.html 200\r\n')
     const home = await readFile(new URL('index.html', dist), 'utf8')
-    assert.ok(home.includes(`<title>${publicPages['/'].title}</title>`))
+    assert.ok(home.includes(`<title>${publicPages['/videostudio'].title}</title>`))
     assert.match(home, /<link rel="canonical" href="https:\/\/aitoia.app\/"/)
     assert.match(home, /<meta property="og:image" content="https:\/\/aitoia.app\/icons\/aitoia-512.png"/)
     assert.match(home, /<a href="\/whatsapp-solucoes">[^<]+<\/a>/)
@@ -79,6 +79,11 @@ test('static build publishes crawlable content, unique metadata, redirects and c
     assert.equal(homePage['@type'], 'WebPage')
     assert.equal(homePage.isPartOf['@id'], graph.find(item => item['@type'] === 'WebSite')['@id'])
     const video = await readFile(new URL('seo-pages/videostudio.html', dist), 'utf8')
+    assert.equal(home, video)
+    assert.deepEqual(publicPageSeo('/'), publicPageSeo('/videostudio'))
+    const hub = await readFile(new URL('seo-pages/links.html', dist), 'utf8')
+    assert.match(hub, /<a href="\/links-servicos">Serviços<\/a>/)
+    assert.match(hub, /<a href="\/videostudio">Aito IA<\/a>/)
     const videoGraph = JSON.parse(video.match(/<script type="application\/ld\+json" data-public-seo>([^<]+)<\/script>/)[1])['@graph']
     const app = videoGraph.find(item => item['@type'] === 'WebApplication')
     assert.equal(app.publisher['@id'], organization['@id'])
@@ -94,6 +99,8 @@ test('static build publishes crawlable content, unique metadata, redirects and c
     assert.match(desktop, /"@type":"SoftwareApplication"/)
     const sitemap = await readFile(new URL('sitemap.xml', dist), 'utf8')
     assert.deepEqual(Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]), Object.keys(publicPages).map(path => publicPageSeo(path).link.canonical.href))
+    assert.match(sitemap, /<loc>https:\/\/aitoia\.app\/links<\/loc><image:image><image:loc>https:\/\/aitoia\.app\/home-banners\//)
+    assert.match(sitemap, /<loc>https:\/\/aitoia\.app\/links-servicos<\/loc><image:image><image:loc>https:\/\/aitoia\.app\/links-studio\//)
     assert.equal((sitemap.match(/<image:loc>https:\/\/aitoia\.app\/links-studio\//g) || []).length, aitoLinks.reduce((count, card) => count + card.images, 0))
     for (const [, url] of sitemap.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)) {
       assert.ok(await readFile(new URL('../public' + new URL(url).pathname, import.meta.url)), `Missing sitemap image ${url}`)
@@ -103,7 +110,11 @@ test('static build publishes crawlable content, unique metadata, redirects and c
       assert.ok(sitemap.includes(`${loc}<image:image><image:loc>https://aitoia.app${page.images[0]}</image:loc>`))
     }
     const redirects = await readFile(new URL('_redirects', dist), 'utf8')
-    for (const path of Object.keys(publicPages).filter(path => path !== '/')) {
+    for (const host of ['aitosoftwares.com', 'www.aitosoftwares.com']) {
+      assert.ok(redirects.split('\n').includes(`https://${host}/ https://${host}/links 302!`))
+    }
+    assert.doesNotMatch(redirects, /^(?:https:\/\/(?:www\.)?aitoia\.app)?\/ /m)
+    for (const path of Object.keys(publicPages)) {
       assert.ok(redirects.split('\n').includes(`${path} /seo-pages${path}.html 200`), `${path} has its own public document regardless of catalog position`)
       assert.ok(redirects.split('\n').includes(`/seo-pages${path}.html ${path} 301!`))
       assert.ok(redirects.split('\n').includes(`/seo-pages${path} ${path} 301!`))

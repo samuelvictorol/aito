@@ -1,7 +1,7 @@
 // The appearance is scoped to a route, not to a global Quasar theme. This also
 // covers teleported dialogs without changing the institutional or embedded apps.
 const studioRoutes = new Set(['aito-ia', 'aito-ia-video-studio', 'aito-ia-gifs', 'aito-ia-marketing-studio', 'video-studio-tester'])
-const darkPublicRoutes = new Set(['user-app', 'customer-login', 'whatsapp-solutions-product', 'bio-links',
+const darkPublicRoutes = new Set(['user-app', 'customer-login', 'whatsapp-solutions-product', 'aito-home', 'bio-links',
   'aitolearn-catalog', 'course-preview', 'course-learning', 'course-payment', 'certificate-verification',
   'privacy-policy', 'terms-of-service', 'dance-surprise', 'notification-generator', 'whatsapp-moved', 'communication-demo',
   'google-auth-callback'])

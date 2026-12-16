@@ -7,12 +7,17 @@
       </template>
     </component>
   </router-view>
-  <footer v-if="showPublicFooter" class="public-social-footer">
+  <footer v-if="showPublicFooter" class="public-social-footer"
+    :class="{ 'public-social-footer--home': isHome }" :id="isHome ? 'redes-sociais' : undefined" :tabindex="isHome ? -1 : undefined">
+    <div v-if="isHome" class="home-footer__heading">
+      <h2>Fale com a Aito</h2>
+      <a href="#vitrine" aria-label="Voltar aos banners" @click.prevent="backToHome"><q-icon name="mdi-arrow-up" /></a>
+    </div>
     <AitoSocialLinks />
     <button v-if="adPreferencesAvailable" type="button" class="public-social-footer__preferences" @click="adPreferencesOpen = true">Preferências de publicidade</button>
   </footer>
   <aside v-if="adPreferencesAvailable && (adPreferencesOpen || (!adConsent && adPage && !screenLoading && route.name !== 'aito-home'))"
-    class="ad-preferences" aria-labelledby="ad-preferences-title">
+    class="ad-preferences" :class="{ 'ad-preferences--about': route.name === 'landing-3d' }" aria-labelledby="ad-preferences-title">
     <div>
       <strong id="ad-preferences-title">Medição de anúncios</strong>
       <p>Com sua permissão, a Aito compartilha visitas, identificadores de anúncios e eventos de checkout com o TikTok para medir campanhas.</p>
@@ -68,6 +73,12 @@ watch(() => [route.path, route.name], () => {
   if (typeof document !== 'undefined') applyLiquidGlassScope(document.documentElement, route)
 }, { immediate: true, flush: 'sync' })
 const { maintenance, checkingAvailability, refreshAvailability } = useAitoAvailabilityBoundary(route, router)
+const isHome = computed(() => route.name === 'aito-home')
+function backToHome() {
+  const home = document.getElementById('vitrine')
+  home?.focus({ preventScroll: true })
+  home?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+}
 const showPublicFooter = computed(() => route.matched.length > 0 && !screenLoading.value &&
   !maintenance.value && !checkingAvailability.value && !route.meta.requiresAuth &&
   !/^\/(admin|auth|app)(\/|$)/.test(route.path))
@@ -217,10 +228,34 @@ html[data-aito-ia-theme='light'] .aito-install-close { border-color: var(--aito-
 
 <style scoped>
 .public-social-footer { padding:16px; background:#151719; color:#fafafa; }
+.public-social-footer--home {
+  padding: 28px 4vw calc(68px + env(safe-area-inset-bottom));
+  border-top: 1px solid #a3eee425;
+  color: #dcf4f2;
+  background: radial-gradient(ellipse at top, #0f3335, transparent 80%), #071116;
+  outline: none;
+}
+.home-footer__heading { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 14px; }
+.home-footer__heading h2 { margin: 0; font-size: clamp(21px, 2vw, 30px); font-weight: 700; letter-spacing: -.04em; line-height: 1.25; }
+.home-footer__heading a { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid #94efe561; color: #94efe5; font-size: 20px; border-radius: 50%; text-decoration: none; }
+.public-social-footer--home :deep(.aito-social-links) { gap: 9px; }
+.public-social-footer--home :deep(.aito-social-links a) { padding: 0 16px; background: #b9fff508; border: 1px solid #b9fff529; border-radius: 26px; text-decoration: none; font-weight: 550; }
+.public-social-footer--home :deep(.aito-social-links a:hover), .home-footer__heading a:hover { background: #b9fff51f; }
+.public-social-footer--home :deep(.aito-social-links .q-icon) { color: #85f6dc; }
+@media (max-width: 620px) {
+  .public-social-footer--home :deep(.aito-social-links) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: auto; max-width: 380px; }
+  .public-social-footer--home :deep(.aito-social-links a) { justify-content: center; padding: 2px 6px; }
+  .public-social-footer--home :deep(.aito-social-links a:nth-child(n+3)) { grid-column: span 2; }
+}
 .public-social-footer__preferences { display:block; margin:8px auto 0; padding:6px 12px; border:0; background:transparent; color:inherit; font:inherit; font-size:.8rem; text-decoration:underline; cursor:pointer; }
 .ad-preferences { position:fixed; z-index:600; inset:auto auto calc(68px + env(safe-area-inset-bottom)) 12px; display:grid; gap:12px; width:min(420px, calc(100vw - 24px)); padding:14px; border:1px solid #52625e; border-radius:12px; background:#172321; color:#fff; box-shadow:0 8px 30px #0004; }
 .ad-preferences p { margin:4px 0; font-size:.83rem; line-height:1.45; }
 .ad-preferences a { color:#c7efe5; font-size:.8rem; }
 .ad-preferences__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.ad-preferences--about { width: min(420px, calc(100vw - 100px)); max-height: calc(100dvh - 90px - env(safe-area-inset-bottom)); overflow: auto; }
+@media (max-width: 385px) {
+  .ad-preferences--about { padding: 10px; }
+  .ad-preferences--about .q-btn { padding-inline: 9px; }
+}
 :global(body:has(.video-studio__composer) .public-social-footer) { padding-bottom:calc(85px + env(safe-area-inset-bottom)); }
 </style>

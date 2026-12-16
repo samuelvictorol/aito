@@ -28,7 +28,7 @@ const faq = [
 <template>
   <main class="affiliate-landing">
     <header class="affiliate-landing__nav">
-      <router-link to="/" class="affiliate-landing__brand"><img src="/aito-logo-restored.png" alt="" width="37" height="37" /><strong>AitoSoftwares</strong></router-link>
+      <router-link to="/links" class="affiliate-landing__brand"><img src="/aito-logo-restored.png" alt="" width="37" height="37" /><strong>AitoSoftwares</strong></router-link>
       <nav aria-label="Navegação de afiliados"><a href="#como-funciona">Como funciona</a><router-link to="/aitotokens">AitoTokens</router-link><router-link class="affiliate-landing__login" to="/affiliate/login"><q-icon name="mdi-login" /> Já sou afiliado</router-link></nav>
     </header>
     <section id="apresentacao" class="affiliate-landing__hero">
@@ -62,7 +62,7 @@ const faq = [
     </section>
     <section class="affiliate-landing__section affiliate-landing__faq"><h2>Dúvidas frequentes</h2><details v-for="item in faq" :key="item.question"><summary>{{ item.question }}</summary><p>{{ item.answer }}</p></details></section>
     <section class="affiliate-landing__closing"><h2>Vamos conversar sobre sua parceria?</h2><p>Entre em contato pelo WhatsApp ou Instagram oficial da AitoSoftwares.</p><div class="affiliate-landing__actions"><a class="affiliate-landing__primary" :href="whatsapp" target="_blank" rel="noopener noreferrer"><q-icon name="mdi-whatsapp" /> Falar com a equipe</a><a class="affiliate-landing__secondary" :href="instagram" target="_blank" rel="noopener noreferrer"><q-icon name="mdi-instagram" /> Instagram</a></div></section>
-    <footer class="affiliate-landing__footer"><router-link to="/sobre">AitoSoftwares</router-link><router-link to="/politica-privacidade">Privacidade</router-link><router-link to="/termos-servico">Termos de serviço</router-link><router-link to="/affiliate/login">Área do afiliado</router-link></footer>
+    <footer class="affiliate-landing__footer"><router-link to="/links">AitoSoftwares</router-link><router-link to="/politica-privacidade">Privacidade</router-link><router-link to="/termos-servico">Termos de serviço</router-link><router-link to="/affiliate/login">Área do afiliado</router-link></footer>
   </main>
 </template>
 

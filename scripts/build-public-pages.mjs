@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { publicPageAliases, publicPageSeo, publicPages, siteOrigin } from '../src/data/publicPagesSeo.js'
 import { aitoLinks } from '../src/data/aitoLinks.js'
+import { companyHosts } from '../src/router/siteEntry.js'
 
 const escapeHtml = value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
@@ -40,7 +41,7 @@ function renderPage(source, path) {
     .replace(mount, (_, open) => `${open}<noscript>${fallbackBody(publicPages[path])}</noscript></div>`)
 }
 
-const outputPath = path => path === '/' ? '/index.html' : `/seo-pages${path}.html`
+const outputPath = path => `/seo-pages${path}.html`
 
 export async function buildPublicPages(dist, redirects) {
   const index = await readFile(new URL('index.html', dist), 'utf8')
@@ -49,15 +50,15 @@ export async function buildPublicPages(dist, redirects) {
   const paths = Object.keys(publicPages)
   const galleryImages = aitoLinks.flatMap(card => Array.from({ length: card.images }, (_, i) => `/links-studio/${card.id}-${i + 1}.webp`))
   const sitemap = paths.map(path => {
-    const images = path === '/links' ? galleryImages : publicPages[path].images || []
+    const images = path === '/links-servicos' ? galleryImages : publicPages[path].images || []
     const imageEntries = images.map(image => `<image:image><image:loc>${escapeHtml(new URL(image, siteOrigin).href)}</image:loc></image:image>`)
     return `  <url><loc>${escapeHtml(publicPageSeo(path).link.canonical.href)}</loc>${imageEntries.join('')}</url>`
   }).join('\n')
-  const publicPaths = paths.filter(path => path !== '/')
   const rules = [
+    ...companyHosts.map(host => `https://${host}/ https://${host}/links 302!`),
     ...Object.entries(publicPageAliases).map(([alias, path]) => `${alias} ${path} 301`),
-    ...publicPaths.flatMap(path => [`${outputPath(path)} ${path} 301!`, `/seo-pages${path} ${path} 301!`]),
-    ...publicPaths.map(path => `${path} ${outputPath(path)} 200`),
+    ...paths.flatMap(path => [`${outputPath(path)} ${path} 301!`, `/seo-pages${path} ${path} 301!`]),
+    ...paths.map(path => `${path} ${outputPath(path)} 200`),
   ]
   const existingRules = redirects.trimEnd().replace(/(?:^|\r?\n)\/\* \/index\.html 200$/, '')
   await mkdir(new URL('seo-pages/', dist), { recursive: true })
@@ -67,6 +68,7 @@ export async function buildPublicPages(dist, redirects) {
       await mkdir(new URL('.', file), { recursive: true })
       await writeFile(file, renderPage(source, path))
     }),
+    writeFile(new URL('index.html', dist), renderPage(source, '/videostudio')),
     writeFile(shell, source),
     writeFile(new URL('_redirects', dist), `${existingRules}\n${rules.join('\n')}\n/* /seo-pages/app.html 200\n`),
     writeFile(new URL('sitemap.xml', dist), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${sitemap}\n</urlset>\n`),

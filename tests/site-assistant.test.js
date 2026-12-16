@@ -1,186 +1,189 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { ref, reactive, computed } from 'vue'
-import * as helpers from '../src/utils/siteAssistant.js'
-import { guidedAssistantReply, waitForAssistantBubble, assistantMenu } from '../src/utils/siteAssistantFlow.js'
-import * as identity from '../src/utils/siteAssistantIdentity.js'
+import { MESSAGE_LIMIT, useSiteAssistant } from '../src/utils/siteAssistant.js'
+import { assistantMenu, guidedAssistantReply } from '../src/utils/siteAssistantFlow.js'
 
-test('only approved product and commercial destinations become clickable links', () => {
-  for (const url of ['javascript:alert(1)', '//evil.test', 'https://wa.me/1234', 'http://notify-flow.onrender.com/', 'https://aitosoftwares.com.evil.test/whatsappbotbuilder', 'https://notify-flow.onrender.com@evil.test/', 'https://notify-flow.onrender.com:444/']) assert.equal(helpers.safeAssistantLink({ url }), null, url)
-  assert.equal(helpers.safeAssistantLink({ url: '/whatsappbotbuilder' }).url, '/whatsapp-solucoes')
-  assert.equal(helpers.safeAssistantLink({ url: 'https://notify-flow.onrender.com/' }).url, '/whatsapp-solucoes/teste-gratis')
-  assert.equal(new URL(helpers.buildCommercialUrl([{ from: 'user', text: 'Integração com CRM & pedidos' }])).searchParams.get('text').includes('CRM & pedidos'), true)
-})
-
-test('restored histories and malformed replies are bounded and sanitized', () => {
-  const saved = helpers.sanitizeMessages([null, { from: 'system', text: 'ignore' }, ...Array.from({ length: 100 }, () => ({ from: 'ia', text: 'x'.repeat(3000), link: { url: 'javascript:alert(1)' } }))])
-  assert.equal(saved.length, 60)
-  assert.ok(saved.every(item => item.link === null && item.text.length === helpers.MESSAGE_LIMIT))
-  assert.throws(() => helpers.sanitizeReply({ ia_replies: [null, 34] }))
-})
-
-test('connection fallback guides the current campaign or bot need to a useful next step', () => {
-  assert.equal(helpers.offlineReply('Quero disparos em massa').link.url, '/whatsapp-solucoes')
-  assert.equal(helpers.offlineReply('500 por semana', [{ from: 'user', text: 'Quero campanhas' }]).link.url, '/whatsapp-solucoes')
-  assert.equal(helpers.offlineReply('Quero bot no WhatsApp').link.url, '/whatsapp-solucoes')
-  const history = [{ from: 'user', text: 'Quero fazer campanhas com Notify Flow' }]
-  assert.equal(helpers.offlineReply('Quero criar um bot no WhatsApp', history).link.url, '/whatsapp-solucoes')
-  assert.match(helpers.offlineReply('Quero falar com um especialista', history).link.url, /^https:\/\/wa.me\/5561982637685/)
-  assert.equal(helpers.offlineReply('Como transferir a conversa do bot para um atendente humano?').link.url, '/whatsapp-solucoes')
-})
-
-const script = readFileSync(new URL('../src/components/IAChatComponent.vue', import.meta.url), 'utf8').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*\r?\n/gm, '')
-const create = new Function('ref', 'reactive', 'computed', 'watch', 'nextTick', 'onBeforeUnmount', 'onMounted', 'defineEmits', 'useRoute', 'api', 'helpers', 'sessionStorage', `const { MESSAGE_LIMIT, initialSuggestions, sanitizeMessages, sanitizeReply, buildCommercialUrl, waitForAssistantBubble, identityGreeting, identityContactQuestion, identityWelcome, parseVisitorName, parseVisitorContact } = helpers; ${script}; return { messages, loading, suggestions, currentMessage, sendMessage, resetChat, loadFromSession, scrollAreaRef, trackScroll, scrollToBottom, conversationToken, visitor, identify, identificationStep }`)
-const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
-function fixture(saved = null, wait = async () => {}, identified = true) {
+function fixture(path = '/links') {
   const requests = []
-  let unmount
-  const chat = create(ref, reactive, computed, () => {}, () => Promise.resolve(), callback => { unmount = callback }, () => {}, () => () => {}, () => ({ path: '/whatsapp-solucoes' }), { post: (url, payload, options) => { const response = deferred(); requests.push({ url, payload, options, ...response }); return response.promise } }, { ...helpers, ...identity, waitForAssistantBubble: wait }, { getItem: () => saved, setItem: () => {}, removeItem: () => {} })
-  if (identified) chat.conversationToken.value = 'q'.repeat(43)
-  return { chat, requests, unmount: () => unmount() }
+  const chat = useSiteAssistant({
+    post(url, payload, options) {
+      return new Promise((resolve, reject) => {
+        requests.push({ url, payload, options, resolve, reject })
+      })
+    }
+  }, path)
+  return { chat, requests }
 }
 
-test('keeps identified replies in order and avoids duplicate current input', async () => {
+function fillContact(chat, extra = {}) {
+  chat.askForContact()
+  Object.assign(chat.form, {
+    name: 'Visitante QA', contact: 'visitante@example.test', interest: 'Integrar meu sistema',
+    consent: true, ...extra
+  })
+}
+
+test('public FAQ covers the studios, wallet, services and AitoZap without an API call', () => {
   const { chat, requests } = fixture()
-  const first = chat.sendMessage('Quero criar um bot')
-  await chat.sendMessage('outro clique durante o envio')
-  assert.equal(requests.length, 1)
-  assert.equal(requests[0].payload.history.some(item => item.text === 'Quero criar um bot'), false)
-  requests[0].resolve({ data: { ia_replies: ['Editor visual.', 'Qual atendimento você quer automatizar?'], link: { label: 'Ver produto', url: '/whatsappbotbuilder' }, suggestions: ['Quero começar com pedidos'] } })
-  await first
-  const second = chat.sendMessage('Quero começar com pedidos')
-  assert.equal(requests[1].url, '/talk_site_bot')
-  assert.equal(requests[1].payload.page_path, '/whatsapp-solucoes')
-  assert.deepEqual(requests[1].payload.history.slice(-2).map(item => item.text), ['Editor visual.', 'Qual atendimento você quer automatizar?'])
-  requests[1].resolve({ data: { ia_replies: ['Vamos montar o fluxo de pedidos.'] } })
-  await second
-  assert.equal(chat.messages.value.at(-1).text, 'Vamos montar o fluxo de pedidos.')
-  assert.equal(chat.loading.value, false)
+  assert.deepEqual(chat.suggestions.value, [...assistantMenu])
+  for (const [message, url] of [
+    ['Quero criar vídeos', '/videostudio'], ['Quero um post para o feed', '/marketing-studio'],
+    ['Abrir o Chat', '/chat'], ['Quanto custa criar com IA?', '/aitotokens'],
+    ['Como montar um chatbot?', '/whatsapp-solucoes/teste-gratis'],
+    ['Posso enviar campanhas?', '/whatsapp-solucoes'], ['500 por semana', '/whatsapp-solucoes'],
+    ['AitoCodex', '/aito-codex'], ['Serviços', '/links-servicos'], ['Quem somos?', '/sobre'],
+    ['Projeto sob medida', '/sobre'], ['Reels', '/videostudio?tab=ferramentas']
+  ]) {
+    chat.sendMessage(message)
+    assert.equal(chat.messages.value.at(-1).link.url, url, message)
+  }
+  chat.sendMessage('Posso ter colaboradores no Desktop?')
+  assert.match(chat.messages.value.at(-1).text, /acesso é único/)
+  chat.sendMessage('Quanto custa?')
+  assert.match(chat.messages.value.at(-1).text, /mensal, semestral ou anual/)
+  assert.equal(requests.length, 0)
 })
 
-test('asks the name, then contact in chat and only then opens the identified conversation', async () => {
-  const { chat, requests } = fixture(null, async () => {}, false)
-  assert.match(chat.messages.value[0].text, /como você se chama/)
-  await chat.sendMessage('123')
-  assert.equal(chat.identificationStep.value, 'name')
-  await chat.sendMessage('Visitante de teste')
-  assert.match(chat.messages.value.at(-1).text, /Prazer, Visitante/)
-  await chat.sendMessage('contato inválido')
-  assert.equal(requests.length, 0)
-  assert.equal(chat.identificationStep.value, 'contact')
-  const pending = chat.sendMessage('visitor@example.test e (62) 99999-1234')
-  assert.equal(requests[0].url, '/site-assistant/start')
-  assert.equal(requests[0].payload.email, 'visitor@example.test')
-  assert.equal(requests[0].payload.phone, '62999991234')
-  assert.equal(requests[0].payload.name, 'Visitante de teste')
-  assert.equal(chat.conversationToken.value, '')
-  requests[0].resolve({ data: { conversationToken: 'v'.repeat(43), name: 'Visitante de teste' } })
+test('every visible choice has a scripted answer and can return to the menu', () => {
+  const options = new Set(assistantMenu)
+  for (const option of options) {
+    const reply = guidedAssistantReply(option)
+    assert.doesNotMatch(reply.text, /não tenho uma resposta/, option)
+    for (const next of reply.suggestions) options.add(next)
+  }
+  assert.deepEqual(guidedAssistantReply('Voltar ao início').suggestions, [...assistantMenu])
+})
+
+test('links and WhatsApp drafts never include arbitrary chat content or private contact fields', () => {
+  const { chat } = fixture()
+  chat.sendMessage('https://visitor.example.test/secret')
+  assert.equal(chat.messages.value.at(-1).link.url, '/links-servicos')
+  chat.sendMessage('Quero vídeos sobre secret')
+  fillContact(chat)
+  const url = new URL(chat.commercialUrl.value)
+  assert.equal(url.origin, 'https://wa.me')
+  assert.equal(url.pathname, '/5561982637685')
+  assert.match(url.searchParams.get('text'), /vídeo com IA/)
+  assert.doesNotMatch(url.searchParams.get('text'), /secret|Visitante|Integrar|example/)
+})
+
+test('the reviewed form is sent once with consent and without FAQ history', async () => {
+  for (const path of ['/links', '/sobre']) {
+    const { chat, requests } = fixture(path)
+    chat.sendMessage('Quero criar imagens')
+    chat.askForContact()
+    assert.match(chat.form.interest, /marketing com IA/)
+    fillContact(chat, { contact: 'visitante@example.test e (62) 99999-1234' })
+    const pending = chat.submitContact()
+    await chat.submitContact()
+    assert.equal(requests.length, 1)
+    const [request] = requests
+    assert.equal(request.url, '/site-assistant/start')
+    assert.deepEqual(request.payload, {
+      name: 'Visitante QA', email: 'visitante@example.test', phone: '62999991234', pagePath: path,
+      contactRequest: { interest: 'Integrar meu sistema', consent: true }
+    })
+    assert.equal(chat.contactSaved.value, false)
+    request.resolve({ data: { contactSaved: true } })
+    await pending
+    assert.equal(chat.contactSaved.value, true)
+    assert.equal(chat.formOpen.value, false)
+    assert.equal(chat.form.name, '')
+    assert.equal(chat.form.contact, '')
+    assert.equal(chat.form.consent, false)
+    assert.match(chat.messages.value.at(-1).text, /Recebemos seu pedido/)
+    chat.askForContact()
+    assert.equal(chat.formOpen.value, false)
+    chat.sendMessage('Como abrir o Chat?')
+    assert.equal(chat.messages.value.at(-1).link.url, '/chat')
+    assert.equal(requests.length, 1)
+  }
+})
+
+test('rejects invalid, incomplete and unconsented leads locally', async () => {
+  const { chat, requests } = fixture()
+  for (const invalid of [{ name: '123' }, { contact: 'telefone' }, { consent: false }, { interest: ' ' }, { interest: 'x'.repeat(MESSAGE_LIMIT + 1) }]) {
+    fillContact(chat, invalid)
+    await chat.submitContact()
+    assert.ok(chat.error.value)
+    assert.equal(requests.length, 0)
+  }
+})
+
+test('network failure leaves data editable and reset aborts late submissions', async () => {
+  const { chat, requests } = fixture()
+  fillContact(chat)
+  const pending = chat.submitContact()
+  requests[0].reject(new Error('offline'))
   await pending
-  assert.equal(chat.conversationToken.value, 'v'.repeat(43))
-  assert.match(chat.messages.value.at(-1).text, /Obrigado, Visitante/)
+  assert.equal(chat.contactSaved.value, false)
+  assert.equal(chat.form.contact, 'visitante@example.test')
+  assert.match(chat.error.value, /confirmar/)
+  const retry = chat.submitContact()
+  chat.resetChat()
+  assert.equal(requests[1].options.signal.aborted, true)
+  requests[1].resolve({ data: { contactSaved: true } })
+  await retry
+  assert.equal(chat.contactSaved.value, false)
+  assert.equal(chat.messages.value.length, 1)
+  assert.equal(chat.form.contact, '')
+})
+
+test('unsuccessful responses do not claim success and legacy servers only confirm contact', async () => {
+  const { chat, requests } = fixture()
+  fillContact(chat)
+  const pending = chat.submitContact()
+  requests[0].resolve({ data: {} })
+  await pending
+  assert.equal(chat.contactSaved.value, false)
+  const retry = chat.submitContact()
+  requests[1].resolve({ data: { conversationToken: 'v'.repeat(43) } })
+  await retry
+  assert.match(chat.messages.value.at(-1).text, /dados de contato/)
+  assert.doesNotMatch(chat.messages.value.at(-1).text, /Recebemos seu pedido/)
+})
+
+test('scripted chat bounds manual input and the transient message list', () => {
+  const { chat } = fixture()
+  for (let count = 0; count < 80; count++) chat.sendMessage('x'.repeat(2500))
+  assert.equal(chat.messages.value.at(-2).text.length, MESSAGE_LIMIT)
+  assert.ok(chat.messages.value.length <= 40)
+  chat.resetChat()
+  assert.equal(chat.messages.value.length, 1)
   assert.deepEqual(chat.suggestions.value, [...assistantMenu])
 })
 
-test('resetting during contact submission cancels identification and ignores the late session', async () => {
-  const { chat, requests } = fixture(null, async () => {}, false)
-  await chat.sendMessage('Maria')
-  const pending = chat.sendMessage('maria@example.test')
+test('distinguishes Aito IA, Codex and AitoZap installation and respects WhatsApp product context', () => {
+  const { chat } = fixture('/whatsapp-solucoes')
+  assert.ok(chat.suggestions.value.includes('Como testar o AitoZap?'))
+  chat.sendMessage('Quanto custa?')
+  assert.equal(chat.messages.value.at(-1).link.url, '/whatsapp-solucoes#planos')
+  chat.sendMessage('Como testar o AitoZap?')
+  assert.match(chat.messages.value.at(-1).text, /elegíveis/)
+  chat.sendMessage('Como instalar?')
+  assert.match(chat.messages.value.at(-1).text, /AitoKey/)
+  chat.sendMessage('Como instalar Aito IA no iPhone?')
+  assert.equal(chat.messages.value.at(-1).link.url, '/videostudio')
+  assert.match(chat.messages.value.at(-1).text, /Safari/)
+  chat.sendMessage('Instalar o AitoCodex')
+  assert.equal(chat.messages.value.at(-1).link.url, '/aito-codex')
+  assert.ok(guidedAssistantReply('Como instalar?').suggestions.includes('Instalar Aito IA'))
   chat.resetChat()
-  assert.equal(requests[0].options.signal.aborted, true)
-  requests[0].resolve({ data: { conversationToken: 'v'.repeat(43), name: 'Maria' } })
-  await pending
-  assert.equal(chat.conversationToken.value, '')
-  assert.equal(chat.identificationStep.value, 'name')
-  assert.equal(chat.messages.value.length, 1)
+  assert.ok(chat.suggestions.value.includes('Instalar o AitoZap'))
 })
 
-test('offers only Desktop for WhatsApp, including former source requests', () => {
-  assert.equal(helpers.initialSuggestions.length, 4)
-  const comparison = guidedAssistantReply('Soluções para WhatsApp')
-  assert.deepEqual(comparison.suggestions.slice(0, 2), ['Comprar executável Desktop', 'Conhecer o BotBuilder'])
-  assert.match(comparison.ia_replies.join(' '), /API oficial da Meta/)
-  const source = guidedAssistantReply('Comprar código-fonte')
-  assert.equal(source.link.url, '/whatsapp-solucoes')
-  assert.match(source.ia_replies.join(' '), /Desktop/)
-  const monthly = guidedAssistantReply('Usar mensal')
-  const url = new URL(monthly.link.url)
-  assert.equal(url.pathname, '/5561982637685')
-  assert.match(url.searchParams.get('text'), /Implantação e orientação de compra/)
-  assert.equal(guidedAssistantReply('Comprar pelo site', [{ from: 'user', text: 'WhatsApp BotBuilder' }]).link.url, '/whatsapp-solucoes')
-  assert.deepEqual(guidedAssistantReply('Voltar ao início').suggestions, [...assistantMenu])
-  assert.equal(helpers.sanitizeReply({ ia_replies: ['Olá'], suggestions: assistantMenu }).suggestions.length, 4)
-})
-
-test('delivers bubbles one at a time and clearing cancels the pending turn', async () => {
-  const waits = []
-  const { chat, requests } = fixture(null, signal => {
-    const pending = deferred()
-    signal.addEventListener('abort', () => pending.reject(new Error('cancelled')), { once: true })
-    waits.push(pending)
-    return pending.promise
-  })
-  const turn = chat.sendMessage('Soluções para WhatsApp')
-  assert.equal(requests.length, 1)
-  requests[0].resolve({ data: { ia_replies: ['Primeiro balão', 'Segundo balão'] } })
-  await new Promise(resolve => setImmediate(resolve))
-  assert.equal(chat.messages.value.length, 2)
-  assert.equal(chat.loading.value, true)
-  waits[0].resolve()
-  await Promise.resolve(); await Promise.resolve()
-  assert.equal(chat.messages.value.length, 3)
-  assert.equal(waits.length, 2)
-  chat.resetChat()
-  await turn
-  assert.equal(chat.messages.value.length, 1)
-  assert.equal(chat.loading.value, false)
-  assert.deepEqual(chat.suggestions.value, [])
-})
-
-test('native scroll follows new messages only while the visitor stays at the bottom', () => {
-  const { chat } = fixture()
-  const area = { scrollTop: 0, scrollHeight: 1200, clientHeight: 400 }
-  chat.scrollAreaRef.value = area
-  chat.scrollToBottom()
-  assert.equal(area.scrollTop, 1200)
-  area.scrollTop = 100
-  chat.trackScroll(); chat.scrollToBottom()
-  assert.equal(area.scrollTop, 100)
-  area.scrollTop = 800
-  chat.trackScroll(); chat.scrollToBottom()
-  assert.equal(area.scrollTop, 1200)
-})
-
-test('bubble delay is cancellable when the assistant closes', async () => {
-  const controller = new AbortController()
-  const pending = waitForAssistantBubble(controller.signal, 'Mensagem', 1)
-  controller.abort()
-  await assert.rejects(pending, /cancelada/)
-})
-
-test('recovers network errors with useful guidance and cancels updates after closing', async () => {
-  const { chat, requests, unmount } = fixture()
-  const first = chat.sendMessage('Quero fazer campanhas')
-  requests[0].reject(new Error('offline')); await first
-  assert.equal(chat.messages.value.at(-1).link, null)
-  assert.match(chat.messages.value.at(-1).text, /conexão/)
-  assert.equal(chat.loading.value, false)
-  const pending = chat.sendMessage('Quero saber mais')
-  const count = chat.messages.value.length
-  unmount()
-  assert.equal(requests[1].options.signal.aborted, true)
-  requests[1].resolve({ data: { ia_replies: ['Resposta tardia'] } }); await pending
-  assert.equal(chat.messages.value.length, count)
-})
-
-test('starts a new conversation and rejects unsafe cached links without losing valid text', () => {
-  const { chat } = fixture(JSON.stringify({ messages: [{ from: 'ia', text: 'Mensagem anterior', link: { url: 'javascript:alert(1)' } }], suggestions: ['Continuar'] }))
-  chat.loadFromSession()
-  assert.equal(chat.messages.value[0].link, null)
-  assert.equal(chat.messages.value[0].text, 'Mensagem anterior')
-  chat.resetChat()
-  assert.equal(chat.messages.value.length, 1)
-  assert.match(chat.messages.value[0].text, /como você se chama/)
-  assert.equal(chat.conversationToken.value, '')
-  assert.deepEqual(chat.suggestions.value, [])
+test('notification lab gives device-specific test help and distinguishes real campaigns', () => {
+  for (const path of ['/gn', '/generate-notifications']) {
+    const { chat, requests } = fixture(path)
+    assert.ok(chat.suggestions.value.includes('Testar no celular'))
+    chat.sendMessage('Testar no celular')
+    assert.match(chat.messages.value.at(-1).text, /só para este navegador/)
+    chat.sendMessage('Como instalar?')
+    assert.match(chat.messages.value.at(-1).text, /Notification Lab/)
+    chat.sendMessage('Salvar template de teste')
+    assert.match(chat.messages.value.at(-1).text, /três espaços/)
+    chat.sendMessage('Campanhas no WhatsApp')
+    assert.match(chat.messages.value.at(-1).text, /API oficial/)
+    assert.equal(requests.length, 0)
+  }
 })

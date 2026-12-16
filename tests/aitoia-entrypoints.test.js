@@ -3,8 +3,9 @@ import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import routes from '../src/router/routes.js'
+import { siteEntryRedirect } from '../src/router/siteEntry.js'
 import { siteManifest } from '../src/services/siteManifest.js'
-import { installPlatform, isInstalledAito, offersAitoInstall } from '../src/services/aitoInstall.js'
+import { AITO_INSTALL_PATH, installPlatform, isInstalledAito, offersAitoInstall } from '../src/services/aitoInstall.js'
 import { codexInstallerFilename, codexInstallerPath, codexInstallerUrl, codexInstallerVersion, codexOfficialUrl, codexOfferDelay, codexOfferInterval, offersCodex } from '../src/services/aitoCodexInstall.js'
 import { requestsVideoGeneration, readVideoDraft, saveVideoDraft, clearVideoDraft } from '../src/services/aitoiaVideoDraft.js'
 import { loadMarketingReferenceUrl } from '../src/services/aitoiaMarketingLocal.js'
@@ -16,6 +17,7 @@ test('public, client and admin routes advertise distinct app installations', asy
   assert.notEqual(aito.id, notify.id)
   assert.notEqual(aito.scope, notify.scope)
   assert.equal(aito.start_url, '/videostudio')
+  assert.equal(AITO_INSTALL_PATH, aito.start_url)
   assert.equal(aito.id, '/aitoia')
   assert.equal(siteManifest({ path: '/app' }).title, 'Aito IA')
   assert.equal(siteManifest({ path: '/whatsapp-solucoes' }).title, 'Aito IA')
@@ -23,9 +25,10 @@ test('public, client and admin routes advertise distinct app installations', asy
   assert.equal(siteManifest({ path: '/generate-notifications' }).title, 'Notification Lab')
 })
 
-test('the public home and video studio have distinct routes and historical destinations still work', () => {
+test('the root aliases video while the company hub and service catalog have distinct routes', () => {
   const router = createRouter({ history: createMemoryHistory(), routes })
-  assert.equal(router.resolve('/').name, 'aito-home')
+  assert.equal(router.resolve('/').name, 'aito-ia-video-studio')
+  assert.equal(router.resolve('/').matched[0].aliasOf, router.resolve('/videostudio').matched[0])
   assert.equal(router.resolve('/chat').name, 'aito-ia')
   assert.equal(router.resolve('/ia').name, 'aito-ia')
   assert.equal(router.resolve('/afiliados').name, 'affiliate-landing')
@@ -33,7 +36,8 @@ test('the public home and video studio have distinct routes and historical desti
   assert.equal(router.resolve('/aitoia?auth=register').query.auth, 'register')
   assert.equal(router.resolve('/sobre').name, 'landing-3d')
   assert.equal(router.resolve('/quem-somos').name, 'landing-3d')
-  assert.equal(router.resolve('/links').name, 'bio-links')
+  assert.equal(router.resolve('/links').name, 'aito-home')
+  assert.equal(router.resolve('/links-servicos').name, 'bio-links')
   assert.equal(router.resolve('/aito-codex').name, 'aito-codex-product')
   assert.equal(router.resolve('/estudio-de-video').name, 'aito-ia-video-studio')
   assert.equal(router.resolve('/videostudio').name, 'aito-ia-video-studio')
@@ -51,6 +55,38 @@ test('the public home and video studio have distinct routes and historical desti
     }
   }
   assert.equal(router.resolve({ name: 'aito-ia' }).href, '/chat')
+})
+
+test('only the corporate root redirects to the hub, retaining campaign data and older deep links', async () => {
+  const entryRoutes = routes
+    .filter(route => ['aito-ia-video-studio', 'aito-home', 'bio-links', 'landing-3d', 'google-auth-callback'].includes(route.name))
+    .map(route => ({ ...route, component: {} }))
+  const visit = async (host, path) => {
+    const router = createRouter({ history: createMemoryHistory(), routes: entryRoutes })
+    router.beforeEach(to => siteEntryRedirect(to, host))
+    await router.push(path)
+    return router.currentRoute.value.fullPath
+  }
+  const tracking = '?utm_source=bio&ref=123#redes-sociais'
+  for (const host of ['aitosoftwares.com', 'www.aitosoftwares.com']) {
+    assert.equal(await visit(host, '/' + tracking), '/links' + tracking)
+    assert.equal(await visit(host, '/?tab=ferramentas&ferramenta=gifs'), '/videostudio?tab=ferramentas&ferramenta=gifs')
+    assert.equal(await visit(host, '/?auth'), '/videostudio?auth')
+    assert.equal(await visit(host, '/links?tab=ferramentas&ferramenta=gifs'), '/videostudio?tab=ferramentas&ferramenta=gifs')
+    assert.equal(await visit(host, '/links?auth=login'), '/videostudio?auth=login')
+    assert.equal(await visit(host, '/links?draft=1'), '/videostudio?draft=1')
+    assert.equal(await visit(host, '/links#cases'), '/sobre#cases')
+  }
+  for (const host of ['aitoia.app', 'www.aitoia.app', 'localhost', 'aitosoftwares.com.example']) {
+    assert.equal(await visit(host, '/' + tracking), '/' + tracking)
+    assert.equal(await visit(host, '/?auth=login'), '/?auth=login')
+  }
+  for (const host of ['aitosoftwares.com', 'aitoia.app']) {
+    assert.equal(await visit(host, '/#contato'), '/sobre#contato')
+    for (const path of ['/links', '/links-servicos', '/videostudio', '/auth/google/callback?code=demo']) {
+      assert.equal(await visit(host, path), path)
+    }
+  }
 })
 
 test('the app installation offer adapts to the current device', () => {

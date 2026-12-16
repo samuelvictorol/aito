@@ -8,7 +8,8 @@ test('Liquid Glass scopes workspace, admin and public pages without changing exc
   }
   assert.deepEqual(liquidGlassScope({ name: 'admin-login', path: '/admin/login' }), { scope: 'admin', tone: 'dark' })
   assert.deepEqual(liquidGlassScope({ name: 'admin-panel', path: '/admin' }), { scope: 'admin', tone: 'dark' })
-  assert.deepEqual(liquidGlassScope({ name: 'bio-links', path: '/links' }), { scope: 'public', tone: 'dark' })
+  assert.deepEqual(liquidGlassScope({ name: 'aito-home', path: '/links' }), { scope: 'public', tone: 'dark' })
+  assert.deepEqual(liquidGlassScope({ name: 'bio-links', path: '/links-servicos' }), { scope: 'public', tone: 'dark' })
   assert.deepEqual(liquidGlassScope({ name: 'aito-tokens-product' }), { scope: 'public', tone: 'light' })
   for (const path of ['/sobre', '/quem-somos/', '/admin/comunicacao', '/admin/comunicacao/sistema', '/admin/comunicacao/contatos', '/comunicacao/app/', '/d/desktop/convite']) {
     assert.equal(liquidGlassScope({ path }), null, path)

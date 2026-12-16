@@ -1,56 +1,103 @@
-import { assistantMenu, assistantCommercialUrl, guidedAssistantReply } from './siteAssistantFlow.js'
-export const MESSAGE_LIMIT = 1200
-export const initialSuggestions = assistantMenu
-export const initialMessage = () => ({ from: 'ia', text: 'Olá! Sou o assistente da AITO. Ajudo você a encontrar a solução para sua operação: sistemas sob medida, automações, bots, IA no WhatsApp ou campanhas com o AitoZap. O que você quer resolver?', link: null })
+import { computed, reactive, ref } from 'vue'
+import { assistantEntry, assistantCommercialUrl, guidedAssistantReply } from './siteAssistantFlow.js'
+import { parseVisitorName, parseVisitorContact } from './siteAssistantIdentity.js'
 
-export function safeAssistantLink(link) {
-  if (!link || typeof link.url !== 'string') return null
-  try {
-    const url = new URL(link.url, 'https://aitosoftwares.com')
-    const allowed = url.protocol === 'https:' && !url.username && !url.password && !url.port && (
-      url.origin === 'https://aitosoftwares.com' && ['/whatsappbotbuilder', '/whatsapp-solucoes', '/whatsapp-solucoes/teste-gratis'].includes(url.pathname) ||
-      url.origin === 'https://notify-flow.onrender.com' && url.pathname === '/' ||
-      url.origin === 'https://wa.me' && url.pathname === '/5561982637685'
-    )
-    if (!allowed || /[\u0000-\u0020]/.test(link.url) || link.url.startsWith('//')) return null
-    return { url: url.origin === 'https://aitosoftwares.com' ? (['/whatsapp-solucoes/teste-gratis'].includes(url.pathname) ? url.pathname : '/whatsapp-solucoes') : url.origin === 'https://notify-flow.onrender.com' ? '/whatsapp-solucoes/teste-gratis' : url.href, label: typeof link.label === 'string' ? link.label.slice(0, 80) : 'Conhecer solução' }
-  } catch { return null }
-}
+export const MESSAGE_LIMIT = 600
 
-export function sanitizeMessages(messages) {
-  return (Array.isArray(messages) ? messages : []).filter(message => message && ['ia', 'user'].includes(message.from) && typeof message.text === 'string' && message.text.trim()).slice(-60).map(message => ({ from: message.from, text: message.text.slice(0, MESSAGE_LIMIT), link: message.from === 'ia' ? safeAssistantLink(message.link) : null }))
-}
+const emptyForm = () => ({ name: '', contact: '', interest: '', consent: false })
 
-export function sanitizeReply(data) {
-  const replies = (Array.isArray(data?.ia_replies) ? data.ia_replies : []).filter(reply => typeof reply === 'string' && reply.trim()).slice(0, 3).map(reply => reply.trim().slice(0, MESSAGE_LIMIT))
-  if (!replies.length) throw new Error('Resposta vazia do assistente')
-  const suggestions = (Array.isArray(data?.suggestions) ? data.suggestions : []).filter(item => typeof item === 'string' && item.trim()).slice(0, 4).map(item => item.trim().slice(0, 100))
-  return { replies, suggestions, link: safeAssistantLink(data.link) }
-}
+export function useSiteAssistant(api, pagePath) {
+  const entry = assistantEntry(pagePath)
+  const messages = ref([{ from: 'ia', text: entry.text }])
+  const suggestions = ref(entry.suggestions)
+  const topic = ref(entry.topic)
+  const commercialUrl = computed(() => assistantCommercialUrl(topic.value))
+  const currentMessage = ref('')
+  const form = reactive(emptyForm())
+  const formOpen = ref(false)
+  const contactSaved = ref(false)
+  const loading = ref(false)
+  const error = ref('')
+  let request
 
-export function buildCommercialUrl(messages) {
-  return assistantCommercialUrl(sanitizeMessages(messages))
-}
-
-export function offlineReply(text, history = []) {
-  const guided = guidedAssistantReply(text, history)
-  if (guided) return sanitizeReply(guided)
-  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  const current = normalize(text)
-  const humanFeature = /transfer|encaminh|passar|bot.*humano|humano.*bot|assumir|assume/.test(current) && /atendent|human|equipe|pessoa/.test(current)
-  if (!humanFeature && /(?:falar|conversar) (?:com|para)|entrar em contato|contato (?:comercial|da equipe)|quero (?:contratar|pedir um orcamento)|^(?:especialista|atendente|humano|equipe)[?!.]?$/.test(current)) return {
-    replies: ['A conexão com o assistente oscilou. Você pode falar diretamente com a equipe AITO pelo botão abaixo. O WhatsApp abre com um resumo para você revisar antes de enviar.'],
-    link: { label: 'Conversar com a equipe AITO', url: buildCommercialUrl([...history, { from: 'user', text }]) },
-    suggestions: [...initialSuggestions]
+  // Keep FAQ questions local. Only the reviewed contact form can leave this component.
+  function sendMessage(preset = '') {
+    const message = (preset || currentMessage.value).trim().slice(0, MESSAGE_LIMIT)
+    if (!message || formOpen.value) return
+    const reply = guidedAssistantReply(message, topic.value, pagePath)
+    messages.value = [...messages.value.slice(-38), { from: 'user', text: message }, { from: 'ia', text: reply.text, link: reply.link }]
+    topic.value = reply.topic
+    suggestions.value = reply.suggestions
+    currentMessage.value = ''
   }
-  const hasTopic = value => /notify|dispar|campanh|massa|notific|whatsapp|\bwpp\b|bot|\bia\b|sistema|integr|automat|\bcrm\b|nuvem|cloud/.test(value)
-  const context = hasTopic(current) ? current : sanitizeMessages(history).filter(message => message.from === 'user').reverse().map(message => normalize(message.text)).find(hasTopic) || current
-  const campaign = !humanFeature && /notify|dispar|campanh|massa|notific/.test(context)
-  const whatsapp = humanFeature || /whatsapp|\bwpp\b|bot|\bia\b/.test(context)
-  const detail = campaign ? 'O AitoZap organiza notificações em massa pelo WhatsApp com API oficial da Meta, e-mail via Gmail e Telegram. O Desktop inclui o aplicativo pronto com licença mensal, semestral ou anual e créditos AitoTokens para os agentes.' : whatsapp ? 'O AitoZap combina atendimento com fluxos visuais e IA, campanhas pela API oficial e painel de equipe. Escolha o Desktop pronto com licença mensal, semestral ou anual.' : 'A AITO desenvolve sistemas sob medida e integrações para automatizar processos. Você pode continuar explicando seu cenário ou falar com nossa equipe.'
+
+  function askForContact() {
+    if (contactSaved.value || formOpen.value) return
+    const previousQuestion = [...messages.value].reverse().find(message => message.from === 'user')?.text
+    form.interest = currentMessage.value.trim() || (topic.value ? 'Tenho interesse em ' + topic.value + '.' : previousQuestion || '')
+    formOpen.value = true
+  }
+
+  function closeForm() {
+    request?.abort()
+    request = null
+    formOpen.value = loading.value = false
+    error.value = ''
+    Object.assign(form, emptyForm())
+  }
+
+  async function submitContact() {
+    if (!formOpen.value || loading.value) return
+    const name = parseVisitorName(form.name)
+    const contact = parseVisitorContact(form.contact)
+    const interest = form.interest.trim()
+    error.value = ''
+    if (!name) error.value = 'Confira seu nome.'
+    else if (!contact) error.value = 'Informe um e-mail válido ou telefone com DDD.'
+    else if (!interest || interest.length > MESSAGE_LIMIT) error.value = 'Descreva o que você precisa em até 600 caracteres.'
+    else if (form.consent !== true) error.value = 'Autorize o contato para enviar seu pedido.'
+    if (error.value) return
+    loading.value = true
+    const controller = new AbortController()
+    request = controller
+    try {
+      const { data } = await api.post('/site-assistant/start', {
+        name, ...contact, pagePath, contactRequest: { interest, consent: true }
+      }, { timeout: 14000, signal: controller.signal })
+      if (controller.signal.aborted) return
+      // During rollout an older server may save just the contact and return its legacy session.
+      const legacy = /^[\w-]{43}$/.test(data?.conversationToken || '')
+      if (data?.contactSaved !== true && !legacy) throw new Error('Contact not saved')
+      messages.value.push({ from: 'ia', text: legacy
+        ? 'Recebemos seus dados de contato. Para compartilhar os detalhes do pedido agora, fale conosco pelo WhatsApp.'
+        : 'Recebemos seu pedido! A equipe pode retornar pelo contato que você informou. Se quiser, continue tirando dúvidas por aqui.' })
+      contactSaved.value = true
+      closeForm()
+      currentMessage.value = ''
+    } catch (e) {
+      if (controller.signal.aborted) return
+      error.value = e.response?.status === 429
+        ? 'Aguarde alguns minutos antes de tentar novamente ou fale conosco pelo WhatsApp.'
+        : 'Não foi possível confirmar seu pedido. Confira os dados e tente novamente ou fale conosco pelo WhatsApp.'
+    } finally {
+      if (request === controller) {
+        loading.value = false
+        request = null
+      }
+    }
+  }
+
+  function resetChat() {
+    closeForm()
+    messages.value = [{ from: 'ia', text: entry.text }]
+    suggestions.value = entry.suggestions
+    topic.value = entry.topic
+    currentMessage.value = ''
+    contactSaved.value = false
+  }
+
   return {
-    replies: [`A conexão com o assistente oscilou. ${detail}`],
-    link: campaign ? { label: 'Conhecer o AitoZap', url: '/whatsapp-solucoes' } : whatsapp ? { label: 'Conhecer o AitoZap', url: '/whatsapp-solucoes' } : { label: 'Conversar com a equipe AITO', url: buildCommercialUrl([...history, { from: 'user', text }]) },
-    suggestions: ['Quero criar um bot no WhatsApp', 'Quero fazer disparos em massa', 'Quero falar com um especialista']
+    messages, suggestions, currentMessage, commercialUrl, form, formOpen, contactSaved, loading, error,
+    sendMessage, askForContact, closeForm, submitContact, resetChat
   }
 }

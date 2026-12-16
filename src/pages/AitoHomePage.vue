@@ -1,155 +1,69 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { aitoHomeCards } from 'src/data/aitoHome.js'
+import { useFloatingShortcut } from 'src/composables/useFloatingShortcut'
+import AitoHomeAccount from 'components/AitoHomeAccount.vue'
+import SiteAssistantFloat from 'components/SiteAssistantFloat.vue'
 
-const home = ref(null)
-const tokenLink = ref(null)
 const helpCard = ref(null)
 const fullscreenCard = ref(null)
-const position = ref(null)
-const dragging = ref(false)
-const tokenStyle = computed(() => position.value && { left: `${position.value.x}px`, top: `${position.value.y}px` })
+const { trigger, position, dragging, activate, listeners } = useFloatingShortcut()
 const imageUrl = card => `/home-banners/${card.id}.webp`
-const arrows = { ArrowUp: [0, -16], ArrowDown: [0, 16], ArrowLeft: [-16, 0], ArrowRight: [16, 0] }
-let scenes = []
-let motion
-let frame = 0
-let gesture
-let skipClick = false
 
-function positionToken(x, y) {
-  const rect = tokenLink.value?.getBoundingClientRect()
-  if (!rect) return
-  const margin = 8
-  position.value = {
-    x: Math.max(margin, Math.min(x, window.innerWidth - rect.width - margin)),
-    y: Math.max(margin, Math.min(y, window.innerHeight - rect.height - margin)),
-  }
+function showContact() {
+  const footer = document.getElementById('redes-sociais')
+  footer?.focus({ preventScroll: true })
+  footer?.scrollIntoView({ block: 'end', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
 }
-
-function startDrag(event) {
-  if (!event.isPrimary || event.button !== 0) return
-  const { left, top } = event.currentTarget.getBoundingClientRect()
-  gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, left, top }
-  skipClick = false
-}
-
-function moveDrag(event) {
-  if (gesture?.id !== event.pointerId) return
-  const x = event.clientX - gesture.x
-  const y = event.clientY - gesture.y
-  if (!dragging.value && Math.hypot(x, y) < 7) return
-  if (!dragging.value) {
-    event.currentTarget.setPointerCapture(event.pointerId)
-    dragging.value = true
-  }
-  positionToken(gesture.left + x, gesture.top + y)
-}
-
-function stopDrag(event) {
-  if (gesture?.id !== event.pointerId) return
-  skipClick = dragging.value
-  dragging.value = false
-  gesture = null
-}
-
-function followToken(event, navigate) {
-  if (event.detail !== 0 && skipClick) {
-    skipClick = false
-    event.preventDefault()
-    return
-  }
-  navigate(event)
-}
-
-function moveWithKeyboard(event) {
-  const arrow = arrows[event.key]
-  if (!arrow) return
-  event.preventDefault()
-  const { left, top } = event.currentTarget.getBoundingClientRect()
-  positionToken(left + arrow[0], top + arrow[1])
-}
-
-function updateParallax() {
-  frame = 0
-  const height = window.innerHeight
-  const offsets = scenes.map(scene => {
-    if (motion.matches) return 0
-    const bounds = scene.getBoundingClientRect()
-    const distance = (bounds.top + bounds.height / 2 - height / 2) / height
-    return Math.max(-16, Math.min(16, distance * -26))
-  })
-  scenes.forEach((scene, index) => scene.style.setProperty('--home-offset', `${offsets[index]}px`))
-}
-
-function requestParallax() {
-  if (!frame) frame = window.requestAnimationFrame(updateParallax)
-}
-
-function handleResize() {
-  if (position.value) positionToken(position.value.x, position.value.y)
-  requestParallax()
-}
-
-onMounted(() => {
-  scenes = Array.from(home.value.querySelectorAll('.home-card__art'))
-  motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  motion.addEventListener('change', requestParallax)
-  window.addEventListener('scroll', requestParallax, { passive: true })
-  window.addEventListener('resize', handleResize)
-  requestParallax()
-})
-
-onBeforeUnmount(() => {
-  window.cancelAnimationFrame(frame)
-  window.removeEventListener('scroll', requestParallax)
-  window.removeEventListener('resize', handleResize)
-  motion?.removeEventListener('change', requestParallax)
-})
 </script>
 
 <template>
-  <main ref="home" class="aito-home" aria-label="AitoSoftwares">
-    <section v-for="(card, index) in aitoHomeCards" :key="card.id" class="home-card"
-      :class="`home-card--${card.id}`" :aria-labelledby="`${card.id}-title`">
-      <div class="home-card__content">
-        <header class="home-card__header">
-          <div>
-            <component :is="index === 0 ? 'h1' : 'h2'" :id="`${card.id}-title`" class="home-card__title">
-              <q-icon :name="card.icon" aria-hidden="true" /> {{ card.title }}
-            </component>
-            <ul class="home-card__badges" :aria-label="`Recursos de ${card.title}`">
-              <li v-for="badge in card.badges" :key="badge">{{ badge }}</li>
-            </ul>
-          </div>
-          <div class="home-card__tools">
-            <q-btn unelevated round icon="mdi-help-circle-outline" :aria-label="`Sobre ${card.title}`" @click="helpCard = card">
-              <q-tooltip>Sobre {{ card.title }}</q-tooltip>
-            </q-btn>
-            <q-btn unelevated round icon="mdi-fullscreen" :aria-label="`Ver imagem de ${card.title} em tela cheia`" @click="fullscreenCard = card">
-              <q-tooltip>Ver imagem em tela cheia</q-tooltip>
-            </q-btn>
-          </div>
-        </header>
-        <div class="home-card__art">
-          <img :src="imageUrl(card)" :alt="card.imageAlt" :loading="index === 0 ? 'eager' : 'lazy'"
-            :fetchpriority="index === 0 ? 'high' : 'auto'" width="2172" height="724" decoding="async" />
+  <main id="vitrine" class="aito-home" aria-labelledby="home-brand" tabindex="-1">
+    <header class="home-bar">
+      <h1 id="home-brand"><img src="/aito-logo-restored.png" alt="" width="52" height="52" /><span>Aito<span>Softwares</span></span></h1>
+      <AitoHomeAccount class="home-login" />
+    </header>
+
+    <section class="home-grid" aria-label="Explore a AitoSoftwares">
+      <article v-for="card in aitoHomeCards" :key="card.id" class="home-card"
+        :class="`home-card--${card.id}`" :aria-labelledby="`${card.id}-title`">
+        <h2 :id="`${card.id}-title`" class="home-card__title">
+          <q-icon :name="card.icon" aria-hidden="true" /> {{ card.title }}
+        </h2>
+        <div class="home-card__tools">
+          <q-btn flat round dense icon="mdi-help-circle-outline" :aria-label="`Sobre ${card.title}`" @click="helpCard = card">
+            <q-tooltip>Sobre {{ card.title }}</q-tooltip>
+          </q-btn>
+          <q-btn flat round dense icon="mdi-fullscreen" :aria-label="`Ver imagem de ${card.title} em tela cheia`" @click="fullscreenCard = card">
+            <q-tooltip>Ver imagem em tela cheia</q-tooltip>
+          </q-btn>
         </div>
+        <div class="home-card__art">
+          <img :src="imageUrl(card)" :alt="card.imageAlt" width="2172" height="724" decoding="async" />
+        </div>
+        <ul class="home-card__badges" :aria-label="`Recursos de ${card.title}`">
+          <li v-for="badge in card.badges" :key="badge">{{ badge }}</li>
+        </ul>
         <RouterLink class="home-card__go" :to="card.path" :aria-label="`Ir para ${card.title}`">
           Ir <q-icon name="mdi-arrow-right" aria-hidden="true" />
         </RouterLink>
-      </div>
+      </article>
     </section>
 
+    <div class="home-edge">
+      <a href="#redes-sociais" class="home-contact" @click.prevent="showContact">
+        Redes e contato <q-icon name="mdi-chevron-down" aria-hidden="true" />
+      </a>
+    </div>
     <RouterLink to="/aitotokens" custom v-slot="{ href, navigate }">
-      <a ref="tokenLink" class="home-tokens" :class="{ 'home-tokens--dragging': dragging, 'home-tokens--moved': position }"
-        :style="tokenStyle" :href="href" aria-label="Conhecer ou recarregar AitoTokens" draggable="false"
-        @click="followToken($event, navigate)" @dragstart.prevent @pointerdown="startDrag" @pointermove="moveDrag"
-        @pointerup="stopDrag" @pointercancel="stopDrag" @lostpointercapture="stopDrag" @keydown="moveWithKeyboard">
+      <a ref="trigger" class="home-tokens" :class="{ 'home-tokens--dragging': dragging }"
+        :style="position" :href="href" aria-label="Conhecer ou recarregar AitoTokens" draggable="false"
+        v-on="listeners" @click="activate($event, navigate)" @dragstart.prevent>
         <img src="/aitotokens.svg" alt="" width="34" height="34" draggable="false" />
-        <q-tooltip>AitoTokens · arraste para mover</q-tooltip>
+        <q-tooltip v-if="!dragging">AitoTokens · arraste para mover</q-tooltip>
       </a>
     </RouterLink>
+    <SiteAssistantFloat />
 
     <q-dialog :model-value="!!helpCard" aria-labelledby="home-help-title" @hide="helpCard = null">
       <q-card v-if="helpCard" class="home-dialog home-dialog--help">
@@ -159,7 +73,7 @@ onBeforeUnmount(() => {
         </q-card-section>
         <q-card-section><p>{{ helpCard.help }}</p></q-card-section>
         <q-card-actions align="right">
-          <q-btn v-close-popup flat no-caps label="Ir" icon-right="mdi-arrow-right" :to="helpCard.path" :aria-label="`Ir para ${helpCard.title}`" />
+          <q-btn v-close-popup unelevated no-caps label="Ir" icon-right="mdi-arrow-right" :to="helpCard.path" :aria-label="`Ir para ${helpCard.title}`" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -178,153 +92,269 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .aito-home {
-  color: #f2f7fa;
-  background: #060c12;
+  --gutter: clamp(18px, 3.3vw, 80px);
+  --gap: clamp(12px, 2vmin, 24px);
+  --bar: clamp(60px, 8.6vh, 90px);
+  --assistant-size: clamp(44px, 6.1vmin, 58px);
+  --assistant-bottom: max(10px, env(safe-area-inset-bottom));
+  --assistant-right: max(var(--gutter), env(safe-area-inset-right));
+  display: grid;
+  grid-template-rows: calc(var(--bar) + env(safe-area-inset-top)) minmax(0, 1fr) calc(var(--assistant-size) + 2 * var(--assistant-bottom));
+  height: 100vh;
+  height: 100dvh;
+  min-height: 440px;
+  padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left));
+  color: #f6fbff;
+  background:
+    radial-gradient(ellipse at 5% 0%, #10404294, transparent 42%),
+    radial-gradient(ellipse at 94% 46%, #083831a1, transparent 54%),
+    linear-gradient(150deg, #09151c, #050b12 54%, #081517);
+  outline: none;
+}
+.home-bar, .home-edge, .home-contact, .home-card__title, .home-card__tools, .home-card__go, #home-brand {
+  display: flex;
+  align-items: center;
+}
+.home-bar { padding-top: env(safe-area-inset-top); }
+#home-brand {
+  margin: 0;
+  font-size: clamp(21px, 2vw, 32px);
+  font-weight: 780;
+  line-height: 1;
+  letter-spacing: -.055em;
+  gap: 6px;
+}
+#home-brand img { width: 1.85em; height: 1.85em; margin-left: -.22em; }
+#home-brand span span { font-weight: 550; color: #88f2e2; }
+.home-login {
+  position: fixed;
+  right: var(--assistant-right);
+  top: calc(env(safe-area-inset-top) + var(--bar) / 2);
+  transform: translateY(-50%);
+  z-index: 40;
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
 }
 .home-card {
-  --rgb: 94 210 255;
-  --accent: #b1eeff;
-  --base: #0c1931;
-  --art-focus: center;
-  position: relative;
-  display: grid;
-  align-items: center;
-  min-height: 100vh;
-  min-height: 100svh;
-  padding: clamp(24px, 4.6vmin, 66px) clamp(16px, 5vw, 104px);
-  border-bottom: 1px solid rgb(var(--rgb) / .22);
-  overflow: clip;
-  background:
-    radial-gradient(ellipse at 2% 6%, rgb(var(--rgb) / .16), transparent 46%),
-    radial-gradient(ellipse at 100% 95%, rgb(var(--rgb) / .14), transparent 47%),
-    linear-gradient(145deg, var(--base), #060b11 64%);
-}
-.home-card--whatsapp { --rgb: 73 244 186; --accent: #a9f7d7; --base: #0b2823; }
-.home-card--quem-somos { --rgb: 163 155 251; --accent: #e0d7ff; --base: #1e1832; --art-focus: 35% center; }
-.home-card--servicos { --rgb: 250 194 101; --accent: #ffe1a8; --base: #2b2019; --art-focus: 77% center; }
-.home-card__content {
-  width: min(100%, 1940px);
-  display: grid;
-  gap: clamp(16px, 2.8vmin, 36px);
-  margin-inline: auto;
-}
-.home-card__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-.home-card__title {
-  display: flex;
-  align-items: center;
-  gap: .22em;
-  margin: 0;
-  font-size: clamp(2rem, 5.4vw, 6.8rem);
-  line-height: 1;
-  font-weight: 820;
-  letter-spacing: -.055em;
-  text-wrap: balance;
-}
-.home-card__title .q-icon { flex: none; font-size: .6em; color: var(--accent); }
-.home-card__badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin: 13px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.home-card__badges li {
-  padding: 4px 11px;
-  border: 1px solid rgb(var(--rgb) / .36);
-  border-radius: 100px;
-  background: rgb(var(--rgb) / .115);
-  color: var(--accent);
-  font-size: .82rem;
-  font-weight: 650;
-}
-.home-card__tools { display: flex; flex: none; gap: 6px; }
-.home-card__tools .q-btn {
-  min-width: 44px;
-  min-height: 44px;
-  border: 1px solid rgb(var(--rgb) / .32);
-  background: rgb(var(--rgb) / .09);
-  color: var(--accent);
-}
-.home-card__art {
+  --rgb: 105 198 255;
+  --accent: #93daff;
+  --inset: clamp(12px, 1.6vw, 32px);
   position: relative;
   isolation: isolate;
-  overflow: hidden;
-  aspect-ratio: 3 / 1;
-  max-height: 63svh;
-  border: 1px solid rgb(var(--rgb) / .58);
-  border-radius: clamp(16px, 2vw, 32px);
-  background: var(--base);
-  box-shadow: 0 0 55px -14px rgb(var(--rgb) / .42), 0 24px 48px #0008;
+  display: grid;
+  grid-template-areas: 'title tools' 'art art' 'badges go';
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: clamp(5px, 1.25vh, 17px);
+  padding: clamp(9px, 1.55vh, 22px) var(--inset);
+  border-radius: clamp(18px, 2.6vmin, 34px);
+  border: 1px solid rgb(var(--rgb) / .26);
+  background: radial-gradient(ellipse at 0 0, rgb(var(--rgb) / .135), transparent 65%),
+    linear-gradient(145deg, #11212b 0%, #081219 60%, rgb(var(--rgb) / .085));
+  box-shadow: inset 0 1px #e7ffff12, 0 10px 28px #01070d40;
+  transition: border-color .25s, box-shadow .25s;
+}
+.home-card--whatsapp { --rgb: 72 245 162; --accent: #7cf5bc; }
+.home-card--quem-somos { --rgb: 184 152 255; --accent: #d2bdff; }
+.home-card--servicos { --rgb: 255 191 104; --accent: #ffd592; }
+.home-card__title {
+  grid-area: title;
+  margin: 0;
+  gap: .38em;
+  font-weight: 720;
+  font-size: clamp(19px, min(2.2vw, 3.65vh), 40px);
+  letter-spacing: -.045em;
+  line-height: 1.12;
+}
+.home-card__title .q-icon { font-size: 1em; color: var(--accent); }
+.home-card__tools {
+  position: relative;
+  z-index: 2;
+  grid-area: tools;
+  justify-self: end;
+  gap: 6px;
+}
+.home-card__tools .q-btn {
+  min-width: 36px;
+  min-height: 36px;
+  color: #eaf5ff;
+  border: 1px solid #e2f5ff30;
+  background: #e2f5ff08;
+}
+.home-card__tools :deep(.q-icon) { font-size: 21px; }
+.home-card__art {
+  grid-area: art;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  container-type: size;
 }
 .home-card__art img {
-  position: absolute;
-  inset: -16px 0;
+  display: block;
   width: 100%;
-  height: calc(100% + 32px);
-  object-fit: cover;
-  object-position: var(--art-focus);
-  transform: translate3d(0, var(--home-offset, 0px), 0);
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  border-radius: clamp(8px, 1.5vmin, 18px);
+  transition: transform .4s cubic-bezier(.2,.75,.3,1);
+}
+@supports (width: 1cqh) {
+  .home-card__art img { width: min(100cqw, 300cqh); height: min(100cqh, 33.3333cqw); }
+}
+.home-card__badges {
+  grid-area: badges;
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 6px;
+}
+.home-card__badges li {
+  border: 1px solid rgb(var(--rgb) / .25);
+  border-radius: 99px;
+  padding: .27em .8em;
+  background: rgb(var(--rgb) / .075);
+  color: var(--accent);
+  font-size: clamp(11px, .9vw, 15px);
+  line-height: 1.4;
+  font-weight: 600;
 }
 .home-card__go {
+  grid-area: go;
   justify-self: end;
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  gap: 14px;
-  min-width: 104px;
-  min-height: 48px;
-  padding: 12px 22px;
-  border-radius: 100px;
+  gap: 12px;
+  min-width: 90px;
+  min-height: 40px;
+  padding: 0 16px;
+  color: #081724;
   background: var(--accent);
-  color: #101a20;
-  box-shadow: 0 6px 28px rgb(var(--rgb) / .24), inset 0 1px #fff;
-  font-size: .96rem;
+  box-shadow: inset 0 1px #ffffff90, 0 3px 22px rgb(var(--rgb) / .14);
+  font-size: 16px;
   font-weight: 780;
+  border-radius: 99px;
   text-decoration: none;
 }
-.home-card__go:hover { background: #f5fcff; }
-.home-card__go:focus-visible, .home-tokens:focus-visible { outline: 2px solid #fff; outline-offset: 5px; }
+.home-card__go::after { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: clamp(14px, 2.6vmin, 34px); }
+.home-card__go .q-icon { font-size: 1.3em; transition: transform .22s; }
+.home-card__go:focus-visible, .home-tokens:focus-visible, .home-contact:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.home-edge { justify-content: center; padding-bottom: env(safe-area-inset-bottom); }
+.home-contact {
+  min-height: 44px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #b8d7d8;
+  text-decoration: none;
+}
+.home-contact .q-icon { color: #75f4e0; font-size: 20px; }
 .home-tokens {
   position: fixed;
   z-index: 45;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  left: max(16px, env(safe-area-inset-left));
+  bottom: var(--assistant-bottom);
+  left: max(var(--gutter), env(safe-area-inset-left));
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
+  width: var(--assistant-size);
+  height: var(--assistant-size);
   border: 1px solid #ffecb8a6;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 20%, #695c34, #171815 72%);
-  box-shadow: 0 8px 26px #0009, inset 0 1px #ffecb871;
+  box-shadow: 0 5px 22px #0008, inset 0 1px #ffecb86b;
   cursor: grab;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
-.home-tokens--moved { bottom: auto; }
 .home-tokens--dragging { cursor: grabbing; }
-.home-tokens img { display: block; pointer-events: none; }
-.home-dialog { color: #f2f7fa; background: #0d1721; }
-.home-dialog--help { width: min(480px, 100%); border-radius: 20px; }
-.home-dialog--help p { margin: 0; line-height: 1.65; }
+.home-tokens img { width: 76%; height: 76%; pointer-events: none; }
+.home-dialog { color: #f2f7fa; background: #0d1b23; }
+.home-dialog--help { width: min(480px, 100%); border: 1px solid #80ebd756; border-radius: 20px; padding: 6px; }
+.home-dialog--help p { margin: 0; font-size: 1rem; line-height: 1.65; }
+.home-dialog--help .q-card__actions .q-btn { background: #7af3da; color: #0b171c; border-radius: 99px; font-weight: 700; }
 .home-dialog--image { display: grid; grid-template-rows: auto minmax(0, 1fr); background: #05080d; }
 .home-dialog--image img { width: 100%; height: 100%; object-fit: contain; }
 .home-dialog__header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.home-dialog__header h2 { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
-@media (max-width: 600px) {
-  .home-card__header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
-  .home-card__tools { gap: 4px; }
-  .home-card__badges li { font-size: .75rem; padding-inline: 8px; }
-  .home-card__art { aspect-ratio: auto; height: clamp(185px, 40svh, 380px); }
+.home-dialog__header h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
+
+@media (hover: hover) {
+  .home-card:hover { border-color: rgb(var(--rgb) / .74); box-shadow: inset 0 1px #e7ffff25, 0 6px 40px rgb(var(--rgb) / .09); }
+  .home-card:hover .home-card__go .q-icon { transform: translateX(4px); }
+  .home-card:hover img { transform: translateY(-2px); }
+  .home-contact:hover { color: #fff; }
+}
+@media (max-width: 990px) {
+  .home-card__badges { gap: 4px; }
+  .home-card__badges li { font-size: 10px; padding-inline: 6px; }
+  .home-card__go { min-width: 60px; gap: 5px; min-height: 34px; padding-inline: 10px; font-size: 14px; }
+}
+/* Four full-width strips on phones, with the actions beside the title to
+   reserve the rest of each row for the entire panoramic image. */
+@media (max-aspect-ratio: 4/5), (max-width: 700px), (max-height: 585px) {
+  .aito-home {
+    --gutter: clamp(8px, 2.6vw, 24px);
+    --bar: clamp(48px, 6.7vh, 68px);
+    --gap: clamp(6px, 1vh, 12px);
+    --assistant-size: 42px;
+    --assistant-bottom: max(7px, env(safe-area-inset-bottom));
+    min-height: 310px;
+  }
+  .home-card {
+    --inset: clamp(6px, 2vw, 16px);
+    grid-template-areas: 'title tools go' 'badges tools go' 'art art art';
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    column-gap: 8px;
+    row-gap: 0;
+    padding: 5px var(--inset) 7px;
+    border-radius: 15px;
+  }
+  .home-card__title { font-size: clamp(16px, 4.6vw, 24px); gap: 6px; }
+  .home-card__tools { gap: 2px; }
+  .home-card__tools .q-btn { min-width: 34px; min-height: 34px; border: 0; background: transparent; }
+  .home-card__badges { margin-top: 3px; }
+  .home-card__badges li { padding: 0 5px; font-size: clamp(9px, 2.55vw, 12px); }
+  .home-card__art { padding-top: 5px; }
+  .home-card__go { min-width: 50px; gap: 3px; padding: 0 8px; }
+  .home-contact { font-size: 13px; min-height: 38px; }
+  #home-brand { font-size: clamp(16px, 4.8vw, 24px); gap: 3px; }
+}
+@media (max-aspect-ratio: 4/5), (max-width: 700px) and (orientation: portrait) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(4, minmax(0, 1fr)); }
+  .aito-home { min-height: 510px; }
+}
+@media (max-height: 760px) and (max-width: 700px), (max-height: 585px), (max-width: 370px) {
+  .home-card { grid-template-areas: 'title tools go' 'art art art'; grid-template-rows: auto minmax(0, 1fr); }
+  .home-card__badges { display: none; }
+  .home-card__art { padding-top: 2px; }
+  .home-card__title { font-size: clamp(14px, 4.2vw, 18px); }
+}
+@media (max-width: 620px) and (orientation: landscape) {
+  .home-card { column-gap: 2px; }
+  .home-card__title { font-size: 14px; }
+  .home-card__title .q-icon { display: none; }
+  .home-card__tools .q-btn { min-width: 30px; }
+  .home-card__go { min-width: 42px; padding-inline: 5px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:has(.aito-home)) { scroll-behavior: smooth; }
+  @supports (animation-timeline: scroll()) {
+    .home-card__art { animation: home-parallax linear both; animation-timeline: scroll(root); }
+    @keyframes home-parallax { to { transform: translateY(4px); } }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-card__art img { inset: 0; height: 100%; transform: none; }
+  .home-card, .home-card__art img, .home-card__go .q-icon { transition: none; }
+  .home-card:hover img, .home-card:hover .home-card__go .q-icon { transform: none; }
 }
 </style>

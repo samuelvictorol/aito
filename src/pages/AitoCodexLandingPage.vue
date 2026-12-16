@@ -37,7 +37,7 @@ const actions = [
 <template>
   <main class="codex-landing">
     <header class="codex-top">
-      <router-link to="/sobre" class="codex-brand"><img src="/aito-logo-restored.png" alt="" width="34" height="34" /> AitoSoftwares</router-link>
+      <router-link to="/links" class="codex-brand"><img src="/aito-logo-restored.png" alt="" width="34" height="34" /> AitoSoftwares</router-link>
       <router-link :to="accountPath || registration" class="codex-account">{{ accountPath ? 'Minha conta' : 'Criar conta' }} <q-icon name="mdi-arrow-top-right" /></router-link>
     </header>
     <section id="demonstracao" class="codex-hero">

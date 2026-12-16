@@ -80,7 +80,7 @@ const questions = publicPages['/aitotokens'].faq
 <template>
   <main class="tokens-landing">
     <header class="tokens-landing__nav">
-      <router-link to="/sobre" class="tokens-landing__brand" aria-label="Página inicial da AitoSoftwares">
+      <router-link to="/links" class="tokens-landing__brand" aria-label="Página inicial da AitoSoftwares">
         <img src="/aito-logo-restored.png" alt="" width="34" height="34" />
         <strong>AitoSoftwares</strong>
       </router-link>
@@ -154,7 +154,7 @@ const questions = publicPages['/aitotokens'].faq
       </div>
     </section>
     <footer class="tokens-landing__footer">
-      <router-link to="/sobre">AitoSoftwares</router-link>
+      <router-link to="/links">AitoSoftwares</router-link>
       <router-link to="/politica-privacidade">Privacidade</router-link>
       <router-link to="/termos-servico">Termos de serviço</router-link>
     </footer>

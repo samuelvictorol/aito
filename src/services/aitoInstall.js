@@ -1,4 +1,4 @@
-export const AITO_INSTALL_PATH = '/'
+export const AITO_INSTALL_PATH = '/videostudio'
 
 const offerRoutes = new Set(['aito-tokens-product', 'user-app', 'aito-ia', 'aito-ia-marketing-studio', 'aito-ia-video-studio'])
 

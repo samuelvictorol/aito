@@ -39,7 +39,7 @@ async function copyExample() {
 
 <template>
   <div class="aito-help">
-    <header class="aito-help__nav"><router-link to="/ajuda" class="aito-help__brand"><img src="/aito-logo-restored.png" alt="" width="33" height="33" /><strong>Aito IA <span>/ Ajuda</span></strong></router-link><router-link :to="topic?.route || '/'" class="aito-help__back"><q-icon :name="topic?.icon || 'mdi-message-text-outline'" /> Abrir {{ topic?.label || 'Chat Aito IA' }}<q-icon name="mdi-arrow-top-right" /></router-link></header>
+    <header class="aito-help__nav"><router-link to="/ajuda" class="aito-help__brand"><img src="/aito-logo-restored.png" alt="" width="33" height="33" /><strong>Aito IA <span>/ Ajuda</span></strong></router-link><router-link :to="topic?.route || '/chat'" class="aito-help__back"><q-icon :name="topic?.icon || 'mdi-message-text-outline'" /> Abrir {{ topic?.label || 'Chat Aito IA' }}<q-icon name="mdi-arrow-top-right" /></router-link></header>
     <main class="aito-help__content">
       <section class="aito-help__hero">
         <div id="tutorial" class="aito-help__tutorial">

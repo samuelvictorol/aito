@@ -69,7 +69,7 @@ export const publicPages = {
     faq: desktopSolutionsFaq,
     links: [{ path: '/whatsapp-solucoes/prototipo', label: 'Ver o AitoZap por dentro' }],
   },
-  '/': {
+  '/links': {
     title: 'AitoSoftwares | Aito IA, WhatsApp e serviços digitais',
     heading: 'AitoSoftwares',
     description: 'Conheça o Chat e os estúdios de Vídeo e Marketing da Aito IA, as soluções de WhatsApp, a equipe e os serviços da AitoSoftwares.',
@@ -90,7 +90,8 @@ export const publicPages = {
     ],
     links: [{ path: '/ajuda/video', label: 'Como criar e refazer vídeos com IA' }, { path: '/aitotokens', label: 'Como funcionam os AitoTokens' },
       { path: '/chat', label: 'Chat Aito IA' }, { path: '/marketing-studio', label: 'Estúdio de Marketing' },
-      { path: '/whatsapp-solucoes', label: 'Soluções para WhatsApp' }, { path: '/afiliados', label: 'Programa de afiliados' }],
+      { path: '/whatsapp-solucoes', label: 'Soluções para WhatsApp' }, { path: '/afiliados', label: 'Programa de afiliados' },
+      { path: '/links', label: 'Sobre a Aito' }],
   },
   '/marketing-studio': {
     title: 'Estúdio de Marketing Aito IA | Criar posts e stories com IA',
@@ -134,9 +135,9 @@ export const publicPages = {
     description: 'Indique recargas AitoTokens, ofereça 5% de desconto em compras elegíveis e participe da campanha temporária de aquisição com até 30% na primeira recarga com cupom e 1% nas seguintes, sujeito às condições do programa.',
     links: [{ path: '/aitotokens', label: 'Conhecer AitoTokens' }, { path: '/affiliate/login', label: 'Entrar como afiliado' }, { path: '/videostudio', label: 'Estúdio de vídeo com IA' }],
   },
-  '/links': {
-    title: 'Links da AitoSoftwares | Aito IA, AitoTokens e WhatsApp',
-    heading: 'Links da AitoSoftwares',
+  '/links-servicos': {
+    title: 'Serviços da AitoSoftwares | Aito IA, AitoTokens e WhatsApp',
+    heading: 'Serviços da AitoSoftwares',
     description: 'Explore o Chat Aito IA, os estúdios de vídeo e marketing, as soluções para WhatsApp e o AitoCodex. Conheça a AitoSoftwares e recarregue seus AitoTokens.',
     links: aitoLinks.map(card => ({ path: card.path, label: card.category + ' · ' + card.title })),
   },
@@ -207,13 +208,13 @@ function pageGraph(path, canonical, page) {
 }
 
 export function publicPageSeo(path = '/') {
-  const cleanPath = path.replace(/\/+$/, '') || '/'
+  const cleanPath = path.replace(/\/+$/, '') || '/videostudio'
   const canonicalPath = publicPageAliases[cleanPath] || cleanPath
   const page = publicPages[canonicalPath]
   if (!page) return { title: siteName }
 
   const { title, description } = page
-  const canonical = new URL(canonicalPath, siteOrigin).href
+  const canonical = new URL(canonicalPath === '/videostudio' ? '/' : canonicalPath, siteOrigin).href
   const meta = {
     description: { name: 'description', content: description },
     robots: { name: 'robots', content: 'index,follow,max-image-preview:large' },

@@ -156,13 +156,14 @@ test('all actual LP floating controls, including desktop section navigation, ren
   const render = new Function('Vue', `${code}\nreturn render`)(Vue)
   for (const edge of [true, false, true]) {
     const app = Vue.createSSRApp({ setup: () => ({ floatingActionsVisible: edge, introTextVisible: true,
-      activeSection: edge ? 0 : 1, accountLabel: 'Entrar', landing3dSections: [
+      activeSection: edge ? 0 : 1, accountPath: null, landing3dSections: [
         { id: 'inicio', title: 'Início', secondaryCta: { label: 'WhatsApp', to: '/whatsapp-solucoes' } }, { id: 'contato', title: 'Contato' }],
       scrollTo() {}, openAccessChooser() {}, router: { push() {} },
     }), render })
     app.component('RouterLink', { setup(_props, { slots }) { return () => Vue.h('a', {}, slots.default?.()) } })
     app.component('QIcon', { render() { return null } })
     app.component('QTooltip', { render() { return null } })
+    app.component('SiteAssistantFloat', { render() { return Vue.h('button') } })
     const html = await renderToString(app)
     for (const name of classes) assert.equal(html.includes(`class="${name}"`), edge, `${name}: ${edge ? 'edge' : 'middle'}`)
   }

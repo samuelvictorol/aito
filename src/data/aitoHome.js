@@ -18,7 +18,7 @@ export const aitoHomeCards = [
     help: 'Conheça quem desenvolve os produtos da AitoSoftwares, veja os projetos que já entregamos e conte para a gente o que sua empresa precisa.',
   },
   {
-    id: 'servicos', title: 'Serviços', path: '/links',
+    id: 'servicos', title: 'Serviços', path: '/links-servicos',
     icon: 'mdi-view-grid-outline', badges: ['Produtos', 'Atalhos', 'Soluções'],
     imageAlt: 'Painel com ferramentas e serviços da AitoSoftwares, incluindo Codex, chatbot e Reels Downloader.',
     help: 'Encontre os atalhos do Chat, dos estúdios, do AitoCodex e das ferramentas para WhatsApp. Você também pode consultar recargas e conhecer o programa de afiliados.',

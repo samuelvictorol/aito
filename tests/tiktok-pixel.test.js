@@ -24,6 +24,8 @@ function fixture(address = 'https://aitoia.app/?ttclid=test-click') {
 test('the pixel loader allows public routes and one validated TikTok click or test parameter', () => {
   assert.ok(tiktokEligiblePage('https://aitoia.app/?ttclid=click-id_123'))
   assert.ok(tiktokEligiblePage('https://aitosoftwares.com/aitotokens'))
+  assert.ok(tiktokEligiblePage('https://aitosoftwares.com/links?ttclid=click-id_123'))
+  assert.ok(tiktokEligiblePage('https://aitoia.app/links-servicos'))
   assert.ok(tiktokEligiblePage('https://aitoia.app/aitotokens?tt_test_id=DCDLPTRC77U7JI3SBHR0_1796956019'))
   for (const url of [
     'https://aitoia.app/?ttclid=a&ttclid=b', 'https://aitoia.app/?ttclid=a&ttclid=', 'https://aitoia.app/?ttclid=email%40example.com',

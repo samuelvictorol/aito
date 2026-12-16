@@ -12,7 +12,7 @@ export const landing3dSections = Object.freeze([
     },
     secondaryCta: {
       label: 'Chatbot e notificações no WhatsApp, Reels Downloader, IA e mais',
-      to: '/links'
+      to: '/links-servicos'
     },
     surpriseCta: {
       label: 'Surpreenda-me',

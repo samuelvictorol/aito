@@ -148,7 +148,10 @@ function leaveCard(event, id) {
 
 <template>
   <main class="links-page" @keydown.esc="closeHelp" @pointerdown="!$event.target.closest('.link-cell__help') && closeHelp()">
-    <h1 class="links-heading">AitoSoftwares</h1>
+    <h1 class="links-heading">Serviços da AitoSoftwares</h1>
+    <router-link class="links-back" to="/links" aria-label="Voltar à página inicial da AitoSoftwares">
+      <q-icon name="mdi-arrow-left" aria-hidden="true" /> AitoSoftwares
+    </router-link>
     <div class="links-stars" aria-hidden="true"><i v-for="(star, index) in stars" :key="index" :style="star" /></div>
     <router-link ref="accountButton" class="links-register links-account-float" :class="{ 'links-account-float--dragging': accountDragging }"
       :style="accountPosition" :to="accountPath || { name: 'aito-ia-video-studio', query: { auth: 'register' } }"
@@ -235,6 +238,9 @@ function leaveCard(event, id) {
 .links-stars i { position: absolute; width: var(--star-size); height: var(--star-size); border-radius: 50%; background: #e5fff8; opacity: var(--star-opacity); box-shadow: 0 0 6px #9cf9de90; animation: star-twinkle 5s var(--star-delay) ease-in-out infinite alternate; }
 @keyframes star-twinkle { 50% { opacity: .12; } 100% { opacity: var(--star-opacity); } }
 .links-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.links-back { display: inline-flex; align-items: center; gap: 8px; margin-top: max(8px, env(safe-area-inset-top)); min-height: 42px; font-size: 14px; font-weight: 650; color: #beffee; text-decoration: none; }
+.links-back .q-icon { font-size: 19px; }
+.links-back:hover { color: white; }
 .links-hive, .links-footer { width: 100%; max-width: 1420px; margin-inline: auto; }
 .links-register, .links-footer a { display: inline-flex; align-items: center; text-decoration: none; color: var(--ink); }
 .links-footer img { object-fit: contain; }
@@ -247,7 +253,7 @@ function leaveCard(event, id) {
 .links-hive {
   display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 0 clamp(5px, .7vw, 12px);
-  padding-block: clamp(28px, 5vw, 64px) clamp(72px, 7vw, 96px);
+  padding-block: 8px clamp(72px, 7vw, 96px);
 }
 .link-cell {
   --glint: #fff; --media-glow: #ffffffb0; --action-ink: #fff;

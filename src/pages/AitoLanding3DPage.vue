@@ -200,9 +200,7 @@
       </router-link>
     </div>
 
-    <button v-if="floatingActionsVisible" class="landing-3d__ai-float" type="button" aria-label="Abrir assistente do site" @click="iaChat = true">
-      <img src="/ia.gif" alt="" />
-    </button>
+    <SiteAssistantFloat v-if="floatingActionsVisible" class="landing-3d__ai-float" />
     <button v-if="floatingActionsVisible" class="landing-3d__surprise-float" type="button" aria-label="Abrir Surpreenda-me" @click="router.push('/surpresa')">
       <q-icon name="mdi-gift-outline" aria-hidden="true" />
       <q-tooltip>Surpreenda-me</q-tooltip>
@@ -241,10 +239,6 @@
         </q-card-section>
       </q-card>
     </q-dialog>
-
-    <q-dialog v-model="iaChat" persistent>
-      <IAChatComponent class="landing-3d__ai-dialog" @close="iaChat = false" />
-    </q-dialog>
   </main>
 </template>
 
@@ -261,7 +255,7 @@ import AitoThreeScene from 'components/landing3d/AitoThreeScene.vue'
 import AitoCaseHoneycomb from 'components/landing3d/AitoCaseHoneycomb.vue'
 import LandingDeviceGallery from 'components/landing3d/LandingDeviceGallery.vue'
 import { landingShowcase } from 'src/data/landingShowcase'
-import IAChatComponent from 'components/IAChatComponent.vue'
+import SiteAssistantFloat from 'components/SiteAssistantFloat.vue'
 import AuthDialog from 'components/AuthDialog.vue'
 import { useLandingScroll } from 'src/composables/useLandingScroll'
 import { useLandingFloatingActions } from 'src/composables/useLandingFloatingActions'
@@ -312,7 +306,6 @@ const authDialogOpen = ref(false)
 const authMode = ref('login')
 const authAudience = ref('user')
 const referralDialogOpen = ref(false)
-const iaChat = ref(false)
 const coursePromptOpen = ref(false)
 let introTextTimer
 let sceneReadyWatchdog
@@ -733,8 +726,7 @@ onBeforeUnmount(() => {
 .landing-3d__counter { position: fixed; right: 3.8rem; bottom: 1.65rem; z-index: 7; display: flex; margin: 0; align-items: center; gap: 0.6rem; color: rgba(220, 250, 244, 0.44); font: 0.62rem/1 system-ui, sans-serif; letter-spacing: 0.12em; }
 .landing-3d__counter span:first-child { color: var(--aito-aqua); }
 .landing-3d__counter i { width: 1.45rem; height: 1px; background: rgba(220, 250, 244, 0.22); }
-.landing-3d__ai-float { position: fixed; right: 1.3rem; bottom: 4.5rem; z-index: 8; display: grid; width: 4.15rem; height: 4.15rem; padding: 0; border: 1px solid rgba(19, 188, 157, 0.55); border-radius: 1.15rem; place-items: center; background: linear-gradient(135deg, var(--aito-teal), var(--aito-teal-dark)); box-shadow: 0 15px 40px rgba(19, 188, 157, 0.34); cursor: pointer; }
-.landing-3d__ai-float img { width: 3rem; height: 3rem; object-fit: contain; }
+.landing-3d__ai-float { --assistant-right: 1.3rem; --assistant-bottom: 4.5rem; --assistant-size: 4.15rem; }
 .landing-3d__surprise-float { position: fixed; right: 1.85rem; bottom: 9.35rem; z-index: 8; display: grid; width: 3rem; height: 3rem; padding: 0; border: 1px solid rgba(143,255,238,.62); border-radius: 50%; place-items: center; color: #03120f; background: linear-gradient(135deg, var(--aito-aqua), var(--aito-teal)); box-shadow: 0 14px 36px rgba(19,188,157,.3); cursor: pointer; transition: transform 200ms ease, filter 200ms ease, box-shadow 200ms ease; }
 .landing-3d__surprise-float:hover, .landing-3d__surprise-float:focus-visible { outline: none; filter: saturate(1.14) brightness(1.06); box-shadow: 0 16px 42px rgba(19,188,157,.38); transform: translateY(-2px); }
 .landing-3d__instagram-link { display: grid; width: 2.55rem; height: 2.55rem; border: 1px solid rgba(143, 255, 238, 0.46); border-radius: 50%; place-items: center; color: #03120f; background: linear-gradient(135deg, var(--aito-aqua), var(--aito-teal)); box-shadow: 0 14px 36px rgba(19, 188, 157, 0.28); font-size: 1.3rem; text-decoration: none; pointer-events: auto; transition: transform 200ms ease, filter 200ms ease, box-shadow 200ms ease; }
@@ -816,8 +808,7 @@ onBeforeUnmount(() => {
   .landing-3d__form-submit, .landing-3d__referral-button { width: 100%; justify-content: center; }
   .landing-3d__scroll-cue { bottom: 1.25rem; left: 0.9rem; }
   .landing-3d__counter { position: static; }
-  .landing-3d__ai-float { right: 0.75rem; bottom: calc(4.65rem + env(safe-area-inset-bottom)); width: 3.75rem; height: 3.75rem; }
-  .landing-3d__ai-float img { width: 2.75rem; height: 2.75rem; }
+  .landing-3d__ai-float { --assistant-right: .75rem; --assistant-bottom: calc(4.65rem + env(safe-area-inset-bottom)); --assistant-size: 3.75rem; }
   .landing-3d__surprise-float { right: 1.15rem; bottom: calc(9rem + env(safe-area-inset-bottom)); width: 2.8rem; height: 2.8rem; }
   .landing-3d__instagram-link { width: 2.35rem; height: 2.35rem; font-size: 1.18rem; }
 }

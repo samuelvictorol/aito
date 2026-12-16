@@ -4008,7 +4008,7 @@ onBeforeUnmount(() => {
         <div class="video-studio__header-start">
           <q-btn flat round icon="mdi-view-dashboard-edit-outline" :aria-label="projectsOpen ? 'Fechar menu' : 'Abrir menu'"
             :aria-expanded="projectsOpen" aria-controls="video-studio-project-drawer" @click="projectsOpen = !projectsOpen" />
-          <router-link to="/" class="video-studio__brand" aria-label="Site AitoSoftwares"><img src="/ia.gif" width="37" height="37" alt="" /> <strong>AitoIA</strong></router-link>
+          <router-link to="/links" class="video-studio__brand" aria-label="Site AitoSoftwares"><img src="/ia.gif" width="37" height="37" alt="" /> <strong>AitoIA</strong></router-link>
         </div>
         <div class="video-studio__mode"><AitoIAModeSwitch mode="video" :busy="guarded" /></div>
         <div class="video-studio__account">
