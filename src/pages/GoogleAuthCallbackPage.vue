@@ -18,7 +18,7 @@ import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { api } from 'boot/axios'
 import { takeGoogleLoginIntent } from 'src/services/google-login'
-import { googleFailurePath, googleSuccessPath, persistGoogleSession, takeGoogleExchange } from 'src/services/googleAuthSession'
+import { desktopActivationId, desktopActivationSessionKey, googleFailurePath, googleSuccessPath, persistGoogleSession, takeGoogleExchange } from 'src/services/googleAuthSession'
 
 const $q = useQuasar(), router = useRouter(), message = ref('Validando sua conta Google…')
 
@@ -32,6 +32,15 @@ onMounted(async () => {
     const exchange = takeGoogleExchange(sessionStorage, params.get('code'))
     if (!matches || params.get('session') !== '1') throw new Error(params.get('error') || 'Inicie novamente o acesso com o Google.')
     const { data } = await api.post('/auth/google/session', { ...exchange, audience: audience === 'affiliate' ? 'affiliate' : 'user' })
+    const activation = desktopActivationId(target)
+    if (activation) {
+      if (!data?.token || !['user', 'customer'].includes(data?.user?.role)) {
+        throw new Error('Use a conta Google vinculada à sua licença do AitoZap.')
+      }
+      sessionStorage.setItem(desktopActivationSessionKey(activation), data.token)
+      await router.replace(target)
+      return
+    }
     const role = persistGoogleSession(localStorage, data, audience)
     window.dispatchEvent(new Event('aito:session-changed'))
     message.value = 'Acesso confirmado. Redirecionando…'

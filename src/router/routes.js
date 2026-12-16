@@ -21,6 +21,7 @@ const routes = [
   { path: '/prototype/:section(.*)*', redirect: to => ({path:'/whatsapp-solucoes/teste-gratis/'+(Array.isArray(to.params.section)?to.params.section.join('/'):to.params.section||''),query:to.query,hash:to.hash}) },
   ...['/colaboradores', '/colaboradores/login', '/whatsapp-web/atendente', '/whatsapp-web/catalogo/:slug', '/invite/:slug', '/notificacao/:slug', '/meu-perfil'].map(path => ({path,component:()=>import('pages/CommunicationPublicRedirectPage.vue')})),
   { path: '/produto/acesso', component: () => import('pages/ProductAccessPage.vue') },
+  { path: '/produto/ativar-aitozap', name: 'desktop-activation', component: () => import('pages/DesktopActivationPage.vue') },
   {
     path: '/sobre',
     alias: '/quem-somos',

@@ -155,7 +155,8 @@ function scrollToProductSection(event) {
             <h2>Instale. Conecte. Comece.</h2>
             <ol class="quick-steps">
               <li>Baixe o instalador em Meus produtos.</li>
-              <li>Ative a licença e siga a configuração guiada.</li>
+              <li>Ative com a AitoKey Desktop ou com a conta Google vinculada à licença.</li>
+              <li>Escolha o armazenamento ou importe suas configurações.</li>
               <li>Conecte seus canais e teste o primeiro fluxo ou envio.</li>
             </ol>
           </div>

@@ -80,8 +80,20 @@ export function googleSuccessPath(role, target) {
   return role === 'customer' ? '/customer' : '/app'
 }
 
+export function desktopActivationId(target) {
+  return typeof target === 'string'
+    ? /^\/produto\/ativar-aitozap\?activation=([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})&google=1$/i.exec(target)?.[1] || ''
+    : ''
+}
+
+export function desktopActivationSessionKey(id) {
+  return 'aito_desktop_activation:' + id
+}
+
 export function googleFailurePath(audience, target) {
   if (audience === 'affiliate') return '/affiliate/login'
   if (audience === 'customer') return '/customer/login'
+  const activation = desktopActivationId(target)
+  if (activation) return '/produto/ativar-aitozap?activation=' + activation
   return target === '/produto/acesso' ? target : '/chat?auth=login'
 }
