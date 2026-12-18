@@ -4,12 +4,15 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { QPage, useQuasar } from 'quasar'
 import PageHeader from '../components/PageHeader.vue'
 import CompactPagination from '../components/CompactPagination.vue'
-import { errorMessage, fetchAll } from '../services/http.js'
+import RemoteSelect from '../components/RemoteSelect.vue'
+import { fetchByIds, contactOptionLabel, optionId } from '../services/remote-options.js'
+import { errorMessage } from '../services/http.js'
 import { canAction, canChannel } from '../services/access.js'
 import { getStoredUser } from '../services/tokens.js'
-import { templateSetChannels, templateSetId, templateSetTemplateIds } from '../services/template-sets.js'
+import { templateSetChannels, templateSetTemplateIds } from '../services/template-sets.js'
 import {
   createNotificationSchedule,
+  getNotificationSchedule,
   listNotificationSchedules,
   removeNotificationSchedule,
   scheduleStatus,
@@ -24,10 +27,11 @@ const saving = ref(false)
 const dialog = ref(false)
 const editing = ref(null)
 const schedules = ref([])
-const contacts = ref([])
-const groups = ref([])
-const templates = ref([])
-const templateSets = ref([])
+const activeTemplates = ref([])
+const ready = ref(false)
+let selectionRequest = 0
+let listRequest = 0
+let detailRequest = 0
 const search = ref('')
 const statusFilter = ref(null)
 const sourceFilter = ref(null)
@@ -67,34 +71,25 @@ const intervalUnitOptions = [
 ]
 const builtInVariables = new Set(['displayName', 'email', 'phone', 'telegramUsername'])
 
-const contactOptions = computed(() => contacts.value.map((item) => ({
-  label: item.displayName || item.name || item.email || item.phone || 'Contato sem nome',
-  value: item.id || item._id,
-})))
-const groupOptions = computed(() => groups.value.map((item) => ({
-  label: item.name || 'Grupo sem nome',
-  value: item.id || item._id,
-})))
-const templateOptions = computed(() => templates.value
-  .filter((item) => item.active !== false && ['telegram', 'whatsapp_cloud', 'whatsapp_web', 'email'].includes(item.channel))
-  .map((item) => ({
-    label: `${item.name || item.title} · ${channelLabel(item.channel)}`,
-    value: item.id || item._id,
-  })))
-const templateSetOptions = computed(() => templateSets.value.map((item) => ({
-  label: item.name,
-  caption: `${templateSetChannels(item).map(channelLabel).join(', ') || 'Sem canais'}`,
-  value: templateSetId(item),
-})))
 const pageCount = computed(() => Math.max(1, Math.ceil(pagination.rowsNumber / pagination.rowsPerPage)))
-const selectedTemplateIds = computed(() => {
-  if (form.kind === 'template') return form.templateId ? [form.templateId] : []
-  const set = templateSets.value.find((item) => String(templateSetId(item)) === String(form.templateSetId))
-  return Object.values(templateSetTemplateIds(set || {})).filter(Boolean)
-})
-const activeTemplates = computed(() => selectedTemplateIds.value
-  .map((id) => templates.value.find((item) => String(item.id || item._id) === String(id)))
-  .filter(Boolean))
+async function bindSelection(kind, row) {
+  const version = ++selectionRequest
+  ready.value = false
+  activeTemplates.value = []
+  if (kind !== form.kind || !row) return
+  const id = optionId(row)
+  try {
+    const ids = kind === 'template' ? [id] : Object.values(templateSetTemplateIds(row)).filter(Boolean)
+    const records = kind === 'template' ? [row] : await fetchByIds('/templates', ids, { active: true })
+    if (version !== selectionRequest || kind !== form.kind || id !== (form.templateId || form.templateSetId)) return
+    if (!ids.length || records.length !== ids.length) throw new Error('Verifique os templates ativos do conjunto.')
+    activeTemplates.value = records
+    ready.value = true
+  } catch (error) {
+    if (version === selectionRequest) $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível consultar os templates.') })
+  }
+}
+
 const activeVariableKeys = computed(() => [...new Set(activeTemplates.value
   .flatMap((template) => Array.isArray(template.variables)
     ? template.variables
@@ -104,6 +99,7 @@ const activeVariableKeys = computed(() => [...new Set(activeTemplates.value
 const selectedRecipientCount = computed(() => form.contactIds.length + form.groupIds.length)
 
 watch(activeVariableKeys, (keys) => {
+  if (!ready.value) return
   form.variables = Object.fromEntries(keys.map((key) => [key, form.variables[key] ?? '']))
 }, { deep: true })
 
@@ -163,6 +159,9 @@ function recurrenceLabel(schedule) {
 }
 
 function resetForm() {
+  detailRequest++
+  ready.value = false
+  activeTemplates.value = []
   editing.value = null
   Object.assign(form, {
     name: '',
@@ -186,12 +185,23 @@ function openCreate() {
   dialog.value = true
 }
 
-function openEdit(schedule) {
+async function openEdit(summary, clone = false) {
+  const version = ++detailRequest
+  let schedule
+  try {
+    schedule = await getNotificationSchedule(summary.id)
+    if (version !== detailRequest) return
+  } catch (error) {
+    if (version === detailRequest) $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível abrir a programação.') })
+    return
+  }
+  ready.value = false
+  activeTemplates.value = []
   const recurrence = schedule.recurrence || {}
   const minutes = Number(recurrence.everyMinutes || 300)
-  editing.value = schedule
+  editing.value = clone ? null : schedule
   Object.assign(form, {
-    name: schedule.name || '',
+    name: clone ? schedule.name.slice(0, 150) + ' (cópia)' : schedule.name || '',
     kind: schedule.kind || 'template',
     templateId: schedule.templateId || null,
     templateSetId: schedule.templateSetId || null,
@@ -199,7 +209,7 @@ function openEdit(schedule) {
     groupIds: [...(schedule.groupIds || [])],
     variables: { ...(schedule.variables || {}) },
     recurrenceType: recurrence.type || 'once',
-    startsAt: toLocalInput(schedule.nextRunAt || recurrence.startsAt || defaultStart()),
+    startsAt: clone ? defaultStart() : toLocalInput(schedule.nextRunAt || recurrence.startsAt || defaultStart()),
     intervalValue: minutes >= 60 && minutes % 60 === 0 ? minutes / 60 : minutes,
     intervalUnit: minutes >= 60 && minutes % 60 === 0 ? 'hours' : 'minutes',
     endsAt: recurrence.endsAt ? toLocalInput(recurrence.endsAt) : '',
@@ -209,10 +219,7 @@ function openEdit(schedule) {
 }
 
 function openClone(schedule) {
-  openEdit(schedule)
-  editing.value = null
-  form.name = schedule.name.slice(0, 150) + ' (cópia)'
-  form.startsAt = defaultStart()
+  return openEdit(schedule, true)
 }
 
 function recurrencePayload() {
@@ -240,40 +247,35 @@ function validateForm() {
   if (!editing.value && !selectedRecipientCount.value) throw new Error('Selecione ao menos um contato ou grupo.')
   if (form.kind === 'template' && !form.templateId) throw new Error('Selecione o template.')
   if (form.kind === 'global' && !form.templateSetId) throw new Error('Selecione o conjunto de templates.')
+  if (!ready.value) throw new Error('Confira se os templates estão disponíveis antes de salvar.')
   const missing = activeVariableKeys.value.filter((key) => form.variables[key] === '' || form.variables[key] == null)
   if (missing.length) throw new Error(`Preencha os parâmetros: ${missing.map(variableLabel).join(', ')}.`)
 }
 
-async function loadReferences() {
-  const [contactItems, groupItems, templateItems, setItems] = await Promise.all([
-    fetchAll('/contacts', { params: { active: true }, preferredKey: 'contacts' }),
-    fetchAll('/contact-groups', { params: { active: true }, preferredKey: 'groups' }),
-    fetchAll('/templates', { params: { active: true }, preferredKey: 'templates' }),
-    fetchAll('/template-sets', { preferredKey: 'templateSets' }),
-  ])
-  contacts.value = contactItems
-  groups.value = groupItems
-  templates.value = templateItems
-  templateSets.value = setItems
-}
-
 async function loadSchedules(reset = false) {
+  const version = ++listRequest
   if (reset) pagination.page = 1
   loading.value = true
   try {
     const result = await listNotificationSchedules({
       page: pagination.page,
       limit: pagination.rowsPerPage,
-      search: search.value.trim() || undefined,
+      compact: true,
+      search: search.value?.trim().slice(0, 160) || undefined,
       status: statusFilter.value || undefined,
       source: sourceFilter.value || undefined,
     })
-    schedules.value = result.items
+    if (version !== listRequest) return
     pagination.rowsNumber = result.pagination.rowsNumber
+    if (pagination.page > pageCount.value) {
+      pagination.page = pageCount.value
+      return loadSchedules()
+    }
+    schedules.value = result.items
   } catch (error) {
-    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar as programações.') })
+    if (version === listRequest) $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar as programações.') })
   } finally {
-    loading.value = false
+    if (version === listRequest) loading.value = false
   }
 }
 
@@ -345,16 +347,10 @@ function confirmRemove(schedule) {
   })
 }
 
-async function refresh() {
-  loading.value = true
-  try {
-    await Promise.all([loadReferences(), loadSchedules()])
-  } catch (error) {
-    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível preparar a página.') })
-  } finally {
-    loading.value = false
-  }
+function refresh() {
+  return loadSchedules()
 }
+
 onMounted(refresh)
 defineExpose({ refresh })
 </script>
@@ -530,59 +526,51 @@ defineExpose({ refresh })
               class="full-span kind-toggle"
             />
 
-            <q-select
+            <RemoteSelect
               v-if="form.kind === 'template'"
               v-model="form.templateId"
-              outlined
-              use-input
-              emit-value
-              map-options
+              path="/templates"
+              :params="{ active: true, deliverable: true }"
+              :multiple="false"
+              :option-label="item => item.name + ' · ' + channelLabel(item.channel)"
               :disable="Boolean(editing)"
-              :options="templateOptions"
-              label="Template *"
-              class="full-span"
+              outlined label="Template *" class="full-span"
+              @selected="bindSelection('template', $event)"
             />
-            <q-select
+            <RemoteSelect
               v-else
               v-model="form.templateSetId"
-              outlined
-              use-input
-              emit-value
-              map-options
+              path="/template-sets"
+              :multiple="false"
               :disable="Boolean(editing)"
-              :options="templateSetOptions"
-              label="Conjunto de templates *"
-              class="full-span"
+              outlined label="Conjunto de templates *" class="full-span"
+              @selected="bindSelection('global', $event)"
             >
               <template #option="scope">
                 <q-item v-bind="scope.itemProps">
-                  <q-item-section><q-item-label>{{ scope.opt.label }}</q-item-label><q-item-label caption>{{ scope.opt.caption }}</q-item-label></q-item-section>
+                  <q-item-section>
+                    <q-item-label>{{ scope.opt.name }}</q-item-label>
+                    <q-item-label caption>{{ templateSetChannels(scope.opt).map(channelLabel).join(', ') }}</q-item-label>
+                  </q-item-section>
                 </q-item>
               </template>
-            </q-select>
+            </RemoteSelect>
 
-            <q-select
+            <RemoteSelect
               v-model="form.contactIds"
-              outlined
-              multiple
-              use-input
-              use-chips
-              emit-value
-              map-options
+              path="/contacts"
+              :params="{ active: true, match: 'contains' }"
+              :option-label="contactOptionLabel"
+              outlined use-chips summarize
               :disable="Boolean(editing)"
-              :options="contactOptions"
               label="Contatos"
             />
-            <q-select
+            <RemoteSelect
               v-model="form.groupIds"
-              outlined
-              multiple
-              use-input
-              use-chips
-              emit-value
-              map-options
+              path="/contact-groups"
+              :params="{ active: true, match: 'contains', compact: true }"
+              outlined use-chips summarize
               :disable="Boolean(editing)"
-              :options="groupOptions"
               label="Grupos"
             />
 

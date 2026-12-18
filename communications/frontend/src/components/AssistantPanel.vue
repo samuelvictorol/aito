@@ -84,6 +84,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', fitViewport))
 .assistant-panel{position:fixed;right:14px;bottom:calc(120px + env(safe-area-inset-bottom,0px));z-index:1799;width:min(510px,calc(100vw - 28px));height:min(720px,calc(100dvh - 135px - env(safe-area-inset-bottom,0px)))}
 .assistant-panel--campaign,.assistant-panel--chatbot{bottom:calc(82px + env(safe-area-inset-bottom,0px));z-index:4300;width:min(445px,calc(100vw - 28px));height:min(680px,calc(100dvh - 96px - env(safe-area-inset-bottom,0px)))}
 .assistant-panel--chatbot{left:14px;right:auto}
+.assistant-panel--telegram{z-index:4300;bottom:14px;width:min(420px,calc(100vw - 28px));height:min(680px,calc(100dvh - 100px))}
+@media(max-width:700px){.assistant-panel--telegram.assistant-panel{bottom:8px;right:8px;width:calc(100vw - 16px);height:calc(100dvh - 16px)}}
 .assistant-resize{position:absolute;z-index:24;touch-action:none}
 .assistant-resize--n,.assistant-resize--s{height:12px;left:14px;right:14px;cursor:ns-resize}
 .assistant-resize--n{top:-5px}.assistant-resize--s{bottom:-5px}

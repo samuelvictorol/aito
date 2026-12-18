@@ -55,6 +55,21 @@ describe('isolated public prototype',()=>{
     expect(()=>prototypeRequest({url:'/admin-assistant/confirm',method:'post',data:{}})).toThrow('Demonstração')
     expect(()=>prototypeRequest({url:'/flows/simulate',method:'post',data:{}})).toThrow('Demonstração')
   })
+  it('pagina e hidrata apenas os contatos de demonstração solicitados', () => {
+    const id = prototypeContacts[1]._id
+    const contact = prototypeRequest({ url: '/contacts', params: { ids: id, limit: 1 } }).data
+    expect(contact.total).toBe(1)
+    expect(contact.items[0]._id).toBe(id)
+    const groups = prototypeRequest({ url: '/contact-groups', params: { search: 'pos-venda', compact: true } }).data
+    expect(groups.total).toBe(1)
+    expect(groups.items[0].contacts).toBeUndefined()
+    const group = prototypeRequest({ url: '/contact-groups/' + groups.items[0]._id }).data
+    const audience = prototypeRequest({ url: '/privacy/contacts/eligibility', method: 'post', data: {
+      channel: 'telegram', contactIds: [id, id], groupIds: [group._id],
+    } }).data
+    expect(audience.eligible).toBe(new Set([...group.contacts, id]).size)
+    expect(audience.total).toBe(0)
+  })
   it('serves an illustrative Meta webhook history inside the notifications studio', () => {
     const url = '/whatsapp-cloud/webhook-events'
     const result = prototypeRequest({ url, method: 'get', params: { eventType: 'message_status' } }).data

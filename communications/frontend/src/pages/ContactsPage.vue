@@ -12,7 +12,10 @@ import { startedConversationRoute } from '../services/conversation-starts.js'
 import ContactDialog from '../components/ContactDialog.vue'
 import ContactTransferDialog from '../components/ContactTransferDialog.vue'
 import BulkRemoveBar from '../components/BulkRemoveBar.vue'
-import { errorMessage, fetchAll, http, unwrap } from '../services/http.js'
+import { errorMessage, http, unwrap } from '../services/http.js'
+import { useDirectoryPage } from '../services/contact-directory.js'
+import RemoteSelect from '../components/RemoteSelect.vue'
+import ContactGroupMembers from '../components/ContactGroupMembers.vue'
 import {
   buildInviteGroupSyncPayload,
   contactInviteOrigins,
@@ -35,13 +38,32 @@ const route = useRoute()
 const router = useRouter()
 const tab = ref(route.path === '/prototype/contacts/groups' ? 'groups' : 'contacts')
 watch(tab, value => { if (route.meta.prototype) router.replace(value === 'groups' ? '/prototype/contacts/groups' : '/prototype/contacts') })
-const loading = ref(false)
 const saving = ref(false)
 const search = ref('')
+const channelFilter = ref(null)
+const channelFilters = [
+  { label: 'WhatsApp Web', value: 'whatsapp_web' },
+  { label: 'WhatsApp Cloud', value: 'whatsapp_cloud' },
+  { label: 'Telegram', value: 'telegram' },
+  { label: 'E-mail', value: 'email' },
+]
 const inviteFilter = ref(String(route.query.inviteId || '').trim() || null)
-const contacts = ref([])
-const groups = ref([])
-const invites = ref([])
+function reportError(error) {
+  $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar contatos e grupos.') })
+}
+const contactsPage = useDirectoryPage('/contacts', () => ({
+  search: search.value?.trim() || undefined,
+  channel: channelFilter.value || undefined,
+  inviteId: inviteFilter.value || undefined,
+}), reportError)
+const groupsPage = useDirectoryPage('/contact-groups', () => ({
+  search: search.value?.trim() || undefined,
+  compact: true,
+}), reportError)
+const { rows: contacts, loading: contactsLoading, pagination: contactPagination } = contactsPage
+const { rows: groups, loading: groupsLoading, pagination: groupPagination } = groupsPage
+const inviteLabel = invite => [invite?.title || invite?.name || 'Convite', invite?.slug && '/invite/' + invite.slug].filter(Boolean).join(' · ')
+const groupOpening = ref(null)
 const dialog = ref(false)
 const newConversationOpen = ref(false), conversationContact = ref(null)
 function startContactConversation(contact) { conversationContact.value = contact; newConversationOpen.value = true }
@@ -82,46 +104,6 @@ const groupColumns = [
   { name: 'source', label: 'Origem', field: 'source', align: 'left' },
   { name: 'actions', label: '', field: 'actions', align: 'right' },
 ]
-
-const contactOptions = computed(() => contacts.value.map((contact) => ({
-  label: contact.displayName || contact.name || contact.email || contact.phone,
-  value: contact.id || contact._id,
-})))
-
-const inviteOptions = computed(() => invites.value.map((invite) => ({
-  label: invite.title || invite.name || invite.slug || 'Convite',
-  value: recordId(invite),
-  slug: invite.slug || '',
-})))
-
-const filteredContacts = computed(() => {
-  const needle = search.value.trim().toLowerCase()
-  if (!needle) return contacts.value
-  return contacts.value.filter((contact) =>
-    [
-      contact.displayName,
-      contact.name,
-      contact.email,
-      contact.phone,
-      contact.telegramUsername,
-      ...contactInviteOrigins(contact, invites.value).flatMap((origin) => [origin.title, origin.slug]),
-      ...(Array.isArray(contact.channels) ? contact.channels.flatMap((identity) => [
-        identity?.address,
-        ...Object.values(identity?.metadata || {}),
-      ]) : []),
-    ]
-      .some((value) => String(value || '').toLowerCase().includes(needle)),
-  )
-})
-
-const filteredGroups = computed(() => {
-  const needle = search.value.trim().toLowerCase()
-  if (!needle) return groups.value
-  return groups.value.filter((group) =>
-    [group.name, group.description, group.source]
-      .some((value) => String(value || '').toLowerCase().includes(needle)),
-  )
-})
 
 function recordId(record) {
   return record?.id || record?._id
@@ -175,8 +157,8 @@ function memberCount(group) {
 
 function compactInviteOrigins(record, kind = 'contact') {
   return kind === 'group'
-    ? groupInviteOrigins(record, invites.value)
-    : contactInviteOrigins(record, invites.value)
+    ? groupInviteOrigins(record)
+    : contactInviteOrigins(record)
 }
 
 function formatDate(value) {
@@ -184,44 +166,32 @@ function formatDate(value) {
   return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
 }
 
-async function loadData() {
-  loading.value = true
-  try {
-    const [contactItems, groupItems, inviteItems] = await Promise.all([
-      fetchAll('/contacts', {
-        params: { inviteId: inviteFilter.value || undefined },
-        preferredKey: 'contacts',
-      }),
-      fetchAll('/contact-groups', { preferredKey: 'groups' }),
-      fetchAll('/invites', { preferredKey: 'invites' }),
-    ])
-    contacts.value = contactItems
-    groups.value = groupItems
-    invites.value = inviteItems
-    await openContactFromQuery()
-  } catch (error) {
-    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar contatos e grupos.') })
-  } finally {
-    loading.value = false
-  }
+function loadData() {
+  if (tab.value === 'contacts') return contactsPage.load()
+  if (tab.value === 'groups') return groupsPage.load()
 }
 
-async function applyInviteFilter() {
+watch(tab, () => {
+  contactsPage.cancel()
+  groupsPage.cancel()
+  loadData()
+})
+watch(search, () => {
+  selectedContacts.value = []
+  selectedGroups.value = []
+  if (tab.value === 'contacts') contactsPage.first()
+  if (tab.value === 'groups') groupsPage.first()
+})
+watch([channelFilter, inviteFilter], () => {
+  selectedContacts.value = []
+  if (tab.value === 'contacts') contactsPage.first()
+})
+watch(() => route.query.inviteId, value => { inviteFilter.value = String(value || '').trim() || null })
+function applyInviteFilter(value) {
   const query = { ...route.query }
-  if (inviteFilter.value) query.inviteId = inviteFilter.value
+  if (value) query.inviteId = value
   else delete query.inviteId
-  await router.replace({ query })
-  loading.value = true
-  try {
-    contacts.value = await fetchAll('/contacts', {
-      params: { inviteId: inviteFilter.value || undefined },
-      preferredKey: 'contacts',
-    })
-  } catch (error) {
-    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível filtrar os contatos por convite.') })
-  } finally {
-    loading.value = false
-  }
+  router.replace({ query })
 }
 
 async function openContactFromQuery() {
@@ -258,13 +228,29 @@ function openCreate(kind) {
   dialog.value = true
 }
 
-function openEdit(kind, record) {
+async function openEdit(kind, record) {
   if (kind === 'contact') {
     editingContact.value = record
     contactDialog.value = true
     return
   }
-  editingId.value = recordId(record)
+  if (groupOpening.value) return
+  const id = recordId(record)
+  if (!groupInviteIds(record).length) {
+    // Compact rows contain the count only. A manual edit needs this group's
+    // full ID list once, never the other groups or all contact profiles.
+    groupOpening.value = id
+    try {
+      record = unwrap(await http.get(`/contact-groups/${id}`))
+      if (!Array.isArray(record?.contacts)) throw new Error('Não foi possível carregar os membros do grupo.')
+    } catch (error) {
+      reportError(error)
+      return
+    } finally {
+      groupOpening.value = null
+    }
+  }
+  editingId.value = id
   editingInviteLinked.value = groupInviteIds(record).length > 0
   Object.assign(groupForm, emptyGroup(), {
     name: record.name || '',
@@ -369,6 +355,8 @@ function remove(kind, record) {
     try {
       await http.delete(`${isContact ? '/privacy/contacts' : '/contact-groups'}/${recordId(record)}`)
       $q.notify({ type: 'positive', message: `${isContact ? 'Contato' : 'Grupo'} removido.` })
+      const selection = isContact ? selectedContacts : selectedGroups
+      selection.value = selection.value.filter(item => recordId(item) !== recordId(record))
       await loadData()
     } catch (error) {
       $q.notify({ type: 'negative', message: errorMessage(error) })
@@ -376,7 +364,7 @@ function remove(kind, record) {
   })
 }
 
-onMounted(loadData)
+onMounted(() => { loadData(); openContactFromQuery() })
 watch(() => route.query.contactId || route.query.editContact, openContactFromQuery)
 </script>
 
@@ -394,7 +382,7 @@ watch(() => route.query.contactId || route.query.editContact, openContactFromQue
       </template>
     </PageHeader>
 
-    <ContactTransferDialog v-model="transferDialog" :groups="groups" @imported="loadData" />
+    <ContactTransferDialog v-model="transferDialog" @imported="loadData" />
     <BulkRemoveBar v-if="canAction(getStoredUser(),'contacts','delete')" target="contacts" :selected="selectedContacts" floating :active="tab === 'contacts'" @removed="onBulkContactsRemoved" />
     <BulkRemoveBar v-if="canAction(getStoredUser(),'contacts','delete')" target="contact-groups" :selected="selectedGroups" floating :active="tab === 'groups'" @removed="onBulkGroupsRemoved" />
 
@@ -405,39 +393,19 @@ watch(() => route.query.contactId || route.query.editContact, openContactFromQue
           <q-tab name="groups" icon="groups" label="Grupos" />
         </q-tabs>
         <div class="contact-search-controls">
-          <q-input v-model="search" dense outlined clearable debounce="250" placeholder="Buscar nome, email, telefone ou convite" class="search-field">
+          <q-input v-model="search" dense outlined clearable debounce="350" maxlength="200" :placeholder="tab === 'contacts' ? 'Buscar nome, e-mail, telefone ou convite' : 'Buscar nome, descrição ou origem'" class="search-field">
             <template #prepend><q-icon name="search" /></template>
           </q-input>
-          <q-select
-            v-if="tab === 'contacts'"
-            v-model="inviteFilter"
-            dense
-            outlined
-            clearable
-            emit-value
-            map-options
-            :options="inviteOptions"
-            label="Origem por convite"
-            class="invite-filter"
-            @update:model-value="applyInviteFilter"
-          >
-            <template #option="scope">
-              <q-item v-bind="scope.itemProps">
-                <q-item-section avatar><q-icon name="link" color="primary" /></q-item-section>
-                <q-item-section>
-                  <q-item-label>{{ scope.opt.label }}</q-item-label>
-                  <q-item-label v-if="scope.opt.slug" caption>/invite/{{ scope.opt.slug }}</q-item-label>
-                </q-item-section>
-              </q-item>
-            </template>
-          </q-select>
+          <q-select v-if="tab === 'contacts'" v-model="channelFilter" dense outlined clearable emit-value map-options :options="channelFilters" label="Canal" class="invite-filter" />
+          <RemoteSelect v-if="tab === 'contacts'" v-model="inviteFilter" path="/invites" :params="{ compact: true }" :multiple="false" dense outlined clearable
+            :option-label="inviteLabel" label="Origem por convite" class="invite-filter" @update:model-value="applyInviteFilter" />
         </div>
       </div>
 
       <q-tab-panels v-model="tab" animated class="transparent">
         <q-tab-panel name="contacts" class="q-pa-none">
           <EmptyState
-            v-if="!loading && !filteredContacts.length"
+            v-if="!contactsLoading && !contacts.length"
             icon="person_search"
             title="Nenhum contato encontrado"
             description="Cadastre uma pessoa manualmente ou aguarde uma interação em um canal."
@@ -445,14 +413,16 @@ watch(() => route.query.contactId || route.query.editContact, openContactFromQue
             <q-btn v-can-action="'contacts.create'" color="primary" unelevated no-caps label="Cadastrar contato" @click="openCreate('contact')" />
           </EmptyState>
           <q-table
-            v-if="loading || filteredContacts.length"
+            v-if="contactsLoading || contacts.length"
             flat
-            :rows="filteredContacts"
+            :rows="contacts"
             :columns="contactColumns"
             row-key="id"
             :selection="canAction(getStoredUser(),'contacts','delete') ? 'multiple' : 'none'"
             v-model:selected="selectedContacts"
-            :loading="loading"
+            :loading="contactsLoading"
+            v-model:pagination="contactPagination"
+            @request="contactsPage.load($event.pagination)"
             :rows-per-page-options="[10, 25, 50]"
           >
             <template #body-cell-name="props">
@@ -544,10 +514,11 @@ watch(() => route.query.contactId || route.query.editContact, openContactFromQue
         </q-tab-panel>
 
         <q-tab-panel name="groups" class="q-pa-none">
-          <EmptyState v-if="!loading && !filteredGroups.length" icon="group_off" title="Nenhum grupo encontrado" description="Agrupe contatos para agilizar envios com o mesmo propósito.">
+          <EmptyState v-if="!groupsLoading && !groups.length" icon="group_off" title="Nenhum grupo encontrado" description="Agrupe contatos para agilizar envios com o mesmo propósito.">
             <q-btn v-can-action="'contacts.create'" color="primary" unelevated no-caps label="Criar grupo" @click="openCreate('group')" />
           </EmptyState>
-          <q-table v-else flat :rows="filteredGroups" :columns="groupColumns" row-key="id" :selection="canAction(getStoredUser(),'contacts','delete') ? 'multiple' : 'none'" v-model:selected="selectedGroups" :loading="loading" :rows-per-page-options="[10, 25, 50]">
+          <q-table v-else flat :rows="groups" :columns="groupColumns" row-key="id" :selection="canAction(getStoredUser(),'contacts','delete') ? 'multiple' : 'none'" v-model:selected="selectedGroups"
+            :loading="groupsLoading" v-model:pagination="groupPagination" @request="groupsPage.load($event.pagination)" :rows-per-page-options="[10, 25, 50]">
             <template #body-cell-name="props">
               <q-td :props="props">
                 <strong>{{ props.row.name }}</strong>
@@ -591,7 +562,7 @@ watch(() => route.query.contactId || route.query.editContact, openContactFromQue
                   >
                     <q-tooltip>Adicionar novos contatos deste convite</q-tooltip>
                   </q-btn>
-                  <q-btn v-can-action="'contacts.edit'" flat round dense icon="edit" aria-label="Editar grupo" @click="openEdit('group', props.row)" />
+                  <q-btn v-can-action="'contacts.edit'" flat round dense icon="edit" aria-label="Editar grupo" :loading="groupOpening === recordId(props.row)" @click="openEdit('group', props.row)" />
                   <q-btn v-can-action="'contacts.delete'" flat round dense color="negative" icon="delete" aria-label="Remover grupo" @click="remove('group', props.row)" />
                 </template>
                 <span v-else class="text-caption text-muted">Gerencie no canal</span>
@@ -616,7 +587,7 @@ watch(() => route.query.contactId || route.query.editContact, openContactFromQue
         </q-card-section>
         <q-separator />
         <q-form @submit.prevent="save">
-          <q-card-section class="q-pa-lg">
+          <q-card-section class="q-pa-lg dialog-scroll-body">
             <div class="form-grid">
               <q-btn-toggle
                 v-model="groupForm.membershipMode"
@@ -645,20 +616,7 @@ watch(() => route.query.contactId || route.query.editContact, openContactFromQue
                 <q-input v-model="groupForm.description" outlined type="textarea" label="Descrição" class="full-span" />
               </template>
 
-              <q-select
-                v-if="groupForm.membershipMode === 'manual'"
-                v-model="groupForm.contactIds"
-                outlined
-                multiple
-                use-chips
-                emit-value
-                map-options
-                option-label="label"
-                option-value="value"
-                :options="contactOptions"
-                label="Membros"
-                class="full-span"
-              />
+              <ContactGroupMembers v-if="groupForm.membershipMode === 'manual'" v-model="groupForm.contactIds" class="full-span" />
 
               <template v-else>
                 <q-input
@@ -669,31 +627,13 @@ watch(() => route.query.contactId || route.query.editContact, openContactFromQue
                   label="Grupo que será sincronizado"
                   class="full-span"
                 />
-                <q-select
-                  v-if="editingId"
-                  v-model="primaryGroupInviteId"
-                  outlined
-                  emit-value
-                  map-options
-                  :options="inviteOptions"
-                  label="Convite de origem *"
-                  :rules="[(value) => Boolean(value) || 'Selecione um convite']"
-                  class="full-span"
-                />
-                <q-select
-                  v-else
-                  v-model="groupForm.inviteIds"
-                  outlined
-                  multiple
-                  use-chips
-                  emit-value
-                  map-options
-                  :options="inviteOptions"
-                  label="Convites de origem *"
+                <RemoteSelect v-if="editingId" v-model="primaryGroupInviteId" path="/invites" :multiple="false" :option-label="inviteLabel"
+                  :params="{ active: true, compact: true }" outlined label="Convite de origem *" :rules="[(value) => Boolean(value) || 'Selecione um convite']"
+                  class="full-span" />
+                <RemoteSelect v-else v-model="groupForm.inviteIds" path="/invites" :option-label="inviteLabel" :params="{ active: true, compact: true }"
+                  outlined multiple use-chips label="Convites de origem *"
                   hint="Será criado ou atualizado um grupo separado para cada convite"
-                  :rules="[(value) => Boolean(value?.length) || 'Selecione pelo menos um convite']"
-                  class="full-span"
-                />
+                  :rules="[(value) => Boolean(value?.length) || 'Selecione pelo menos um convite']" class="full-span" />
                 <q-banner rounded class="invite-sync-banner full-span">
                   <template #avatar><q-icon name="sync" color="primary" /></template>
                   A sincronização adiciona contatos associados ao convite e nunca remove membros atuais.

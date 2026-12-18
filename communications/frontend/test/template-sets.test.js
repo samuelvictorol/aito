@@ -108,7 +108,7 @@ describe('conjuntos de templates', () => {
     expect(source).toContain('Templates por canal')
     const setColumns = source.slice(
       source.indexOf('const templateSetColumns'),
-      source.indexOf('const inviteOptions'),
+      source.indexOf('function inviteLabel'),
     )
     expect(setColumns).not.toContain('sortable: true')
     expect(source).toContain('templateSetPreviewItems')

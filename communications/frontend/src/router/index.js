@@ -67,6 +67,7 @@ const routes = [
       { path: 'agent-ai/campaigns', name: 'ai-campaigns', component: () => import('../pages/AiCampaignStudioPage.vue'), meta: { adminOnly: true } },
       { path: 'agent-ai/campaigns/logs', name: 'ai-campaign-logs', component: () => import('../pages/AiCampaignLogsPage.vue'), meta: { adminOnly: true } },
       { path: 'agent-ai/chatbot', name: 'ai-chatbot', component: () => import('../pages/AiChatbotStudioPage.vue'), meta: { adminOnly: true } },
+      { path: 'agent-ai/telegram', alias: '/telegram/builder', name: 'ai-telegram', component: () => import('../pages/TelegramBuilderPage.vue'), meta: { adminOnly: true } },
       { path: 'contacts', name: 'contacts', component: () => import('../pages/ContactsPage.vue') },
       { path: 'templates', name: 'templates', component: () => import('../pages/TemplatesPage.vue') },
       { path: 'notifications', alias: '/notification', name: 'notifications', component: () => import('../pages/NotificationsPage.vue') },

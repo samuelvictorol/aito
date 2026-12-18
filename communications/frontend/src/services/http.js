@@ -85,7 +85,7 @@ export function paginationOf(payload, fallback = {}) {
   return {
     page: Number(meta.page || meta.currentPage || fallback.page || 1),
     rowsPerPage: Number(meta.limit || meta.perPage || fallback.rowsPerPage || 10),
-    rowsNumber: Number(meta.total || meta.totalItems || meta.count || fallback.rowsNumber || 0),
+    rowsNumber: Number(meta.total ?? meta.totalItems ?? meta.count ?? fallback.rowsNumber ?? 0),
   }
 }
 

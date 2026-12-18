@@ -4,7 +4,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import PageHeader from '../components/PageHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
-import { errorMessage, fetchAll, http, unwrap } from '../services/http.js'
+import { errorMessage, http, unwrap } from '../services/http.js'
 import {
   defaultInviteActionLink,
   inviteChannelPresentation,
@@ -16,13 +16,16 @@ import { DEFAULT_WHATSAPP_PERMISSION_COMMAND } from '../services/whatsapp.js'
 import { canArea, canChannel } from '../services/access.js'
 import { getStoredUser } from '../services/tokens.js'
 
+import CompactPagination from '../components/CompactPagination.vue'
+import RemoteSelect from '../components/RemoteSelect.vue'
+import { contactOptionLabel } from '../services/remote-options.js'
+import { usePagedLibrary } from '../services/usePagedLibrary.js'
+
 const $q = useQuasar()
-const loading = ref(false)
+const { items: invites, page, pages, search, loading, load: loadInvites } = usePagedLibrary('/invites')
 const saving = ref(false)
 const dialog = ref(false)
 const editingId = ref(null)
-const invites = ref([])
-const contacts = ref([])
 const previewIconFailed = ref(false)
 const failedInviteIcons = ref(new Set())
 const inviteActionContext = reactive({
@@ -53,11 +56,6 @@ const form = reactive(emptyForm())
 
 const previewGradient = computed(() => `linear-gradient(145deg, ${safeColor(form.gradientStart)}, ${safeColor(form.gradientEnd)})`)
 const previewIcon = computed(() => previewIconFailed.value ? '' : safeInviteIconUrl(form.iconeUrl))
-const contactOptions = computed(() => contacts.value.map((contact) => ({
-  label: contact.displayName || contact.name || contact.email || contact.phone || 'Contato',
-  value: contact.id || contact._id,
-})))
-
 function safeColor(value) {
   return /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#35BCA4'
 }
@@ -98,24 +96,6 @@ function actionLinkHint(link) {
       : 'Sem número público configurado: o link abre o seletor do WhatsApp com o comando preenchido.'
   }
   return link._generated ? 'Gerada pelas configurações atuais; você pode editar.' : undefined
-}
-
-async function loadInvites() {
-  loading.value = true
-  const defaultsPromise = loadInviteDefaults()
-  try {
-    const [inviteItems, contactItems] = await Promise.all([
-      fetchAll('/invites', { preferredKey: 'invites' }),
-      fetchAll('/contacts', { params: { active: true }, preferredKey: 'contacts' }),
-    ])
-    invites.value = inviteItems
-    contacts.value = contactItems
-  } catch (error) {
-    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar os convites.') })
-  } finally {
-    await defaultsPromise
-    loading.value = false
-  }
 }
 
 function refreshGeneratedLinks() {
@@ -239,7 +219,10 @@ function remove(invite) {
     })
 }
 
-onMounted(loadInvites)
+onMounted(() => {
+  void loadInvites()
+  void loadInviteDefaults()
+})
 </script>
 
 <template>
@@ -252,7 +235,10 @@ onMounted(loadInvites)
       <template #actions><q-btn v-can-action="'invites.create'" color="primary" unelevated no-caps icon="add_link" label="Novo convite" @click="openInvite()" /></template>
     </PageHeader>
 
-    <EmptyState v-if="!loading && !invites.length" icon="link_off" title="Nenhum convite criado" description="Crie uma página pública para orientar novos contatos.">
+    <q-input v-model="search" outlined dense clearable label="Buscar convite por título ou endereço" maxlength="160"
+      class="q-mb-md" debounce="300" :loading="loading" @update:model-value="loadInvites(1)" />
+
+    <EmptyState v-if="!loading && !invites.length" icon="link_off" :title="search ? 'Nenhum convite encontrado' : 'Nenhum convite criado'" :description="search ? 'Experimente outro título ou endereço.' : 'Crie uma página pública para orientar novos contatos.'">
       <q-btn v-can-action="'invites.create'" color="primary" unelevated no-caps label="Criar convite" @click="openInvite()" />
     </EmptyState>
     <section v-else class="invite-grid">
@@ -273,6 +259,7 @@ onMounted(loadInvites)
         <q-card-actions class="q-pa-sm"><q-btn flat no-caps color="primary" icon="content_copy" label="Copiar link" @click="copyLink(invite)" /><q-space /><q-btn flat no-caps icon-right="open_in_new" label="Visualizar" :href="publicUrl(invite)" target="_blank" rel="noopener" /></q-card-actions>
       </q-card>
     </section>
+    <CompactPagination v-if="pages > 1" :model-value="page" :max="pages" :disable="loading" aria-label="Páginas de convites" @update:model-value="loadInvites" />
 
     <q-dialog v-model="dialog" persistent :maximized="$q.screen.lt.md">
       <q-card class="invite-dialog">
@@ -289,7 +276,7 @@ onMounted(loadInvites)
                 <q-input v-model="form.gradientStart" outlined label="Cor inicial" type="color" />
                 <q-input v-model="form.gradientEnd" outlined label="Cor final" type="color" />
                 <q-toggle v-model="form.active" label="Página publicada" class="full-span" />
-                <q-select v-model="form.recipientContact" outlined clearable emit-value map-options use-input :options="contactOptions" label="Contato destinatário (opcional)" hint="Gera token individual para atribuir cliques" class="full-span" />
+                <RemoteSelect v-model="form.recipientContact" outlined clearable :multiple="false" path="/contacts" :params="{ active: true }" :option-label="contactOptionLabel" label="Contato destinatário (opcional)" hint="Gera token individual para atribuir cliques" class="full-span" />
               </div>
               <div class="row items-center q-mt-lg q-mb-sm"><div class="text-weight-bold">Links de ação</div><q-space /><q-btn flat color="primary" no-caps icon="add" label="Adicionar" @click="addLink" /></div>
               <div v-for="(link, index) in form.links" :key="index" class="link-row">

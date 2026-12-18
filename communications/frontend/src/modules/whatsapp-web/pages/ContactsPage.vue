@@ -4,13 +4,17 @@ import { canArea } from '../../../services/access.js'
 import { getStoredUser } from '../../../services/tokens.js'
 import { computed, onMounted, ref } from 'vue'
 import { api, messageOf } from '../services.js'
+import { useDirectoryPage } from '../../../services/contact-directory.js'
 
-const groups = ref([])
-const contacts = ref([])
 const search = ref('')
-const page = ref(1)
-const pages = ref(1)
-const loading = ref(false)
+const onError = error => show(messageOf(error))
+const groupList = useDirectoryPage('/integrations/contact-groups', () => ({}), onError, api)
+const contactList = useDirectoryPage('/chats', () => ({ search: search.value, contactsOnly: true }), onError, api)
+const { rows: groups, loading: loadingGroups, pagination: groupPaging } = groupList
+const { rows: contacts, loading, pagination: contactPaging } = contactList
+const groupPages = computed(() => Math.ceil(groupPaging.value.rowsNumber / groupPaging.value.rowsPerPage))
+const page = computed(() => contactPaging.value.page)
+const pages = computed(() => Math.ceil(contactPaging.value.rowsNumber / contactPaging.value.rowsPerPage))
 const saving = ref(false)
 const toast = ref('')
 const groupId = ref('')
@@ -24,20 +28,12 @@ function show(value) {
 function recipients() {
   return [...new Set(group.value.contactsText.split(/[\n,;]+/).map(value => value.trim()).filter(Boolean))]
 }
-async function loadGroups() {
-  try { groups.value = (await api.get('/integrations/contact-groups')).data.items }
-  catch (error) { show(messageOf(error)) }
+function loadGroups(nextPage = groupPaging.value.page) {
+  return groupList.load({ ...groupPaging.value, page: nextPage })
 }
-async function loadContacts(nextPage = 1) {
+function loadContacts(nextPage = 1) {
   if (!canArea(getStoredUser(), 'whatsapp_web')) { contacts.value = []; return }
-  loading.value = true
-  try {
-    const { data } = await api.get('/chats', { params: { page: nextPage, limit: 30, search: search.value } })
-    contacts.value = data.items.filter(item => !item.isGroup)
-    page.value = data.page
-    pages.value = data.pages
-  } catch (error) { show(messageOf(error)) }
-  finally { loading.value = false }
+  return contactList.load({ ...contactPaging.value, page: nextPage, rowsPerPage: 30 })
 }
 function editGroup(item) {
   groupId.value = item._id
@@ -94,8 +90,14 @@ onMounted(() => { loadGroups(); loadContacts() })
       </article>
       <article class="card panel">
         <h2>Grupos salvos</h2>
-        <p v-if="!groups.length" class="empty-note">Nenhum grupo cadastrado.</p>
+        <p v-if="loadingGroups" class="empty-note">Carregando grupos…</p>
+        <p v-else-if="!groups.length" class="empty-note">Nenhum grupo cadastrado.</p>
         <div v-for="item in groups" :key="item._id" class="group-row"><div><strong>{{ item.name }}</strong><small>{{ item.contacts.length }} destinatário(s)</small></div><div class="row-actions"><button v-can-action="'web_contacts.edit'" class="btn secondary" @click="editGroup(item)">Editar</button><button v-can-action="'web_contacts.delete'" class="btn danger" :disabled="saving" @click="deleteGroup(item)">Apagar</button></div></div>
+        <div v-if="groupPages > 1" class="pagination">
+          <button :disabled="loadingGroups || groupPaging.page <= 1" aria-label="Página anterior" @click="loadGroups(groupPaging.page - 1)">←</button>
+          <span>{{ groupPaging.page }} / {{ groupPages }}</span>
+          <button :disabled="loadingGroups || groupPaging.page >= groupPages" aria-label="Próxima página" @click="loadGroups(groupPaging.page + 1)">→</button>
+        </div>
       </article>
       <article v-if="canArea(getStoredUser(), 'whatsapp_web')" class="card panel contacts-panel">
         <div class="panel-head"><div><h2>Conversas recentes</h2><p>Adicione um contato ao grupo em edição.</p></div></div>

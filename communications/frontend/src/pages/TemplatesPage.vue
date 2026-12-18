@@ -991,11 +991,13 @@ import ContextHelp from '../components/ContextHelp.vue'
 import TelegramTemplateBuilder from '../components/TelegramTemplateBuilder.vue'
 import CloudTextTemplateFields from '../components/CloudTextTemplateFields.vue'
 import { emailHtmlToPlainText, looksLikeFlattenedEmailHtml } from '../services/email-templates.js'
-import { asList, errorMessage, fetchAll, http, paginationOf, unwrap } from '../services/http.js'
+import RemoteSelect from '../components/RemoteSelect.vue'
+import CompactPagination from '../components/CompactPagination.vue'
+import { fetchOptions } from '../services/remote-options.js'
+import { asList, errorMessage, http, paginationOf, unwrap } from '../services/http.js'
 import {
   TEMPLATE_SET_CHANNELS,
   templateSetChannels,
-  templateSetContains,
   templateSetId,
   templateSetLinkResultSummary,
   templateSetPayload,
@@ -1025,10 +1027,13 @@ const categoryFilter = ref('all')
 const favoriteSavingIds = ref(new Set())
 const editingId = ref(null)
 const cloningSourceId = ref(null)
-const templates = ref([])
-const invites = ref([])
+const filteredTemplates = ref([])
+const templatePagination = ref({ page: 1, rowsPerPage: 10, rowsNumber: 0 })
+const previewByChannel = reactive({})
 const templateSets = ref([])
-const allTemplateSets = ref([])
+const selectedLinkSets = ref([])
+const linkedSets = ref({ items: [], page: 1, pages: 0 })
+let linkedSetsRequest = 0
 const templateSetLoading = ref(false)
 const templateSetSaving = ref(false)
 const templateSetDialog = ref(false)
@@ -1198,26 +1203,8 @@ const templateSetColumns = [
   { name: 'actions', label: '', field: 'actions', align: 'right' },
 ]
 
-const inviteOptions = computed(() => invites.value.map((invite) => ({
-  label: invite.title || invite.name || invite.slug || 'Convite sem título',
-  caption: invite.slug ? `/${invite.slug}` : '',
-  value: recordId(invite),
-})))
-
-const templatesByChannel = computed(() => Object.fromEntries(TEMPLATE_SET_CHANNELS.map((channel) => [
-  channel,
-  templates.value
-    .filter((template) => template.active !== false && normalizedChannel(template.channel || template.type) === channel)
-    .map((template) => ({
-      label: template.name || template.title || 'Template sem nome',
-      caption: template.description || template.subject || '',
-      value: recordId(template),
-    })),
-])))
-
-function templateByRecordId(id) {
-  if (!id) return null
-  return templates.value.find((template) => String(recordId(template)) === String(id)) || null
+function inviteLabel(invite) {
+  return invite?.title || invite?.name || invite?.slug || (invite?.missing ? 'Convite não encontrado' : 'Sem convite')
 }
 
 function templateSetCloudMedia(components = []) {
@@ -1273,8 +1260,8 @@ function templateSetChannelPreview(template = {}, channel = '') {
 
 const templateSetPreviewItems = computed(() => templateSetChannelOptions
   .map((channel) => {
-    const template = templateByRecordId(templateSetForm.templateIds[channel.value])
-    if (!template) return null
+    const template = previewByChannel[channel.value]
+    if (!template || recordId(template) !== templateSetForm.templateIds[channel.value]) return null
     return {
       ...channel,
       templateName: template.name || template.title || 'Template sem nome',
@@ -1286,28 +1273,6 @@ const templateSetPreviewItems = computed(() => templateSetChannelOptions
 const selectedLinkSetChannel = computed(() => normalizedChannel(
   linkSetTemplate.value?.channel || linkSetTemplate.value?.type,
 ))
-
-const eligibleLinkSets = computed(() => allTemplateSets.value.filter((set) => {
-  const channel = selectedLinkSetChannel.value
-  return TEMPLATE_SET_CHANNELS.includes(channel)
-    && (!templateSetTemplateIds(set)[channel]
-      || templateSetContains(set, channel, recordId(linkSetTemplate.value)))
-}))
-
-const filteredTemplates = computed(() => {
-  const needle = search.value.toLowerCase().trim()
-  return templates.value.filter((template) => {
-    const channel = normalizedChannel(template.channel || template.type)
-    if (!channelOptions.some((option) => option.value === channel)) return false
-    const matchesTab = tab.value === 'all' || channel === tab.value
-    const matchesSearch = !needle || [template.name, template.subject, template.body]
-      .some((value) => String(value || '').toLowerCase().includes(needle))
-    const matchesFavorite = !favoritesOnly.value || template.isFavorite === true
-    const matchesCategory = categoryFilter.value === 'all'
-      || (channel === 'whatsapp_cloud' && templateCategoryOption(template).value === categoryFilter.value)
-    return matchesTab && matchesSearch && matchesFavorite && matchesCategory
-  })
-})
 
 const safePreview = computed(() => {
   if (form.channel === 'whatsapp_cloud') {
@@ -1398,6 +1363,7 @@ async function toggleFavorite(template) {
   try {
     const updated = unwrap(await http.patch(`/templates/${id}`, { isFavorite: !previous }))
     template.isFavorite = updated?.isFavorite === true
+    await loadTemplates()
     $q.notify({
       type: 'positive',
       message: template.isFavorite ? 'Template adicionado aos favoritos.' : 'Template removido dos favoritos.',
@@ -1417,79 +1383,91 @@ function formatDate(value) {
   return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
 }
 
-function inviteLabel(value) {
-  const id = typeof value === 'object' ? recordId(value) : value
-  if (!id) return 'Sem convite'
-  const invite = invites.value.find((item) => String(recordId(item)) === String(id))
-  return invite?.title || invite?.name || invite?.slug || 'Convite não encontrado'
-}
-
-function templateSetTemplateName(set, channel) {
-  const id = templateSetTemplateIds(set)[channel]
-  const template = templates.value.find((item) => String(recordId(item)) === String(id))
-  return template?.name || template?.title || 'Template não encontrado'
-}
-
-async function loadTemplates() {
+let templateRequest
+let setRequest
+async function loadTemplates({ pagination = templatePagination.value } = {}) {
+  templateRequest?.abort()
+  const controller = templateRequest = new AbortController()
+  const category = categoryFilter.value === 'all' ? undefined : categoryFilter.value.toLowerCase()
+  if (tab.value === 'site' || (category && !['all', 'whatsapp_cloud'].includes(tab.value))) {
+    filteredTemplates.value = []
+    loading.value = false
+    return
+  }
   loading.value = true
   try {
-    templates.value = await fetchAll('/templates', { preferredKey: 'templates' })
+    const payload = unwrap(await http.get('/templates', {
+      signal: controller.signal,
+      params: {
+        page: pagination.page,
+        limit: pagination.rowsPerPage,
+        sortBy: pagination.sortBy || undefined,
+        descending: pagination.descending,
+        channel: category ? 'whatsapp_cloud' : tab.value === 'all' ? undefined : tab.value,
+        deliverable: true,
+        category,
+        search: search.value?.trim().slice(0, 160) || undefined,
+        isFavorite: favoritesOnly.value || undefined,
+      },
+    }))
+    if (controller.signal.aborted) return
+    const lastPage = Math.max(1, payload.pages || 1)
+    if (pagination.page > lastPage) return loadTemplates({ pagination: { ...pagination, page: lastPage } })
+    filteredTemplates.value = asList(payload, 'templates')
+    templatePagination.value = { ...pagination, ...paginationOf(payload) }
   } catch (error) {
-    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar os templates.') })
+    if (!controller.signal.aborted) $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar os templates.') })
   } finally {
-    loading.value = false
+    if (templateRequest === controller) loading.value = false
   }
 }
 
-async function loadTemplateSets(request = {}) {
+watch([tab, favoritesOnly, categoryFilter, search], () => {
+  loadTemplates({ pagination: { ...templatePagination.value, page: 1 } })
+})
+
+async function loadTemplateSets({ pagination = templateSetPagination.value } = {}) {
+  setRequest?.abort()
+  const controller = setRequest = new AbortController()
   templateSetLoading.value = true
-  const requestedPagination = request.pagination || templateSetPagination.value
   try {
     const payload = unwrap(await http.get('/template-sets', {
+      signal: controller.signal,
       params: {
-        page: requestedPagination.page,
-        limit: requestedPagination.rowsPerPage,
-        search: templateSetSearch.value.trim() || undefined,
+        page: pagination.page,
+        limit: pagination.rowsPerPage,
+        search: templateSetSearch.value?.trim().slice(0, 160) || undefined,
         inviteId: templateSetInviteFilter.value || undefined,
       },
     }))
+    if (controller.signal.aborted) return
+    const lastPage = Math.max(1, payload.pages || 1)
+    if (pagination.page > lastPage) return loadTemplateSets({ pagination: { ...pagination, page: lastPage } })
     templateSets.value = asList(payload, 'templateSets')
-    templateSetPagination.value = {
-      ...requestedPagination,
-      ...paginationOf(payload, {
-        page: requestedPagination.page,
-        rowsPerPage: requestedPagination.rowsPerPage,
-        rowsNumber: templateSets.value.length,
-      }),
-    }
+    templateSetPagination.value = { ...pagination, ...paginationOf(payload) }
   } catch (error) {
-    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar os conjuntos.') })
+    if (!controller.signal.aborted) $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar os conjuntos.') })
   } finally {
-    templateSetLoading.value = false
+    if (setRequest === controller) templateSetLoading.value = false
   }
 }
 
-async function loadAllTemplateSets() {
-  allTemplateSets.value = await fetchAll('/template-sets', {
-    preferredKey: 'templateSets',
-    limit: 100,
-  })
+function loadPageData() {
+  return Promise.all([loadTemplates(), loadTemplateSets()])
 }
 
-async function loadPageData() {
-  loading.value = true
+// Only fetch matching copy names when the user actually starts a clone.
+async function copyCandidates(path, copyName, copyMeta) {
+  const rows = []
   try {
-    const [templateItems, inviteItems] = await Promise.all([
-      fetchAll('/templates', { preferredKey: 'templates' }),
-      fetchAll('/invites', { preferredKey: 'invites' }),
-    ])
-    templates.value = templateItems
-    invites.value = inviteItems
-    await loadTemplateSets()
+    for (let page = 1; ; page++) {
+      const data = await fetchOptions(path, { page, limit: 100, copyName, copyMeta })
+      rows.push(...data.items)
+      if (!data.items.length || page >= data.pages) return rows
+    }
   } catch (error) {
-    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar a biblioteca de templates.') })
-  } finally {
-    loading.value = false
+    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível consultar as cópias.') })
+    return null
   }
 }
 
@@ -1522,10 +1500,12 @@ function openEditTemplateSet(set) {
   templateSetDialog.value = true
 }
 
-function openCloneTemplateSet(set) {
+async function openCloneTemplateSet(set) {
+  const copies = await copyCandidates('/template-sets', set.name)
+  if (!copies) return
   openEditTemplateSet(set)
   templateSetEditingId.value = null
-  templateSetForm.name = templateCopyName(set.name, allTemplateSets.value.map(item => item.name))
+  templateSetForm.name = templateCopyName(set.name, copies.map(item => item.name))
 }
 
 async function saveTemplateSet() {
@@ -1547,7 +1527,7 @@ async function saveTemplateSet() {
     }
     templateSetDialog.value = false
     $q.notify({ type: 'positive', message: 'Conjunto salvo com sucesso.' })
-    await Promise.all([loadTemplateSets(), loadAllTemplateSets()])
+    await loadTemplateSets()
     emit('library-change')
   } catch (error) {
     $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível salvar o conjunto.') })
@@ -1569,7 +1549,7 @@ function removeTemplateSet(set) {
         templateSetPagination.value.page -= 1
       }
       $q.notify({ type: 'positive', message: 'Conjunto removido.' })
-      await Promise.all([loadTemplateSets(), loadAllTemplateSets()])
+      await loadTemplateSets()
       emit('library-change')
     } catch (error) {
       $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível remover o conjunto.') })
@@ -1577,30 +1557,32 @@ function removeTemplateSet(set) {
   })
 }
 
-async function openLinkSetDialog(template) {
-  linkSetTemplate.value = template
+async function loadLinkedSets(page = 1) {
+  const request = ++linkedSetsRequest
   try {
-    await loadAllTemplateSets()
-    linkSetIds.value = allTemplateSets.value
-      .filter((set) => templateSetContains(set, normalizedChannel(template.channel || template.type), recordId(template)))
-      .map(templateSetId)
-    linkSetDialog.value = true
+    const data = await fetchOptions('/template-sets', { templateId: recordId(linkSetTemplate.value), page, limit: 5 })
+    if (request === linkedSetsRequest) linkedSets.value = { ...data, page }
   } catch (error) {
-    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar os conjuntos disponíveis.') })
+    if (request === linkedSetsRequest) $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível consultar os conjuntos vinculados.') })
   }
+}
+
+function openLinkSetDialog(template) {
+  linkSetTemplate.value = template
+  linkSetIds.value = []
+  selectedLinkSets.value = []
+  linkedSets.value = { items: [], page: 1, pages: 0 }
+  linkSetDialog.value = true
+  loadLinkedSets()
 }
 
 async function saveTemplateSetLinks() {
   const template = linkSetTemplate.value
   const channel = selectedLinkSetChannel.value
   if (!template || !TEMPLATE_SET_CHANNELS.includes(channel)) return
-  const currentSetIds = new Set(allTemplateSets.value
-    .filter((set) => templateSetContains(set, channel, recordId(template)))
-    .map((set) => String(templateSetId(set))))
   const selectedSetIds = new Set(linkSetIds.value.map(String))
-  const setsToLink = eligibleLinkSets.value.filter((set) => (
-    selectedSetIds.has(String(templateSetId(set)))
-    && !currentSetIds.has(String(templateSetId(set)))
+  const setsToLink = selectedLinkSets.value.filter((set) => (
+    selectedSetIds.has(String(templateSetId(set))) && !templateSetTemplateIds(set)[channel]
   ))
   if (!setsToLink.length) {
     linkSetDialog.value = false
@@ -1613,7 +1595,7 @@ async function saveTemplateSetLinks() {
       templateSetWithTemplate(set, channel, recordId(template)),
     )))
   const summary = templateSetLinkResultSummary(results)
-  await Promise.allSettled([loadTemplateSets(), loadAllTemplateSets()])
+  await loadTemplateSets()
   linkSetSaving.value = false
 
   if (!summary.failed) {
@@ -2067,10 +2049,10 @@ function openEdit(template) {
   dialog.value = true
 }
 
-function copiedMetaTemplateName(value = '') {
+function copiedMetaTemplateName(value = '', copies = []) {
   const base = normalizeCloudVariableKey(value, 'modelo_meta').toLowerCase()
   const copyBase = `${base.slice(0, 506)}_copia`
-  const used = new Set(templates.value.map((template) => String(template.externalTemplateName || '').trim().toLowerCase()))
+  const used = new Set(copies.map((template) => String(template.externalTemplateName || '').trim().toLowerCase()))
   let candidate = copyBase
   let suffix = 2
   while (used.has(candidate)) {
@@ -2080,13 +2062,17 @@ function copiedMetaTemplateName(value = '') {
   return candidate
 }
 
-function openClone(template) {
+async function openClone(template) {
   const channel = normalizedChannel(template.channel || template.type)
   if (channel === 'global') {
     $q.notify({ type: 'info', message: 'Templates globais antigos são somente leitura e não podem ser clonados.' })
     return
   }
 
+  const metaName = template.externalTemplateName || template.metadata?.approvedName || template.name
+  const copies = await copyCandidates('/templates', template.name || template.title || 'Template',
+    channel === 'whatsapp_cloud' ? copiedMetaTemplateName(metaName) : undefined)
+  if (!copies) return
   openEdit(template)
   if (!dialog.value) return
 
@@ -2094,15 +2080,13 @@ function openClone(template) {
   cloningSourceId.value = recordId(template)
   form.name = templateCopyName(
     template.name || template.title || 'Template',
-    templates.value.map((item) => item.name || item.title),
+    copies.map((item) => item.name || item.title),
   )
 
   if (channel === 'whatsapp_cloud') {
     form.cloudComponents = cloneCloudComponentsForDraft(standardMarketingComponentsFromTemplate(template))
     form.cloudPreset = 'custom'
-    form.metadata.approvedName = copiedMetaTemplateName(
-      template.externalTemplateName || template.metadata?.approvedName || template.name,
-    )
+    form.metadata.approvedName = copiedMetaTemplateName(metaName, copies)
     form.body = ''
     form.variablesText = ''
   }
@@ -2202,6 +2186,8 @@ watch(dialog, (open) => {
 })
 
 onBeforeUnmount(() => {
+  templateRequest?.abort()
+  setRequest?.abort()
   for (const controller of cloudMediaUploadControllers) controller.abort()
   cleanupPendingCloudMedia().catch(() => {})
 })
@@ -2257,14 +2243,15 @@ defineExpose({ refresh: loadPageData })
         >
           <template #prepend><q-icon name="search" /></template>
         </q-input>
-        <q-select
+        <RemoteSelect
           v-model="templateSetInviteFilter"
+          path="/invites"
+          :params="{ compact: true }"
+          :multiple="false"
+          :option-label="inviteLabel"
           dense
           outlined
           clearable
-          emit-value
-          map-options
-          :options="inviteOptions"
           label="Filtrar por convite"
         />
       </div>
@@ -2308,7 +2295,7 @@ defineExpose({ refresh: loadPageData })
               :text-color="props.row.inviteId ? 'white' : 'grey-8'"
               icon="link"
             >
-              {{ inviteLabel(props.row.inviteId || props.row.invite) }}
+              {{ inviteLabel(props.row.invite) }}
             </q-chip>
           </q-td>
         </template>
@@ -2323,7 +2310,7 @@ defineExpose({ refresh: loadPageData })
                 :class="['template-channel-chip', `template-channel-chip--${channelTone(channel)}`]"
                 :icon="channelOptions.find((item) => item.value === channel)?.icon"
               >
-                {{ templateSetTemplateName(props.row, channel) }}
+                {{ props.row.templates?.[channel]?.name || 'Template não encontrado' }}
                 <q-tooltip>{{ channelLabel(channel) }}</q-tooltip>
               </q-chip>
             </div>
@@ -2399,7 +2386,7 @@ defineExpose({ refresh: loadPageData })
             label="Somente favoritos"
             aria-label="Filtrar somente templates favoritos"
           />
-          <q-input v-model="search" dense outlined clearable placeholder="Buscar template" class="search-field">
+          <q-input v-model="search" debounce="300" dense outlined clearable placeholder="Buscar template" class="search-field">
             <template #prepend><q-icon name="search" /></template>
           </q-input>
         </div>
@@ -2413,6 +2400,8 @@ defineExpose({ refresh: loadPageData })
         v-else-if="tab !== 'site'"
         flat
         class="template-library-table"
+        v-model:pagination="templatePagination"
+        @request="loadTemplates"
         :rows="filteredTemplates"
         :columns="columns"
         row-key="id"
@@ -2546,24 +2535,25 @@ defineExpose({ refresh: loadPageData })
                 label="Nome do conjunto *"
                 :rules="[(value) => Boolean(value) || 'Informe o nome']"
               />
-              <q-select
+              <RemoteSelect
                 v-model="templateSetForm.inviteId"
+                path="/invites"
+                :params="{ compact: true }"
+                :multiple="false"
+                :option-label="inviteLabel"
                 outlined
                 clearable
-                emit-value
-                map-options
-                :options="inviteOptions"
                 label="Convite associado (opcional)"
               >
                 <template #option="scope">
                   <q-item v-bind="scope.itemProps">
                     <q-item-section>
-                      <q-item-label>{{ scope.opt.label }}</q-item-label>
-                      <q-item-label v-if="scope.opt.caption" caption>{{ scope.opt.caption }}</q-item-label>
+                      <q-item-label>{{ inviteLabel(scope.opt) }}</q-item-label>
+                      <q-item-label v-if="scope.opt.slug" caption>/{{ scope.opt.slug }}</q-item-label>
                     </q-item-section>
                   </q-item>
                 </template>
-              </q-select>
+              </RemoteSelect>
               <q-input
                 v-model="templateSetForm.description"
                 outlined
@@ -2589,25 +2579,25 @@ defineExpose({ refresh: loadPageData })
                     <small>Um template deste canal</small>
                   </div>
                 </header>
-                <q-select
+                <RemoteSelect
                   v-model="templateSetForm.templateIds[channel.value]"
+                  path="/templates"
+                  :params="{ active: true, channel: channel.value }"
+                  :multiple="false"
                   outlined
                   clearable
-                  emit-value
-                  map-options
-                  :options="templatesByChannel[channel.value]"
                   :label="`Template ${channel.label} (opcional)`"
-                  :disable="!templatesByChannel[channel.value]?.length"
+                  @selected="previewByChannel[channel.value] = $event"
                 >
                   <template #option="scope">
                     <q-item v-bind="scope.itemProps">
                       <q-item-section>
-                        <q-item-label>{{ scope.opt.label }}</q-item-label>
-                        <q-item-label v-if="scope.opt.caption" caption>{{ scope.opt.caption }}</q-item-label>
+                        <q-item-label>{{ scope.opt.name }}</q-item-label>
+                        <q-item-label caption>{{ scope.opt.description || scope.opt.subject }}</q-item-label>
                       </q-item-section>
                     </q-item>
                   </template>
-                </q-select>
+                </RemoteSelect>
               </article>
             </div>
 
@@ -2703,37 +2693,36 @@ defineExpose({ refresh: loadPageData })
         </q-card-section>
         <q-separator />
         <q-card-section class="template-link-dialog__content scroll">
-          <EmptyState
-            v-if="!eligibleLinkSets.length"
-            icon="playlist_add_check"
-            title="Nenhum conjunto disponível"
-            description="Crie um conjunto ou libere o canal desejado editando um conjunto existente."
-          />
-          <q-list v-else bordered separator class="rounded-borders">
-            <q-item v-for="set in eligibleLinkSets" :key="templateSetId(set)" tag="label" clickable>
-              <q-item-section avatar>
-                <q-checkbox
-                  v-model="linkSetIds"
-                  :val="templateSetId(set)"
-                  :disable="templateSetContains(set, selectedLinkSetChannel, recordId(linkSetTemplate))"
-                />
-              </q-item-section>
-              <q-item-section>
-                <q-item-label>{{ set.name }}</q-item-label>
-                <q-item-label caption>
-                  {{ inviteLabel(set.inviteId || set.invite) }} · {{ templateSetChannels(set).length }} canal(is)
-                </q-item-label>
-              </q-item-section>
-              <q-item-section v-if="templateSetContains(set, selectedLinkSetChannel, recordId(linkSetTemplate))" side>
-                <q-badge color="positive" label="Já vinculado" />
-              </q-item-section>
+          <RemoteSelect
+            v-model="linkSetIds"
+            path="/template-sets"
+            :params="{ availableChannel: selectedLinkSetChannel }"
+            outlined use-chips label="Conjuntos disponíveis"
+            hint="Busque por nome ou convite."
+            @selected="selectedLinkSets = $event"
+          >
+            <template #option="scope">
+              <q-item v-bind="scope.itemProps">
+                <q-item-section>
+                  <q-item-label>{{ scope.opt.name }}</q-item-label>
+                  <q-item-label caption>{{ inviteLabel(scope.opt.invite) }} · {{ templateSetChannels(scope.opt).length }} canal(is)</q-item-label>
+                </q-item-section>
+              </q-item>
+            </template>
+          </RemoteSelect>
+          <q-list v-if="linkedSets.items.length" dense class="q-mt-md">
+            <q-item-label header>Já vinculados</q-item-label>
+            <q-item v-for="set in linkedSets.items" :key="templateSetId(set)">
+              <q-item-section avatar><q-icon name="check" color="positive" /></q-item-section>
+              <q-item-section>{{ set.name }}<q-item-label caption>{{ inviteLabel(set.invite) }}</q-item-label></q-item-section>
             </q-item>
           </q-list>
+          <CompactPagination v-if="linkedSets.pages > 1" :model-value="linkedSets.page" :max="linkedSets.pages" @update:model-value="loadLinkedSets" />
         </q-card-section>
         <q-separator />
         <q-card-actions align="right" class="template-set-dialog__actions">
           <q-btn flat no-caps label="Cancelar" :disable="linkSetSaving" @click="linkSetDialog = false" />
-          <q-btn v-can-action="'templates.edit'" color="primary" unelevated no-caps icon="playlist_add" label="Vincular selecionados" :loading="linkSetSaving" @click="saveTemplateSetLinks" />
+          <q-btn v-can-action="'templates.edit'" color="primary" unelevated no-caps icon="playlist_add" label="Vincular selecionados" :disable="!linkSetIds.length || linkSetIds.length !== selectedLinkSets.length" :loading="linkSetSaving" @click="saveTemplateSetLinks" />
         </q-card-actions>
       </q-card>
     </q-dialog>

@@ -98,6 +98,7 @@ export function apiPermission(config={}) {
   let path
   try { const url=String(config.url||'');const prefix=String(config.baseURL||'').includes('/whatsapp-web')&&!url.startsWith('/whatsapp-web')?'/whatsapp-web':'';path=new URL(prefix+url,'http://local').pathname.replace(/^\/api(?=\/)/,'') }catch{return null}
   const method=String(config.method||'get').toUpperCase(),read=['GET','HEAD'].includes(method)
+  if(method==='POST'&&path==='/privacy/contacts/eligibility')return null
   if(/^\/(auth|collaborator)\//.test(path)||['/settings','/settings/status','/collaborators/permissions'].includes(path)&&read)return null
   let area
   if(path.startsWith('/whatsapp-web/')){

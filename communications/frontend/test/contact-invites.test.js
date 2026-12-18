@@ -55,7 +55,7 @@ describe('origens e grupos por convite', () => {
   })
 
   it('integra filtro, criação e atualização aos endpoints de convite', () => {
-    expect(contactsPage).toContain("params: { inviteId: inviteFilter.value || undefined }")
+    expect(contactsPage).toContain("inviteId: inviteFilter.value || undefined")
     expect(contactsPage).toContain("'/contact-groups/sync-invites'")
     expect(contactsPage).toContain('`/contact-groups/${editingId.value}/sync-invite`')
     expect(contactsPage).toContain('nunca remove membros atuais')

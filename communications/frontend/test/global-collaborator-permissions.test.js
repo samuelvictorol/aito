@@ -32,6 +32,7 @@ describe('system-wide collaborator permissions',()=>{
   it('classifies destructive, sending, import, credentials and consent actions',()=>{
     const request=(url,method='post',data)=>apiPermission({url,method,data})
     expect(request('/contacts/import')).toEqual({area:'contacts',action:'import'})
+    expect(request('/privacy/contacts/eligibility')).toBeNull()
     expect(request('/contacts/export','get')).toEqual({area:'contacts',action:'export'})
     expect(request('/privacy/contacts/123/consents')).toEqual({area:'contacts',action:'permissions'})
     expect(request('/settings/reveal/email','get')).toEqual({area:'settings',action:'credentials'})

@@ -22,7 +22,36 @@ const accounts=profiles.filter(p=>p.role==='collaborator').map(p=>({...p,_id:p.i
 const assets=[{_id:id(80),name:'Orientações de atendimento.txt',originalName:'Orientações.txt',type:'text',mimeType:'text/plain',size:1024,description:'Referência ilustrativa de conhecimento',createdAt:'2026-10-20T12:00:00Z',url:'/comunicacao/app/brand/prototype-reference.txt'}]
 const webSettings={branding:{...DEMO_BRANDING,title:'AitoNotify'},runtime:{collectWindowMs:500,allowPrivateEndpoints:false,messageIntervalMs:1000,processHistoryMessages:false,importContacts:false},messages:{adminNick:'Admin',signatureEnabled:true,botSignature:'Assistente virtual',botSignatureEnabled:true},whatsapp:{autoStart:false,importContacts:false,importHistoryMessages:false}}
 const page=(items,params={})=>{const limit=Math.max(1,Number(params.limit)||100),page=Math.max(1,Number(params.page)||1);return {items:items.slice((page-1)*limit,page*limit),total:items.length,page,pages:Math.max(1,Math.ceil(items.length/limit)),limit}}
-const list=(items,key,params)=>({...page(items,params),[key]:page(items,params).items})
+const fold = text => String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+function list(items, key, params) {
+  const ids = params.ids && new Set(String(params.ids).split(','))
+  const search = fold(params.search)
+  const filtered = items.filter(item =>
+    (!ids || ids.has(item.id || item._id)) &&
+    (!search || [item.displayName, item.name, item.title, item.phone, item.email, item.slug, item.description, item.subject, item.body, item.externalId, item.lastMessage].some(value => fold(value).includes(search))))
+  if (params.sortBy) {
+    const direction = String(params.descending) === 'true' ? -1 : 1
+    filtered.sort((a, b) => direction * fold(a[params.sortBy]).localeCompare(fold(b[params.sortBy]), 'pt-BR', { numeric: true }))
+  }
+  const result = page(filtered, params)
+  if (key === 'groups' && String(params.compact) === 'true') {
+    result.items = result.items.map(({ _id, id, name, contactCount, description, active }) => ({ _id, id, name, contactCount, description, active }))
+  }
+  return { ...result, [key]: result.items }
+}
+
+function prototypeAudience({ contactIds = [], groupIds = [], channel, ...params }) {
+  const groups = prototypeGroups.filter(group => groupIds.includes(group._id))
+  const ids = new Set([...contactIds, ...groups.flatMap(group => group.contacts)])
+  const issues = []
+  for (const contactId of ids) {
+    const contact = prototypeContacts.find(item => item._id === contactId)
+    if (!contact?.channels.some(identity => identity.channel === channel && identity.authorized)) {
+      issues.push({ contactId, contact: contact || null, reason: 'Sem autorização para este canal' })
+    }
+  }
+  return { ...page(issues, params), count: ids.size, eligible: ids.size - issues.length, ineligible: issues.length }
+}
 const logs=DEMO_EVENTS.map((event,i)=>({_id:id(100+i),level:'info',scope:'demo',message:event[3],event:event[1],channel:['whatsapp_web','whatsapp_cloud','email'][i%3],createdAt:now(),timestamp:now()}))
 const cloudWebhookEvents = [
   { _id: id(110), field: 'messages', eventType: 'message_status', processingStatus: 'processed', status: 'delivered', receivedAt: now(), createdAt: now(), payload: { example: 'Notificação de exemplo entregue.' } },
@@ -54,7 +83,7 @@ export function prototypeRead(config){
     if(p==='/integrations/openai/models')return {models:[{id:'gpt-5-mini'},{id:'gpt-5'},{id:'gpt-6.1-sol'}]}
     if(p==='/integrations/openai/profiles')return {items:[{_id:'demo-ai',key:'assistente-demo',title:'Assistente de atendimento',model:'gpt-5-mini',visionModel:'gpt-5-mini',imageModel:'gpt-image-1',credentialName:'OPENAI_API_KEY',temperature:.7,context:[{type:'text',text:'Oriente sobre os serviços e transfira para a equipe quando necessário.'}],resetCommand:'/desligar',generateDocuments:true,generateImages:true}],models:['gpt-5-mini','gpt-5','gpt-6.1-sol'],imageModels:['gpt-image-1']}
     if(p==='/integrations/infinitepay/configs')return {items:[{key:'servico-demo',title:'Consultoria de exemplo',product:'Consultoria',enabled:true,priceCents:20000,originalPriceCents:25000,recipients:[],contactGroupIds:[]}]}
-    if(p==='/integrations/contact-groups')return {items:prototypeGroups}
+    if(p==='/integrations/contact-groups')return list(prototypeGroups,'groups',params)
     if(p==='/integrations/openai/usage')return {totals:{inputTokens:12000,outputTokens:4000,totalTokens:16000,estimatedCostUsd:.05},byConversation:[],byModel:[],byProfile:[]}
     if(p==='/integrations/infinitepay/monitor')return {items:[],totals:{paid:0,pending:0,declined:0}}
     if(p==='/logs')return page(logs,params)
@@ -68,10 +97,15 @@ export function prototypeRead(config){
   if(path==='/settings/whitelabel'||path==='/whitelabel')return DEMO_BRANDING
   if(path==='/settings/admin-security'||path==='/admin-security')return {emailMfaEnabled:true,enabled:true,gmailConfigured:true,fromName:'AitoNotify'}
   if(path==='/contacts')return list(prototypeContacts,'contacts',params)
+  if(path==='/privacy/contacts/summary') {
+    const channels = prototypeContacts.flatMap(contact => contact.channels)
+    return { activeContacts: prototypeContacts.length, authorizedChannels: channels.filter(item => item.authorized).length, revokedConsents: 0 }
+  }
   if(/^\/contacts\/[^/]+$/.test(path))return prototypeContacts.find(p=>p._id===path.split('/')[2])||prototypeContacts[0]
   if(path==='/contact-groups')return list(prototypeGroups,'groups',params)
-  if(path==='/templates')return list(prototypeTemplates.filter(t=>!params.channel||t.channel===params.channel),'templates',params)
-  if(path==='/site-templates'||path==='/site-templates/links')return {items:[site]}
+  if(/^\/contact-groups\/[^/]+$/.test(path))return prototypeGroups.find(group=>group._id===path.split('/')[2])||{}
+  if(path==='/templates')return list(prototypeTemplates.filter(t=>(!params.channel||t.channel===params.channel)&&(!params.category||t.category===params.category)&&(!params.isFavorite||t.isFavorite)),'templates',params)
+  if(path==='/site-templates'||path==='/site-templates/links')return list([site],'sites',params)
   if(path.startsWith('/public/sites/')||/^\/site-templates\/[^/]+\/preview$/.test(path))return {...site,document:'<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px system-ui;color:#173b30;background:#f4fbf9;padding:28px}main{max-width:720px;margin:auto;padding:28px;background:white;border-radius:22px}p{line-height:1.9;white-space:pre-wrap}</style><main><small>DEMONSTRAÇÃO</small><h1>Orientações para seu atendimento</h1><p>Separe seus documentos.\nConfira o horário combinado.\nFale com a equipe se precisar de ajuda.</p></main></html>',media:[]}
   if(path.startsWith('/site-templates/'))return site
   if(path.startsWith('/templates/'))return prototypeTemplates.find(t=>t._id===path.split('/')[2])||prototypeTemplates[0]
@@ -94,7 +128,7 @@ export function prototypeRead(config){
     return cloudWebhookEvents.find(event => event._id === path.split('/').at(-1)) || {}
   }
   if(path==='/telegram/status')return {...DEMO_STATUS.telegram,botUsername:'atendimento_exemplo_bot',connected:true,webhook:{configured:true,healthy:true}}
-  if(path==='/telegram/groups')return {groups:[{_id:'demo-telegram-group',chatId:'-1000100',title:'Comunidade de exemplo',name:'Comunidade de exemplo',isGroup:true,active:true}]}
+  if(path==='/telegram/groups')return list([{_id:'demo-telegram-group',chatId:'-1000100',title:'Comunidade de exemplo',name:'Comunidade de exemplo',isGroup:true,active:true}],'groups',params)
   if(path==='/logs')return list(logs,'logs',params)
   if(path==='/collaborators/permissions')return {areas:AREAS.map(area=>({...area,actions:ACTIONS.filter(action=>action.startsWith(area.key+'.')).map(key=>({key,label:key.split('.').slice(1).join('.')}))})),gmailConfigured:true}
   if(path==='/collaborators')return {items:accounts,gmailConfigured:true,loginUrl:'/prototype/colaborador'}
@@ -116,6 +150,7 @@ export function prototypeRequest(config){
   const method=String(config.method||'get').toLowerCase(),web=String(config.baseURL||'').includes('/whatsapp-web'),path=config.url||''
   let data
   if(method==='get')data=prototypeRead(config)
+  else if(!web&&method==='post'&&path==='/privacy/contacts/eligibility')data=prototypeAudience(typeof config.data==='string'?JSON.parse(config.data):config.data)
   else if(web&&method==='post'&&path==='/flows/simulate')data=simulatePrototypeFlow(typeof config.data==='string'?JSON.parse(config.data):config.data)
   else if(method==='post'&&path==='/site-templates/preview'){const input=typeof config.data==='string'?JSON.parse(config.data):config.data,escape=value=>String(value||'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));data={document:'<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;padding:24px;color:#183d32;background:#f4fbf9}main{max-width:760px;margin:auto;background:white;border-radius:20px;padding:28px}p{white-space:pre-wrap;line-height:1.8}small{color:#568373}</style><main><small>PRÉVIA FICTÍCIA</small><h1>'+escape(input.title||input.name)+'</h1>'+(input.sections||[]).map(section=>'<section><h2>'+escape(section.title)+'</h2><p>'+escape(section.text)+'</p></section>').join('')+'</main></html>',media:[]}}
   else if(web&&method==='post'&&path==='/conversation-profile'){const input=typeof config.data==='string'?JSON.parse(config.data):config.data;chosenProfile=profiles.some(p=>p.id===input?.profileId)?input.profileId:chosenProfile;data={current:profiles.find(p=>p.id===chosenProfile),profiles,canChoose:true}}

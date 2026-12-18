@@ -20,7 +20,8 @@ import { createAssistantComposerKeys } from '../services/assistant-composer-keys
 const props = defineProps({
   chatMode: Boolean,
   scope: { type: String, default: '' },
-  workspaceContext: { type: String, default: '' },
+  workspaceContext: { type: [String, Function], default: '' },
+  manualOpen: Boolean,
   actionAllowed: { type: Function, default: () => true },
 })
 const emit = defineEmits(['action-applied', 'actions-updated', 'draft-updated', 'files-updated', 'visibility-change'])
@@ -59,6 +60,20 @@ const profiles = {
     placeholder: 'Descreva sua campanha…',
     shortcuts: ['campaign', 'meta', 'email'],
   },
+  telegram: {
+    name: 'Aito IA', icon: 'bi-telegram', color: '#1475b5',
+    heading: 'O que seu bot vai fazer?',
+    hint: 'Posso ler o desenho atual, sugerir caminhos e corrigir blocos. Você revisa cada proposta antes de aplicar. Guarde as chaves nos campos protegidos.',
+    placeholder: 'Descreva seu bot ou pergunte sobre um bloco…',
+    actions: [
+      { id: 'menu', icon: 'grid_view', label: 'Criar menu', description: 'Criar um menu com submenus e retorno',
+        prompt: 'Monte um menu com submenus, opção de voltar e encerramento. Meu negócio é ' },
+      { id: 'review', icon: 'rule', label: 'Revisar fluxo', description: 'Conferir caminhos, retornos e variáveis',
+        prompt: 'Revise o fluxo atual e o bloco selecionado. Explique os problemas, proponha as correções e sugira um teste para cada caminho.' },
+      { id: 'integrate', icon: 'hub', label: 'API e cobrança', description: 'Planejar uma integração ou pagamento',
+        prompt: 'Preciso de ajuda para configurar e testar uma integração no Telegram. Quero ' },
+    ],
+  },
   chatbot: {
     name: 'Aito IA', icon: 'qr_code_2', color: '#28a97d',
     heading: 'Como seu bot deve atender?', hint: 'Descreva a jornada do cliente. Posso preparar o fluxo, conectar integrações e sugerir testes.',
@@ -69,11 +84,11 @@ const profiles = {
 const profile = computed(() => profiles[props.scope])
 const agentName = computed(() => profile.value?.name || 'Aito IA')
 const shortcuts = computed(() => profile.value
-  ? profile.value.shortcuts.map(id => ASSISTANT_SHORTCUTS.find(item => item.id === id)).filter(Boolean)
+  ? profile.value.actions || profile.value.shortcuts.map(id => ASSISTANT_SHORTCUTS.find(item => item.id === id)).filter(Boolean)
   : ASSISTANT_SHORTCUTS.filter(item => !item.id.startsWith('flow-')))
 const theme = computed(() => assistantTheme(profile.value ? { primaryColor: profile.value.color } : branding))
 const { keydown: keyDown, reset: resetKeys } = createAssistantComposerKeys(send)
-const emptySession = () => ({ messages: [], events: [], usage: {}, pendingActions: [], files: [], campaignDraft: null, running: false, progress: 0 })
+const emptySession = () => ({ messages: [], events: [], usage: {}, pendingActions: [], files: [], campaignDraft: null, telegramDraft: null, running: false, progress: 0 })
 const session = reactive(emptySession())
 const recording = ref(false), recordSeconds = ref(0)
 const recordingSupported = typeof window !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
@@ -169,7 +184,10 @@ async function pollWorkspace() {
 }
 function minimize() { dialog.value = false }
 function toggleChat() { if (dialog.value) minimize(); else void open() }
-defineExpose({ minimize, show: () => { if (!dialog.value) void open() } })
+defineExpose({ minimize, show: async prompt => {
+  if (!dialog.value) await open()
+  if (typeof prompt === 'string' && prompt && !busy.value) chooseShortcut({ prompt })
+} })
 
 async function enterChat(){
   if(!configured.value)return
@@ -221,7 +239,10 @@ async function send() {
   if(!configured.value||!dialog.value)return
   resetKeys();sending.value=true;error.value=''
   try {
-    await sessionApi.message({text:draft.value.trim(),attachmentIds:attachments.value.map(file=>file.id), ...(profile.value && props.workspaceContext ? { workspaceContext: props.workspaceContext.slice(0, 12000) } : {}) })
+    const workspaceContext = typeof props.workspaceContext === 'function'
+      ? props.workspaceContext(session.telegramDraft) : props.workspaceContext?.slice(0, 12000)
+    await sessionApi.message({ text: draft.value.trim(), attachmentIds: attachments.value.map(file => file.id),
+      ...(profile.value && workspaceContext ? { workspaceContext } : {}) })
     draft.value='';attachmentQueue.clear();session.running=true;if($q.screen.lt.md)shortcutsVisible.value=false;await loadState();await scrollBottom(true)
   }catch(cause){showActionError(cause)}finally{sending.value=false;poll()}
 }
@@ -288,7 +309,7 @@ watch(dialog,value=>{
 watch(spoken, enabled => { if (!enabled && speechSupported) window.speechSynthesis.cancel() })
 onMounted(() => {
   window.addEventListener(ASSISTANT_CONFIG_EVENT, onConfigurationChanged)
-  if (profile.value) void open()
+  if (profile.value && !props.manualOpen) void open()
 })
 onBeforeUnmount(() => {
   destroyed = true
@@ -305,7 +326,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <AssistantFloat
-      v-if="!introDialog && !settingsDialog"
+      v-if="!manualOpen && !introDialog && !settingsDialog"
       :label="dialog ? 'Minimizar ' + agentName : 'Abrir ' + agentName"
       :kind="scope || 'admin'" :expanded="dialog" :loading="opening" :chat-mode="chatMode" @toggle="toggleChat"
     >
@@ -334,6 +355,7 @@ onBeforeUnmount(() => {
         <AssistantMessage v-for="message in session.messages" :key="message.id" :message="message"/>
         <section v-if="generatedFiles.length" class="aito-generated"><h3><q-icon name="folder_open"/> Arquivos desta conversa</h3><div><AssistantFile v-for="file in generatedFiles" :key="file.id" :file="file"/></div></section>
         <AssistantActionReview v-for="action in pending" :key="action.id" :action="action" :busy="busy" :execute-allowed="canExecute && !creditsBlocked && actionAllowed(action)" @confirm="confirmAction" @cancel="cancelAction" @revise="reviseAction"/>
+        <slot v-if="session.telegramDraft && !session.running" name="telegram-review" :proposal="session.telegramDraft" />
         <div v-if="session.running" class="aito-running" role="status"><div><q-spinner-dots size="24px" color="primary"/><span>{{lastEvent?.message||'Analisando a solicitação…'}}</span><button type="button" @click="logsDialog=true">Acompanhar</button></div><q-linear-progress :value="progress/100" :indeterminate="!progress" color="primary" track-color="grey-2" rounded/></div>
         <q-banner v-if="error" rounded class="aito-error" role="alert"><template #avatar><q-icon name="info_outline"/></template>{{error}}<template #action><q-btn flat dense no-caps label="Atualizar" @click="loadState"/></template></q-banner>
       </div>
@@ -387,6 +409,8 @@ onBeforeUnmount(() => {
 @media(prefers-reduced-motion:reduce){.aito-recording>span{animation:none}}
 .aito-attachment-heading{display:flex;gap:8px;justify-content:space-between;align-items:center;font-size:10px;color:var(--aito-muted);padding:4px 5px 8px}.aito-attachment-heading small{font-size:9px}.aito-draft-files{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px;max-height:150px;overflow:auto;padding:2px 3px 6px}.aito-draft-file{display:flex;align-items:center;gap:8px;min-width:0;padding:7px;background:var(--aito-tint);border:1px solid var(--aito-line);border-radius:12px}.aito-draft-file>img{width:42px;height:46px;object-fit:cover;border-radius:6px;background:white;flex:none}.aito-draft-file>.q-icon{color:var(--aito-accent);flex:none}.aito-draft-file>div{min-width:0;flex:1}.aito-draft-file strong{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}.aito-draft-file small{display:block;margin-top:4px;font-size:9px;color:var(--aito-muted)}.aito-draft-file .q-btn{min-width:25px;min-height:25px;font-size:10px;color:var(--aito-muted)}.aito-upload-progress{display:flex;align-items:center;gap:8px;padding:7px;font-size:11px;color:var(--aito-accent)}.aito-attachment-error{white-space:pre-line;max-height:85px;overflow:auto;margin:4px;padding:8px;border-radius:8px;background:#fff0ed;color:#9b3636;font-size:11px;line-height:1.6}.aito-attachment-hint{font-size:9px;line-height:1.5;color:var(--aito-muted);margin:3px 6px 2px}@media(max-width:600px){.aito-draft-files{grid-template-columns:repeat(2,minmax(0,1fr));max-height:140px}.aito-draft-file{gap:5px;padding:5px}.aito-draft-file>img{width:30px;height:37px}.aito-draft-file strong{font-size:9px}.aito-attachment-heading{align-items:start;gap:5px}.aito-attachment-heading small{font-size:8px;max-width:62%;text-align:right}.aito-attachment-hint{font-size:8px}}
 
+.aito-assistant-shell--telegram{background:linear-gradient(155deg,#fcfeff,#e1f6ff)}
+.aito-assistant-shell--telegram .aito-assistant-header{background:linear-gradient(115deg,#edfaff,#bce7fd)}
 .aito-assistant-shell--campaign{background:linear-gradient(150deg,#f9fdff,#eaf5ff)}
 .aito-assistant-shell--campaign .aito-assistant-header{background:linear-gradient(125deg,#eef8ff,#c9e9ff)}
 .aito-assistant-shell--chatbot{background:linear-gradient(150deg,#fbfffd,#e7faf1)}

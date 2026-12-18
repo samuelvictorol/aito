@@ -66,11 +66,12 @@ export function normalizeTelegramWebhookActivity(logs = [], events = []) {
 </script>
 
 <script setup>
+import { inPrototype } from '../services/prototype-runtime.js'
 import ChatFocusToggle from "../components/ChatFocusToggle.vue"
 import { useChatFocus } from "../services/chat-focus.js"
 const { chatListCollapsed, toggleChatList } = useChatFocus("telegram")
 import { vChatBottom } from "../services/chat-bottom.js"
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import PageHeader from '../components/PageHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -78,7 +79,9 @@ import ContactDialog from '../components/ContactDialog.vue'
 import LinkedSitesPreview from '../components/LinkedSitesPreview.vue'
 import BulkRemoveBar from '../components/BulkRemoveBar.vue'
 import ContextHelp from '../components/ContextHelp.vue'
-import { asList, errorMessage, fetchAll, http, unwrap } from '../services/http.js'
+import { asList, errorMessage, http, unwrap } from '../services/http.js'
+import RemoteSelect from '../components/RemoteSelect.vue'
+import { countOptions, groupLabel, groupParams, pageContacts, recipientParams, useAudience, useChannelPage } from '../services/channel-pages.js'
 import { canArea, canAction, isCollaborator } from '../services/access.js'
 import { vCanAction } from '../services/permission-directives.js'
 import { getStoredUser } from '../services/tokens.js'
@@ -97,11 +100,9 @@ import {
   channelIdentity,
   deliveryStatusColor,
   dispatchDeliveryCount,
-  isContactEligible,
   newIdempotencyKey,
   normalizeDeliveryPage,
   normalizeDeliveryIssuePage,
-  selectedRecipientsEligibility,
 } from '../services/bulk-notifications.js'
 import {
   contactIdentity,
@@ -113,6 +114,7 @@ const $q = useQuasar()
 const maySendChannel = computed(() => canAction(getStoredUser(), 'telegram', 'send'))
 const mayDeleteChannel = computed(() => canAction(getStoredUser(), 'telegram', 'delete'))
 const mayEditChannel = computed(() => canAction(getStoredUser(), 'telegram', 'edit'))
+const canBuildBot = getStoredUser()?.role === 'admin' && !inPrototype()
 const mayConfigureChannel = computed(() => canAction(getStoredUser(), 'telegram', 'configure'))
 const mayImportChannel = computed(() => canAction(getStoredUser(), 'telegram', 'import'))
 const mayBroadcast = computed(() => canAction(getStoredUser(), 'notifications', 'send') && canArea(getStoredUser(), 'contacts'))
@@ -121,7 +123,8 @@ const selectedChats = ref([])
 async function onBulkChatsRemoved(ids) {
   selectedChats.value = selectedChats.value.filter(item => !ids.includes(String(item)))
   chats.value = chats.value.filter(item => !ids.includes(recordId(item)))
-  if (ids.includes(recordId(selected.value))) { selected.value = null; messages.value = [] }
+  if (ids.includes(recordId(selected.value))) await selectChat(null)
+  await loadChats()
 }
 const tab = ref('chats')
 const loading = ref(false)
@@ -138,13 +141,20 @@ const groupSendDialog = ref(false)
 const savingGroup = ref(false)
 const editingGroupId = ref(null)
 const chats = ref([])
-const groups = ref([])
-const contactGroups = ref([])
-const contacts = ref([])
-const templates = ref([])
-const queueLogs = ref([])
+const { rows: groups, pagination: groupPagination, loading: groupLoading, load: loadGroups } =
+  useChannelPage('/telegram/groups', { params: () => ({ compact: true }) })
+const chatContacts = ref([])
+const logContacts = ref([])
 const webhookEvents = ref([])
-const webhookLoading = ref(false)
+const { rows: queueLogs, loading: webhookLoading, pagination: webhookPagination, load: loadTelegramLogs } =
+  useChannelPage('/logs', {
+    params: () => ({ channel: 'telegram' }),
+    prepare: async (rows, signal) => {
+      const contacts = await pageContacts(rows, signal)
+      if (!signal.aborted) logContacts.value = contacts
+      return rows
+    },
+  })
 const webhookDetailsDialog = ref(false)
 const selectedWebhookActivity = ref(null)
 const deliveryIssues = ref([])
@@ -154,7 +164,6 @@ const issueNotificationId = ref(null)
 const issuesSection = ref(null)
 const issuePagination = ref({ page: 1, rowsPerPage: 10, rowsNumber: 0 })
 const deliveryPagination = ref({ page: 1, rowsPerPage: 10, rowsNumber: 0 })
-const webhookPagination = ref({ page: 1, rowsPerPage: 10 })
 const bot = ref(null)
 const realtimeMessages = ref([])
 const selected = ref(null)
@@ -217,41 +226,32 @@ const deliveryColumns = [
   { name: 'updatedAt', label: 'Atualizado', field: 'updatedAt', align: 'left' },
 ]
 
-const filteredChats = computed(() => {
-  const needle = search.value.toLowerCase().trim()
-  return chats.value.filter((chat) => !needle || [chat.displayName, chat.externalId, chat.name, chat.firstName, chat.username, chat.chatId, chat.id]
-    .some((value) => String(value || '').toLowerCase().includes(needle)))
-})
-
-const templateOptions = computed(() => templates.value.map((item) => ({
-  label: item.name || item.title,
-  value: item.id || item._id,
-})))
-
-const eligibleContacts = computed(() => contacts.value.filter((contact) => isContactEligible(contact, 'telegram')))
-const bulkContactOptions = computed(() => eligibleContacts.value.map((contact) => ({
-  label: `${contact.displayName || contact.name || 'Sem nome'} · ${channelIdentity(contact, 'telegram')?.address || contact.telegramUsername || 'sem chat_id'}`,
-  value: recordId(contact),
-})))
-const contactGroupOptions = computed(() => contactGroups.value
-  .filter((group) => group.active !== false && !group.notificationDisabled)
-  .map((group) => ({
-    label: `${group.name || 'Grupo sem nome'} · ${group.contactCount ?? group.contacts?.length ?? 0} contato(s)`,
-    value: recordId(group),
-  })))
-const bulkEligibility = computed(() => selectedRecipientsEligibility({
-  selectedContactIds: bulkForm.recipientMode === 'contacts' ? bulkForm.contactIds : [],
-  selectedGroupIds: bulkForm.recipientMode === 'groups' ? bulkForm.groupIds : [],
-  groups: contactGroups.value,
-  contacts: contacts.value,
-  channel: 'telegram',
-}))
+const { load: loadChatPage, pagination: chatPagination, loading: chatLoading } =
+  useChannelPage('/conversations', {
+    size: 30,
+    params: () => ({ channel: 'telegram', isGroup: false, search: String(search.value || '').trim().slice(0, 200) || undefined }),
+    prepare: async (rows, signal) => {
+      const contacts = await pageContacts(rows, signal)
+      if (!signal.aborted) chatContacts.value = contacts
+      return rows
+    },
+  })
+const chatPages = computed(() => Math.ceil(chatPagination.value.rowsNumber / chatPagination.value.rowsPerPage))
+watch(search, () => loadChats({ page: 1 }))
+const contactParams = recipientParams('telegram')
+const templateParams = { channel: 'telegram', active: true }
+const contactLabel = contact => `${contact.displayName || contact.name || 'Sem nome'} · ${channelIdentity(contact, 'telegram')?.address || contact.telegramUsername || 'sem chat_id'}`
+const selectedTemplate = ref(null)
+const totals = reactive({ contacts: 0, templates: 0, groups: 0 })
+const { preview, refresh: refreshAudience } = useAudience('telegram', bulkForm)
+const bulkEligibility = computed(() => preview.result.value || { count: 0, eligible: 0, ineligible: 0, items: [] })
 const lastDispatchId = computed(() => recordId(lastDispatch.value) || lastDispatch.value?.notificationId || null)
 const lastDispatchQueued = computed(() => dispatchDeliveryCount(lastDispatch.value, 'queued'))
 const lastDispatchSkipped = computed(() => dispatchDeliveryCount(lastDispatch.value, 'skipped'))
 const lastDispatchFailed = computed(() => dispatchDeliveryCount(lastDispatch.value, 'failed'))
 const lastDispatchHasIssues = computed(() => lastDispatchSkipped.value + lastDispatchFailed.value > 0)
-const webhookActivity = computed(() => normalizeTelegramWebhookActivity(queueLogs.value, webhookEvents.value))
+const webhookActivity = computed(() => normalizeTelegramWebhookActivity(queueLogs.value))
+const sessionActivity = computed(() => normalizeTelegramWebhookActivity([], webhookEvents.value))
 const selectedWebhookPresentation = computed(() => telegramWebhookActivityPresentation(selectedWebhookActivity.value || {}))
 const selectedWebhookJson = computed(() => JSON.stringify(
   selectedWebhookActivity.value?.raw || selectedWebhookActivity.value || {},
@@ -295,14 +295,15 @@ function chatSubtitle(chat) {
 }
 
 function chatContact(chat) {
-  return contacts.value.find((contact) => String(recordId(contact)) === String(chat?.contactId)) || null
+  if (chat?.contactId && String(recordId(selectedContactRecord.value)) === String(chat.contactId)) return selectedContactRecord.value
+  return chatContacts.value.find((contact) => String(recordId(contact)) === String(chat?.contactId)) || null
 }
 
 function chatIsAuthorized(chat) {
   return Boolean(telegramIdentity(chatContact(chat) || chat)?.authorized)
 }
 
-function replaceChats(items) {
+function replaceChats(items, background) {
   const selectedId = recordId(selected.value)
   const selectedAddress = chatAddress(selected.value)
   const currentItems = chats.value
@@ -317,21 +318,20 @@ function replaceChats(items) {
       lastMessage: chat.lastMessage || current.lastMessage,
       updatedAt: chat.updatedAt || current.updatedAt,
     } : chat
-  }).sort((left, right) => new Date(right.updatedAt || 0) - new Date(left.updatedAt || 0))
-  selected.value = chats.value.find((chat) => (
+  })
+  const match = chats.value.find((chat) => (
     selectedId && String(recordId(chat)) === String(selectedId)
   ) || (
     selectedAddress && String(chatAddress(chat)) === String(selectedAddress)
-  )) || chats.value[0] || null
+  ))
+  if (match) selected.value = match
+  else if (!background || !selected.value) return selectChat(chats.value[0] || null)
 }
 
-async function loadChats({ background = false } = {}) {
-  try {
-    const items = await fetchAll('/conversations', { params: { channel: 'telegram', isGroup: false, limit: 100 }, preferredKey: 'items' })
-    replaceChats(items)
-  } catch (error) {
-    if (!background) throw error
-  }
+async function loadChats({ background = false, page = chatPagination.value.page } = {}) {
+  if (tab.value !== 'chats' || (background && chatLoading.value)) return
+  const payload = await loadChatPage({ pagination: { ...chatPagination.value, page }, showError: !background })
+  if (payload && tab.value === 'chats') await replaceChats(asList(payload), background)
 }
 
 async function loadBotIdentity() {
@@ -340,21 +340,6 @@ async function loadBotIdentity() {
     bot.value = telegramBotIdentity(status)
   } catch {
     bot.value = null
-  }
-}
-
-async function loadTelegramLogs({ showError = true } = {}) {
-  if (!mayConfigureChannel.value) return
-  webhookLoading.value = true
-  try {
-    const response = await http.get('/logs', { params: { channel: 'telegram', limit: 50 } })
-    queueLogs.value = asList(unwrap(response), 'logs')
-  } catch (error) {
-    if (showError) {
-      $q.notify({ type: 'warning', message: errorMessage(error, 'Não foi possível carregar os eventos do Telegram.') })
-    }
-  } finally {
-    webhookLoading.value = false
   }
 }
 
@@ -369,7 +354,9 @@ async function loadDeliveryIssues({ pagination = issuePagination.value, notifica
       params: { channel: 'telegram', page, limit, ...(notificationId ? { notificationId } : {}) },
     })
     if (requestId !== issueRequestSequence) return
-    const result = normalizeDeliveryIssuePage(unwrap(response) || {}, contacts.value)
+    const payload = unwrap(response) || {}
+    const result = normalizeDeliveryIssuePage(payload, await pageContacts(payload.items || []))
+    if (requestId !== issueRequestSequence) return
     deliveryIssues.value = result.items
     issuePagination.value = { page: result.page, rowsPerPage: result.limit, rowsNumber: result.total }
   } catch (error) {
@@ -395,7 +382,9 @@ async function loadDispatchDeliveries({ pagination = deliveryPagination.value, s
       params: { channel: 'telegram', page, limit },
     })
     if (requestId !== deliveryRequestSequence) return
-    const result = normalizeDeliveryPage(unwrap(response) || {}, contacts.value)
+    const payload = unwrap(response) || {}
+    const result = normalizeDeliveryPage(payload, await pageContacts(payload.items || []))
+    if (requestId !== deliveryRequestSequence) return
     dispatchDeliveries.value = result.items
     deliveryPagination.value = { page: result.page, rowsPerPage: result.limit, rowsNumber: result.total }
   } catch (error) {
@@ -407,34 +396,40 @@ async function loadDispatchDeliveries({ pagination = deliveryPagination.value, s
   }
 }
 
+let loadSequence = 0
+watch(tab, () => loadData())
+
 async function loadData() {
+  const sequence = ++loadSequence
   loading.value = true
   try {
-    const [chatItems, groupItems, contactGroupItems, contactItems, templateItems, status, logResponse] = await Promise.all([
-      fetchAll('/conversations', { params: { channel: 'telegram', isGroup: false, limit: 100 }, preferredKey: 'items' }),
-      fetchAll('/telegram/groups', { preferredKey: 'groups' }),
-      canArea(getStoredUser(), 'contacts') ? fetchAll('/contact-groups', { preferredKey: 'groups' }) : Promise.resolve([]),
-      canArea(getStoredUser(), 'contacts') ? fetchAll('/contacts', { preferredKey: 'contacts', maxItems: 10000, maxPages: 100 }) : Promise.resolve([]),
-      canArea(getStoredUser(), 'templates') ? fetchAll('/templates', { params: { channel: 'telegram' }, preferredKey: 'templates' }) : Promise.resolve([]),
-      http.get('/telegram/status', { params: { probe: true } }).then(unwrap),
-      teamAccess ? Promise.resolve({ data: [] }) : http.get('/logs', { params: { channel: 'telegram', limit: 50 } }),
-    ])
-    replaceChats(chatItems)
-    groups.value = groupItems
-    contactGroups.value = contactGroupItems
-    contacts.value = contactItems
-    templates.value = templateItems
-    queueLogs.value = asList(unwrap(logResponse), 'logs')
-    bot.value = telegramBotIdentity(status)
-    await loadDeliveryIssues({ showError: false })
-    if (selected.value) {
-      loadSelectedContact(selected.value)
-      await loadConversationMessages(selected.value)
+    if (tab.value === 'chats') {
+      const previous = recordId(selected.value)
+      await loadChats()
+      if (previous && previous === recordId(selected.value) && tab.value === 'chats') {
+        loadSelectedContact(selected.value)
+        await loadConversationMessages(selected.value)
+      }
+    } else if (tab.value === 'groups') {
+      await loadGroups()
+    } else if (tab.value === 'webhook') {
+      await Promise.all([
+        !teamAccess && mayConfigureChannel.value && loadTelegramLogs(),
+        !issuesLoading.value && loadDeliveryIssues({ showError: false }),
+      ])
+    } else if (tab.value === 'broadcast') {
+      const [contacts, groups, templates] = await Promise.all([
+        countOptions('/contacts', contactParams),
+        countOptions('/contact-groups', groupParams),
+        canArea(getStoredUser(), 'templates') ? countOptions('/templates', templateParams) : 0,
+        refreshAudience(),
+      ])
+      if (sequence === loadSequence) Object.assign(totals, { contacts, groups, templates })
     }
   } catch (error) {
     $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar o Telegram.') })
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -584,6 +579,8 @@ async function loadSelectedContact(chat) {
   const selectedId = String(recordId(chat) || '')
   selectedContactRecord.value = null
   if (!chat?.contactId) return null
+  const existing = chatContact(chat)
+  if (existing) return (selectedContactRecord.value = existing)
   try {
     const contact = unwrap(await http.get(`/contacts/${chat.contactId}`)) || null
     if (String(recordId(selected.value) || '') === selectedId) selectedContactRecord.value = contact
@@ -648,7 +645,10 @@ function onConversationMessage(payload) {
   const messageItem = payload?.message
   if (!conversation || conversation.channel !== 'telegram') return
   const index = chats.value.findIndex((chat) => String(recordId(chat)) === String(conversation.id))
-  chats.value = [conversation, ...chats.value.filter((_chat, itemIndex) => itemIndex !== index)]
+  if (tab.value === 'chats' && chatPagination.value.page === 1 && !search.value && !conversation.isGroup) {
+    chats.value = [conversation, ...chats.value.filter((_chat, itemIndex) => itemIndex !== index)].slice(0, chatPagination.value.rowsPerPage)
+  }
+  scheduleChatRefresh()
   if (tab.value === 'chats' && messageItem?.direction === 'inbound') void playAppSound('telegram')
   if (messageItem && String(recordId(selected.value)) === String(conversation.id)) {
     addRealtimeMessage({ ...messageItem, text: messageItem.body || '', sentAt: messageItem.sentAt || messageItem.createdAt })
@@ -690,10 +690,6 @@ function removeConversation(chat) {
       selected.value = null
       selectedContactRecord.value = null
       await loadChats()
-      if (selected.value) {
-        loadSelectedContact(selected.value)
-        await loadConversationMessages(selected.value)
-      }
       $q.notify({ type: 'positive', message: 'Conversa removida; contato preservado.' })
     } catch (error) {
       $q.notify({ type: 'negative', message: errorMessage(error) })
@@ -730,26 +726,24 @@ async function onConversationRemoved(payload = {}) {
     resetTelegramMessagePagination()
   }
   await loadChats({ background: true })
-  if (selectedWasRemoved && selected.value) await loadConversationMessages(selected.value)
 }
 
 function onQueueLog(log) {
   if (log?.channel !== 'telegram') return
-  const incomingKey = telegramWebhookActivityKey({ ...log, source: 'log' })
-  queueLogs.value = [
-    log,
-    ...queueLogs.value.filter((item) => telegramWebhookActivityKey({ ...item, source: 'log' }) !== incomingKey),
-  ].slice(0, 50)
+  if (tab.value !== 'webhook' && !(tab.value === 'broadcast' && lastDispatchId.value)) return
   clearTimeout(queueRefreshTimer)
   queueRefreshTimer = setTimeout(async () => {
-    await loadTelegramLogs({ showError: false })
-    if (lastDispatchId.value) await loadDispatchDeliveries({ showError: false })
+    if (tab.value === 'webhook') {
+      if (!teamAccess && !webhookLoading.value && webhookPagination.value.page === 1) loadTelegramLogs({ showError: false })
+      if (!issuesLoading.value) loadDeliveryIssues({ showError: false })
+    }
+    if (tab.value === 'broadcast' && lastDispatchId.value && !deliveriesLoading.value) await loadDispatchDeliveries({ showError: false })
   }, 450)
 }
 
 async function refreshWebhookActivity() {
   await Promise.all([
-    loadTelegramLogs(),
+    !teamAccess && loadTelegramLogs(),
     loadBotIdentity(),
   ])
 }
@@ -790,7 +784,7 @@ function formatDate(value) {
 
 function queueLogContact(log = {}) {
   const contactId = String(log.context?.contactId || log.contactId || '')
-  const contact = contacts.value.find((item) => String(recordId(item)) === contactId)
+  const contact = logContacts.value.find((item) => String(recordId(item)) === contactId)
   return contact?.displayName || contact?.name || log.context?.contactName || contactId || 'Lote'
 }
 
@@ -1000,6 +994,7 @@ onMounted(() => {
   socket.on('log:created', onQueueLog)
   connectSocket()
   liveConnected.value = socket.connected
+  loadBotIdentity()
   loadData()
 })
 
@@ -1027,6 +1022,7 @@ onBeforeUnmount(() => {
       icon="send_to_mobile"
     >
       <template #actions>
+        <q-btn v-if="canBuildBot" to="/agent-ai/telegram" color="info" unelevated no-caps icon="account_tree" label="Telegram Bot Builder" />
         <q-btn outline color="info" no-caps icon="sync" label="Sincronizar" :loading="syncing" @click="sync" :disable="!mayImportChannel" />
         <q-btn v-can-action="'telegram.create'" color="info" unelevated no-caps icon="add_link" label="Vincular grupo" @click="openGroup()" />
       </template>
@@ -1086,44 +1082,36 @@ onBeforeUnmount(() => {
                 <button type="button" :class="{ active: bulkForm.recipientMode === 'groups' }" @click="setBulkRecipientMode('groups')"><q-icon name="groups" />Grupo(s) de contatos</button>
               </div>
 
-              <q-select
+              <RemoteSelect
                 v-if="bulkForm.recipientMode === 'contacts'"
                 v-model="bulkForm.contactIds"
                 outlined
-                multiple
                 use-chips
-                use-input
-                emit-value
-                map-options
-                :options="bulkContactOptions"
+                path="/contacts" :params="contactParams" :option-label="contactLabel"
                 label="Contatos autorizados *"
                 hint="Selecione um ou vários contatos"
               />
-              <q-select
+              <RemoteSelect
                 v-else
                 v-model="bulkForm.groupIds"
                 outlined
-                multiple
                 use-chips
-                use-input
-                emit-value
-                map-options
-                :options="contactGroupOptions"
+                path="/contact-groups" :params="groupParams" :option-label="groupLabel"
                 label="Grupos de contatos *"
                 hint="Contatos repetidos serão enviados apenas uma vez"
               />
 
               <q-input v-if="bulkForm.mode === 'quick'" v-model="bulkForm.message" outlined type="textarea" autogrow label="Mensagem *" class="q-mt-lg" />
-              <q-select v-else v-model="bulkForm.templateId" outlined emit-value map-options :options="templateOptions" label="Template do Telegram *" class="q-mt-lg" />
-              <LinkedSitesPreview v-if="bulkForm.mode === 'template'" :ids="templates.find(item => String(item.id || item._id) === String(bulkForm.templateId))?.siteTemplateIds || []" />
+              <RemoteSelect v-else v-model="bulkForm.templateId" outlined path="/templates" :params="templateParams" :multiple="false" @selected="selectedTemplate = $event" label="Template do Telegram *" class="q-mt-lg" />
+              <LinkedSitesPreview v-if="bulkForm.mode === 'template'" :ids="selectedTemplate?.siteTemplateIds || []" />
 
-              <section v-if="bulkEligibility.contactIds.length" class="bulk-eligibility q-mt-lg">
+              <section v-if="bulkEligibility.count" class="bulk-eligibility q-mt-lg">
                 <header>
-                  <div><strong>Elegibilidade da seleção</strong><span>{{ bulkEligibility.contactIds.length }} contato(s) único(s)</span></div>
-                  <div class="bulk-eligibility__counts"><q-badge color="positive" :label="`${bulkEligibility.eligible.length} elegíveis`" /><q-badge color="warning" text-color="dark" :label="`${bulkEligibility.ineligible.length} inelegíveis`" /></div>
+                  <div><strong>Elegibilidade da seleção</strong><span>{{ bulkEligibility.count }} contato(s) único(s)</span></div>
+                  <div class="bulk-eligibility__counts"><q-badge color="positive" :label="`${bulkEligibility.eligible} elegíveis`" /><q-badge color="warning" text-color="dark" :label="`${bulkEligibility.ineligible} inelegíveis`" /></div>
                 </header>
-                <div v-if="bulkEligibility.ineligible.length" class="bulk-ineligible-list">
-                  <div v-for="item in bulkEligibility.ineligible.slice(0, 8)" :key="item.contactId" class="bulk-ineligible-row">
+                <div v-if="bulkEligibility.ineligible" class="bulk-ineligible-list">
+                  <div v-for="item in bulkEligibility.items" :key="item.contactId" class="bulk-ineligible-row">
                     <q-icon name="warning" color="warning" />
                     <div><strong>{{ item.contact?.displayName || item.contactId }}</strong><span>{{ item.reason }}</span></div>
                     <q-btn v-can-action="'contacts.edit'" v-if="item.contact" flat color="info" no-caps icon="manage_accounts" label="Editar permissão" @click="openBulkContact(item.contact)" />
@@ -1136,9 +1124,9 @@ onBeforeUnmount(() => {
 
             <aside class="bulk-summary">
               <div class="bulk-summary__stats">
-                <div><strong>{{ eligibleContacts.length }}</strong><span>contatos autorizados</span></div>
-                <div><strong>{{ contactGroups.length }}</strong><span>grupos da base</span></div>
-                <div><strong>{{ templates.length }}</strong><span>templates disponíveis</span></div>
+                <div><strong>{{ totals.contacts }}</strong><span>contatos autorizados</span></div>
+                <div><strong>{{ totals.groups }}</strong><span>grupos da base</span></div>
+                <div><strong>{{ totals.templates }}</strong><span>templates disponíveis</span></div>
               </div>
               <div v-if="lastDispatch" class="bulk-result">
                 <div class="row items-start"><div><strong>Último disparo</strong><span>Processamento individual pela fila</span></div><q-space /><q-btn flat round dense icon="close" aria-label="Fechar resultado" @click="lastDispatch = null" /></div>
@@ -1177,14 +1165,14 @@ onBeforeUnmount(() => {
         <q-tab-panel name="chats" class="q-pa-none">
           <div class="telegram-workspace" :class="{'chat-focus-mode': selected && chatListCollapsed}">
             <section class="chat-list-panel">
-              <q-input v-model="search" dense outlined clearable placeholder="Buscar conversa" class="q-mb-md">
+              <q-input v-model="search" debounce="300" dense outlined clearable placeholder="Buscar conversa" class="q-mb-md">
                 <template #prepend><q-icon name="search" /></template>
               </q-input>
               <div v-if="loading" class="q-pa-md"><q-skeleton v-for="n in 5" :key="n" type="QItem" /></div>
-              <EmptyState v-else-if="!filteredChats.length" icon="mark_chat_unread" title="Nenhuma conversa iniciada" description="Quando uma pessoa iniciar o bot, a conversa aparecerá aqui mesmo antes da autorização de notificações." />
+              <EmptyState v-else-if="!chats.length" icon="mark_chat_unread" title="Nenhuma conversa iniciada" description="Quando uma pessoa iniciar o bot, a conversa aparecerá aqui mesmo antes da autorização de notificações." />
               <BulkRemoveBar v-if="mayDeleteChannel" target="telegram" :selected="selectedChats" @removed="onBulkChatsRemoved" />
-              <q-list v-if="!loading && filteredChats.length" separator class="chat-list">
-                <q-item v-for="chat in filteredChats" :key="recordId(chat)" clickable :active="recordId(selected) === recordId(chat)" active-class="chat-active" @click="selectChat(chat)">
+              <q-list v-if="!loading && chats.length" separator class="chat-list">
+                <q-item v-for="chat in chats" :key="recordId(chat)" clickable :active="recordId(selected) === recordId(chat)" active-class="chat-active" @click="selectChat(chat)">
                   <q-item-section side><q-checkbox v-model="selectedChats" :val="recordId(chat)" aria-label="Selecionar conversa" @click.stop /></q-item-section>
                   <q-item-section avatar><q-avatar class="avatar-fallback" data-sensitive><img v-if="chat.avatarUrl || chat.imageUrl" :src="chat.avatarUrl || chat.imageUrl" :alt="`Foto de ${chatTitle(chat)}`" /><span v-else>{{ chatTitle(chat).slice(0, 1).toUpperCase() }}</span></q-avatar></q-item-section>
                   <q-item-section>
@@ -1202,6 +1190,9 @@ onBeforeUnmount(() => {
                   </q-item-section>
                 </q-item>
               </q-list>
+              <q-linear-progress v-if="chatLoading" indeterminate color="info" />
+              <q-pagination v-if="chatPages > 1" class="q-mt-sm justify-center" :model-value="chatPagination.page"
+                :max="chatPages" :max-pages="5" boundary-numbers direction-links @update:model-value="page => loadChats({ page })" />
             </section>
 
             <section class="send-panel">
@@ -1264,7 +1255,7 @@ onBeforeUnmount(() => {
                 </q-banner>
                 <q-btn-toggle v-model="sendMode" spread no-caps unelevated toggle-color="info" color="white" text-color="dark" :disable="!chatIsAuthorized(selected)" :options="[{ label: 'Mensagem rápida', value: 'quick' }, { label: 'Usar template', value: 'template' }]" class="q-my-lg" />
                 <q-input v-if="sendMode === 'quick'" v-model="message" outlined type="textarea" autogrow label="Mensagem" :disable="!chatIsAuthorized(selected)" />
-                <q-select v-else v-model="templateId" outlined emit-value map-options :options="templateOptions" label="Template do Telegram" :disable="!chatIsAuthorized(selected)" />
+                <RemoteSelect v-else v-model="templateId" outlined path="/templates" :params="templateParams" :multiple="false" label="Template do Telegram" :disable="!chatIsAuthorized(selected)" />
                 <div class="row justify-end q-mt-lg"><q-btn color="info" unelevated no-caps icon-right="send" label="Enviar ao Telegram" :loading="sending" :disable="(!chatIsAuthorized(selected)) || !maySendChannel" @click="send" /></div>
               </template>
             </section>
@@ -1275,7 +1266,8 @@ onBeforeUnmount(() => {
           <EmptyState v-if="!loading && !groups.length" icon="group_add" title="Nenhum grupo vinculado" description="Adicione o bot ao grupo e salve o chat_id para habilitar disparos.">
             <q-btn v-can-action="'telegram.create'" color="info" unelevated no-caps label="Vincular grupo" @click="openGroup()" />
           </EmptyState>
-          <q-table v-else flat :rows="groups" :columns="groupColumns" row-key="id" :loading="loading">
+          <q-table v-else flat :rows="groups" :columns="groupColumns" row-key="id" :loading="groupLoading"
+            v-model:pagination="groupPagination" @request="loadGroups" :rows-per-page-options="[10, 25, 50]">
             <template #body-cell-name="props"><q-td :props="props"><strong>{{ props.row.name || props.row.title }}</strong><div class="text-caption text-muted">{{ props.row.description || 'Grupo do Telegram' }}</div></q-td></template>
             <template #body-cell-chatId="props"><q-td :props="props"><code>{{ props.row.externalId || props.row.chatId || props.row.chat_id }}</code></q-td></template>
             <template #body-cell-inviteLink="props"><q-td :props="props"><a v-if="props.row.inviteLink || props.row.invite_link" :href="props.row.inviteLink || props.row.invite_link" target="_blank" rel="noopener">Abrir convite</a><span v-else>—</span></q-td></template>
@@ -1313,10 +1305,19 @@ onBeforeUnmount(() => {
 
             <div class="telegram-webhook-stats q-mt-lg">
               <div><q-icon name="webhook" color="info" /><strong>{{ webhookEvents.length }}</strong><span>eventos desta sessão</span></div>
-              <div><q-icon name="history" color="info" /><strong>{{ queueLogs.length }}</strong><span>registros persistentes</span></div>
+              <div><q-icon name="history" color="info" /><strong>{{ webhookPagination.rowsNumber }}</strong><span>registros persistentes</span></div>
               <div><q-icon name="smart_toy" color="info" /><strong>{{ bot?.displayName || 'Telegram Bot' }}</strong><span>{{ botUsername || 'identidade conectada' }}</span></div>
             </div>
 
+            <q-expansion-item v-if="sessionActivity.length" label="Eventos desta sessão" icon="bolt" class="q-mt-sm">
+              <q-list separator>
+                <q-item v-for="event in sessionActivity" :key="event.id" clickable @click="openWebhookDetails(event)">
+                  <q-item-section avatar><q-icon :name="telegramWebhookActivityPresentation(event).icon" color="info" /></q-item-section>
+                  <q-item-section>{{ telegramWebhookActivityPresentation(event).label }}</q-item-section>
+                  <q-item-section side>{{ formatDate(event.createdAt) }}</q-item-section>
+                </q-item>
+              </q-list>
+            </q-expansion-item>
             <EmptyState
               v-if="!webhookLoading && !webhookActivity.length"
               icon="webhook"
@@ -1331,6 +1332,7 @@ onBeforeUnmount(() => {
               :columns="webhookActivityColumns"
               row-key="id"
               v-model:pagination="webhookPagination"
+              @request="loadTelegramLogs"
               :loading="webhookLoading"
               :rows-per-page-options="[10, 25, 50]"
               class="telegram-webhook-table q-mt-lg"
@@ -1443,7 +1445,7 @@ onBeforeUnmount(() => {
         <q-card-section class="q-pa-lg dialog-scroll-body">
           <q-btn-toggle v-model="sendMode" spread no-caps unelevated toggle-color="info" color="white" text-color="dark" :options="[{label:'Mensagem rápida',value:'quick'},{label:'Template',value:'template'}]" class="q-mb-lg" />
           <q-input v-if="sendMode === 'quick'" v-model="message" outlined type="textarea" autogrow label="Mensagem" />
-          <q-select v-else v-model="templateId" outlined emit-value map-options :options="templateOptions" label="Template do Telegram" />
+          <RemoteSelect v-else v-model="templateId" outlined path="/templates" :params="templateParams" :multiple="false" label="Template do Telegram" />
         </q-card-section>
         <q-separator />
         <q-card-actions align="right" class="q-pa-md"><q-btn v-close-popup flat no-caps label="Cancelar" /><q-btn color="info" unelevated no-caps icon="send" label="Enviar" :loading="sending" @click="sendGroup" :disable="!maySendChannel" /></q-card-actions>

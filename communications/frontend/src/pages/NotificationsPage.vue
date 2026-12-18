@@ -505,6 +505,9 @@ export function normalizeMetaDeliveryBlocks(payload = {}) {
 
   return [...grouped.values()].map((item) => {
     item.deliveryIds = [...new Set(item.deliveryIds)]
+    item.retryCount = item.rawItems.some(row => row.currentFailures !== undefined)
+      ? item.rawItems.reduce((sum, row) => sum + Number(row.currentFailures || 0), 0)
+      : item.deliveryIds.length
     item.contacts = [...new Map(item.contacts.map((contact) => [contact.id, contact])).values()]
     item.deliveries = metaBlockDeliveryRows(item.rawItems)
     item.deliveryCount = Math.max(item.deliveryCount, item.deliveryIds.length)
@@ -516,7 +519,8 @@ export function normalizeMetaDeliveryBlocks(payload = {}) {
 
 <script setup>
 import { vCanAction } from '../services/permission-directives.js'
-import { searchRecipientOptions } from '../services/recipient-search.js'
+import RemoteSelect from '../components/RemoteSelect.vue'
+import { fetchByIds, contactOptionLabel, optionId } from '../services/remote-options.js'
 import { canChannel } from '../services/access.js'
 import CampaignChannelPreview from '../components/CampaignChannelPreview.vue'
 import EmailDeliveryPreview from '../components/EmailDeliveryPreview.vue'
@@ -527,7 +531,7 @@ import PageHeader from '../components/PageHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useAppStore } from '../stores/app.js'
 import { notificationChannel, notificationDeliveryCounts } from '../services/channels.js'
-import { asList, errorMessage, fetchAll, http, paginationOf, unwrap } from '../services/http.js'
+import { asList, errorMessage, http, paginationOf, unwrap } from '../services/http.js'
 import { normalizeDeliveryPage } from '../services/bulk-notifications.js'
 import {
   templateSetChannels,
@@ -549,27 +553,24 @@ const canGlobal = ['whatsapp_web', 'whatsapp_cloud', 'telegram', 'email'].every(
 if (!canGlobal) tab.value = 'template'
 const loading = ref(false)
 const sending = ref(false)
-const contactSearch = ref(''), groupSearch = ref(''), webRiskAccepted = ref(false), clearingHistory = ref(false)
-const metaTable = ref(null), activityTable = ref(null)
-const metaPagination = ref({page:1, rowsPerPage:5})
-const activityPagination = ref({ page: 1, rowsPerPage: 10, ...(isLogs.value ? { rowsNumber: 0 } : {}) })
+const webRiskAccepted = ref(false)
+const clearingHistory = ref(false)
+const metaExpanded = ref(false)
+const metaPagination = ref({ page: 1, rowsPerPage: 5, rowsNumber: 0 })
+const metaDetailPagination = ref({ page: 1, rowsPerPage: 10, rowsNumber: 0 })
+const metaDetailRows = ref([])
+const metaDetailLoading = ref(false)
+let metaRequest = 0
+let metaDetailRequest = 0
+const activityPagination = ref({ page: 1, rowsPerPage: 10, rowsNumber: 0 })
 const historyChannel = ref(null)
 const historyLoading = ref(false)
 const generatedUploadKey = ref('')
 let historyRequest = 0
 const mayClearHistory = computed(() => getStoredUser()?.role === 'admin')
 const reviewUsesWeb = computed(() => reviewItems.value.some(item => item.value === 'whatsapp_web'))
-const filteredContactOptions = computed(() => searchRecipientOptions(contactOptions.value, contactSearch.value))
-const filteredGroupOptions = computed(() => searchRecipientOptions(groupOptions.value, groupSearch.value))
-function filterContacts(value, update) { update(() => { contactSearch.value = value }) }
-function filterGroups(value, update) { update(() => { groupSearch.value = value }) }
 function currentHistoryRows(kind) {
-  if (isLogs.value && kind === 'activity') return deliveries.value
-  const table = kind === 'meta' ? metaTable.value : activityTable.value
-  const rows = table?.filteredSortedRows || (kind === 'meta' ? metaBlocks.value : deliveries.value)
-  const pagination = kind === 'meta' ? metaPagination.value : activityPagination.value
-  const size = pagination.rowsPerPage || rows.length
-  return rows.slice((pagination.page - 1) * size, pagination.page * size)
+  return kind === 'meta' ? metaBlocks.value : deliveries.value
 }
 function clearHistory(kind, rows) {
   const selected = [...rows]
@@ -584,8 +585,10 @@ function clearHistory(kind, rows) {
 const reviewDialog = ref(false)
 const pendingPayload = ref(null)
 let lastDispatchAttempt = null
-const contacts = ref([])
-const groups = ref([])
+const historyTemplates = ref([])
+const historySets = ref([])
+const selectionLoading = ref(false)
+let selectionRequest = 0
 const templates = ref([])
 const templateSets = ref([])
 const deliveries = ref([])
@@ -638,12 +641,7 @@ const dispatchChannelOptions = computed(() => tab.value === 'quick'
   : tab.value === 'template'
     ? templateEnabledChannelOptions.value
     : enabledChannelOptions.value)
-const contactOptions = computed(() => contacts.value.map((item) => ({
-  label: item.displayName || item.name || item.email || item.phone || item.telegramUsername || 'Contato sem nome',
-  value: item.id || item._id,
-  searchText: [item.displayName,item.name,item.email,item.phone,item.telegramUsername].filter(Boolean).join(' '),
-})))
-const groupOptions = computed(() => groups.value.map((item) => ({ label: item.name, value: item.id || item._id })))
+const setFilters = computed(() => isStudio.value ? { excludeChannel: 'whatsapp_web' } : {})
 const templateSetOptions = computed(() => templateSets.value
   .filter(set => !isStudio.value || !templateSetChannels(set).includes('whatsapp_web'))
   .map((set) => ({
@@ -788,9 +786,63 @@ const studioContext = computed(() => {
   })
 })
 
-function applyCampaignDraft(draft) {
+// Resolve references for the current selection (plus an incoming AI draft) only.
+async function resolveSelection(draft = {}) {
+  const version = ++selectionRequest
+  selectionLoading.value = true
+  try {
+    const sets = await fetchByIds('/template-sets', [form.templateSetId, draft.templateSetId], setFilters.value)
+    if (version !== selectionRequest) return false
+    const ids = [
+      form.templateId, ...Object.values(form.templateIds),
+      draft.templateId, ...Object.values(draft.templateIds || {}),
+      ...sets.flatMap(set => Object.values(templateSetTemplateIds(set))),
+    ]
+    const records = await fetchByIds('/templates', ids, { active: true })
+    if (version !== selectionRequest) return false
+    templateSets.value = sets
+    templates.value = records
+    return true
+  } finally {
+    if (version === selectionRequest) selectionLoading.value = false
+  }
+}
+
+function selectTemplate(row) {
+  if (!row) return
+  const ids = new Set([form.templateId, ...Object.values(form.templateIds), ...Object.values(selectedTemplateSetIds.value)])
+  const records = templates.value.filter(item => ids.has(optionId(item)) && optionId(item) !== optionId(row))
+  templates.value = [...records, row]
+}
+
+async function selectSet(row) {
+  if (!row || optionId(row) !== form.templateSetId) return
+  const version = ++selectionRequest
+  selectionLoading.value = true
+  try {
+    const ids = Object.values(templateSetTemplateIds(row))
+    const records = await fetchByIds('/templates', ids, { active: true })
+    if (version !== selectionRequest || optionId(row) !== form.templateSetId) return
+    templateSets.value = [row]
+    const otherIds = new Set([form.templateId, ...Object.values(form.templateIds)])
+    templates.value = [...templates.value.filter(item => otherIds.has(optionId(item)) && !ids.includes(optionId(item))), ...records]
+  } catch (error) {
+    if (version === selectionRequest) $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar o conjunto.') })
+  } finally {
+    if (version === selectionRequest) selectionLoading.value = false
+  }
+}
+
+async function applyCampaignDraft(draft) {
   if (reviewDialog.value || sending.value || generatedUploadKey.value) {
     return 'Feche a revisão ou aguarde a operação atual antes de aplicar a proposta.'
+  }
+  if (draft.kind !== 'quick') {
+    try {
+      if (!await resolveSelection(draft) || reviewDialog.value || sending.value) return 'O formulário mudou. Aplique novamente a proposta.'
+    } catch (error) {
+      return errorMessage(error, 'Não foi possível consultar os templates da proposta.')
+    }
   }
   if (draft.kind === 'quick' && !quickEnabledChannelOptions.value.some(item => item.value === draft.channel)) {
     return 'Configure o canal da mensagem rápida antes de aplicar esta proposta.'
@@ -893,7 +945,7 @@ const deliveryColumns = [
 ]
 
 function activityName(notification) {
-  return notificationActivityName(notification, templates.value, templateSets.value)
+  return notificationActivityName(notification, historyTemplates.value, historySets.value)
 }
 
 function activityType(notification) {
@@ -1011,52 +1063,62 @@ function metaBlockIsRetrying(block = {}) {
   return metaBlockRetryingIds.value.includes(block.id)
 }
 
-async function loadMetaDeliveryBlocks({ showError = true } = {}) {
+async function loadMetaDeliveryBlocks({ pagination = metaPagination.value, showError = true } = {}) {
+  const request = ++metaRequest
   metaBlocksLoading.value = true
   try {
-    const response = await http.get('/notifications/meta-delivery-blocks', {
-      params: { provider: 'meta', externalOnly: true, limit: 100 },
-    })
-    const normalized = normalizeMetaDeliveryBlocks(unwrap(response) || {})
-    const contactMap = new Map(contacts.value.map((contact) => [String(contact.id || contact._id), contact]))
-    metaBlocks.value = normalized.map((block) => {
-      const deliveries = block.deliveries.map((delivery) => {
-        const contact = contactMap.get(String(delivery.contactId || ''))
-        return {
-          ...delivery,
-          contactName: contact?.displayName || contact?.name || contact?.email || contact?.phone || delivery.contactName,
-        }
-      })
-      return {
-        ...block,
-        deliveries,
-        contacts: [...new Map(deliveries.map((delivery) => [delivery.contactId || delivery.contactName, {
-          id: delivery.contactId || delivery.contactName,
-          name: delivery.contactName,
-        }])).values()],
-      }
-    })
+    const payload = unwrap(await http.get('/notifications/meta-delivery-blocks', {
+      params: { summaryOnly: true, page: pagination.page, limit: pagination.rowsPerPage },
+    }))
+    if (request !== metaRequest) return
+    const lastPage = Math.max(1, payload.pages || 1)
+    if (pagination.page > lastPage) return loadMetaDeliveryBlocks({ pagination: { ...pagination, page: lastPage }, showError })
+    metaBlocks.value = normalizeMetaDeliveryBlocks(payload)
+    metaPagination.value = paginationOf(payload)
   } catch (error) {
-    if (showError) {
-      $q.notify({
-        type: 'warning',
-        message: errorMessage(error, 'Não foi possível carregar os bloqueios temporários da Meta.'),
-      })
+    if (request === metaRequest && showError) {
+      $q.notify({ type: 'warning', message: errorMessage(error, 'Não foi possível carregar os bloqueios temporários da Meta.') })
     }
   } finally {
-    metaBlocksLoading.value = false
+    if (request === metaRequest) metaBlocksLoading.value = false
+  }
+}
+
+async function loadMetaDetails({ pagination = metaDetailPagination.value } = {}) {
+  const request = ++metaDetailRequest
+  metaDetailLoading.value = true
+  try {
+    const payload = unwrap(await http.get('/notifications/meta-delivery-blocks', {
+      params: { details: true, errorCode: selectedMetaBlock.value.code, page: pagination.page, limit: pagination.rowsPerPage },
+    }))
+    if (request !== metaDetailRequest) return
+    const rows = metaBlockDeliveryRows(asList(payload))
+    const contacts = await fetchByIds('/contacts', rows.map(row => row.contactId))
+    if (request !== metaDetailRequest) return
+    const byId = new Map(contacts.map(item => [String(optionId(item)), item]))
+    metaDetailRows.value = rows.map(row => {
+      const contact = byId.get(row.contactId)
+      return contact ? { ...row, contactName: contactOptionLabel(contact) } : row
+    })
+    metaDetailPagination.value = paginationOf(payload)
+  } catch (error) {
+    if (request === metaDetailRequest) $q.notify({ type: 'warning', message: errorMessage(error, 'Não foi possível consultar as entregas.') })
+  } finally {
+    if (request === metaDetailRequest) metaDetailLoading.value = false
   }
 }
 
 function openMetaBlockDetails(block) {
   selectedMetaBlock.value = block
+  metaDetailRows.value = []
+  metaDetailPagination.value = { page: 1, rowsPerPage: 10, rowsNumber: block.deliveryCount }
   metaBlockDetailDialog.value = true
+  loadMetaDetails()
 }
 
 async function retryMetaBlock(block) {
   if (!block?.retryable || metaBlockIsRetrying(block)) return
-  const deliveryIds = [...new Set(block.deliveryIds || [])]
-  if (!deliveryIds.length) {
+  if (!block.retryCount) {
     $q.notify({ type: 'warning', message: 'Não há entregas disponíveis para uma nova tentativa manual.' })
     return
   }
@@ -1067,7 +1129,6 @@ async function retryMetaBlock(block) {
 async function confirmMetaBlockRetry() {
   const block = pendingMetaRetryBlock.value
   if (!block || metaBlockIsRetrying(block)) return
-  const deliveryIds = [...new Set(block.deliveryIds || [])]
   metaRetryConfirmDialog.value = false
   metaBlockRetryingIds.value = [...metaBlockRetryingIds.value, block.id]
   try {
@@ -1076,7 +1137,7 @@ async function confirmMetaBlockRetry() {
       { reason: 'manual_meta_provider_retry' },
     )
     const result = unwrap(response) || {}
-    const accepted = Number(result.queued || deliveryIds.length)
+    const accepted = Number(result.queued ?? block.retryCount)
     $q.notify({
       type: 'positive',
       message: `${accepted} nova(s) tentativa(s) solicitada(s).`,
@@ -1111,7 +1172,10 @@ async function loadDispatchDetails({ pagination = dispatchDetailPagination.value
       },
     })
     if (requestId !== dispatchDetailRequestSequence) return
-    const result = normalizeDeliveryPage(unwrap(response) || {}, contacts.value)
+    const data = unwrap(response) || {}
+    const contacts = await fetchByIds('/contacts', asList(data).map(item => item.contactId))
+    if (requestId !== dispatchDetailRequestSequence) return
+    const result = normalizeDeliveryPage(data, contacts)
     dispatchDetailRows.value = result.items
     dispatchDetailPagination.value = {
       page: result.page,
@@ -1160,10 +1224,21 @@ async function loadHistory({ pagination = activityPagination.value } = {}) {
         page: pagination.page,
         limit: pagination.rowsPerPage,
         deliveryChannel: historyChannel.value || undefined,
+        compact: true,
       },
     }))
     if (requestId !== historyRequest) return
-    deliveries.value = asList(payload, 'notifications')
+    const lastPage = Math.max(1, payload.pages || 1)
+    if (pagination.page > lastPage) return loadHistory({ pagination: { ...pagination, page: lastPage } })
+    const rows = asList(payload, 'notifications')
+    const [records, sets] = await Promise.all([
+      fetchByIds('/templates', rows.flatMap(row => [row.template, ...Object.values(row.templates || {})].map(notificationReferenceId)), { compact: true }),
+      fetchByIds('/template-sets', rows.map(row => notificationReferenceId(row.templateSet))),
+    ])
+    if (requestId !== historyRequest) return
+    historyTemplates.value = records
+    historySets.value = sets
+    deliveries.value = rows
     activityPagination.value = paginationOf(payload, { ...pagination, rowsNumber: 0 })
   } catch (error) {
     if (requestId !== historyRequest) return
@@ -1181,32 +1256,16 @@ function changeHistoryChannel() {
 async function loadData({ includeMetaBlocks = true } = {}) {
   loading.value = true
   try {
-    if (isLogs.value) {
-      await Promise.all([
-        fetchAll('/contacts', { preferredKey: 'contacts' }).then(items => { contacts.value = items }),
-        fetchAll('/templates', { preferredKey: 'templates' }).then(items => { templates.value = items }),
-        fetchAll('/template-sets', { preferredKey: 'templateSets' }).then(items => { templateSets.value = items }),
-        loadHistory(),
-        ...(includeMetaBlocks ? [loadMetaDeliveryBlocks({ showError: false })] : []),
-      ])
-      return
-    }
-    await app.fetchStatus(true)
-    const [contactItems, groupItems, templateItems, templateSetItems, notificationResponse] = await Promise.all([
-      fetchAll('/contacts', { params: { active: true }, preferredKey: 'contacts' }),
-      fetchAll('/contact-groups', { params: { active: true }, preferredKey: 'groups' }),
-      fetchAll('/templates', { preferredKey: 'templates' }),
-      fetchAll('/template-sets', { preferredKey: 'templateSets' }),
-      isStudio.value ? null : http.get('/notifications', { params: { limit: 20 } }),
+    await Promise.all([
+      !isLogs.value && app.fetchStatus(true),
+      !isStudio.value && loadHistory(),
+      !isStudio.value && includeMetaBlocks && metaExpanded.value && loadMetaDeliveryBlocks({ showError: false }),
     ])
-    contacts.value = contactItems
-    groups.value = groupItems
-    templates.value = templateItems
-    templateSets.value = templateSetItems
-    if (isStudio.value) reconcileStudioTemplates()
-    deliveries.value = asList(unwrap(notificationResponse), 'notifications')
+    if (isLogs.value) return
     if (!form.channel && dispatchChannelOptions.value.length) form.channel = dispatchChannelOptions.value[0].value
-    if (!isStudio.value && includeMetaBlocks) await loadMetaDeliveryBlocks({ showError: false })
+    if ((form.templateId || form.templateSetId || Object.values(form.templateIds).some(Boolean)) && await resolveSelection()) {
+      reconcileStudioTemplates()
+    }
   } catch (error) {
     $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível preparar o disparador.') })
   } finally {
@@ -1272,6 +1331,11 @@ async function send() {
   }
   if (tab.value === 'global' && globalSelectionMode.value === 'manual' && !enabledChannelOptions.value.length) {
     $q.notify({ type: 'warning', message: 'Configure ao menos um canal antes do disparo global.' })
+    return
+  }
+  if (tab.value !== 'quick' && (selectionLoading.value || (tab.value === 'template' && !selectedTemplate.value)
+    || (tab.value === 'global' && selectedGlobalChannelOptions.value.some(channel => !templateById(activeGlobalTemplateIds.value[channel.value]))))) {
+    $q.notify({ type: 'warning', message: 'Confira os templates selecionados e aguarde o carregamento da prévia.' })
     return
   }
   if (tab.value !== 'quick' && missingVariableDefinitions.value.length) {
@@ -1390,29 +1454,18 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
         <q-tab-panels v-model="tab" animated class="transparent">
           <q-tab-panel v-for="panel in ['global', 'template', 'quick']" :key="panel" :name="panel" class="q-pa-none">
             <div class="form-grid">
-              <q-select
+              <RemoteSelect
                 v-model="form.contactIds"
-                outlined
-                multiple
-                use-chips
-                use-input
-                emit-value
-                map-options
-                :options="filteredContactOptions" :input-debounce="0" @filter="filterContacts"
-                label="Contatos"
-                class="full-span"
+                path="/contacts"
+                :params="{ active: true, match: 'contains' }"
+                :option-label="contactOptionLabel"
+                outlined use-chips summarize label="Contatos" class="full-span"
               />
-              <q-select
+              <RemoteSelect
                 v-model="form.groupIds"
-                outlined
-                multiple
-                use-chips
-                use-input
-                emit-value
-                map-options
-                :options="filteredGroupOptions" :input-debounce="0" @filter="filterGroups"
-                label="Grupos"
-                class="full-span"
+                path="/contact-groups"
+                :params="{ active: true, compact: true, match: 'contains' }"
+                outlined use-chips summarize label="Grupos" class="full-span"
               />
               <q-select
                 v-if="panel !== 'global'"
@@ -1434,7 +1487,14 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
                 <q-input v-model="form.message" outlined type="textarea" autogrow label="Mensagem *" class="full-span" />
               </template>
               <template v-else-if="panel === 'template'">
-                <q-select v-model="form.templateId" outlined emit-value map-options :options="templateOptions" label="Template *" class="full-span" />
+                <RemoteSelect
+                  v-model="form.templateId"
+                  path="/templates"
+                  :params="{ active: true, channel: form.channel || undefined, deliverable: true }"
+                  :multiple="false"
+                  outlined label="Template *" class="full-span"
+                  @selected="selectTemplate"
+                />
               </template>
               <template v-else>
                 <section class="full-span global-mode-selector" aria-label="Forma de selecionar templates">
@@ -1456,14 +1516,15 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
                   />
                 </section>
 
-                <q-select
+                <RemoteSelect
                   v-if="globalSelectionMode === 'set'"
                   v-model="form.templateSetId"
+                  path="/template-sets"
+                  :params="setFilters"
+                  :multiple="false"
                   outlined
                   clearable
-                  emit-value
-                  map-options
-                  :options="templateSetOptions"
+                  @selected="selectSet"
                   label="Conjunto de templates *"
                   class="full-span"
                 >
@@ -1471,21 +1532,21 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
                     <q-item v-bind="scope.itemProps">
                       <q-item-section avatar><q-icon name="hub" color="primary" /></q-item-section>
                       <q-item-section>
-                        <q-item-label>{{ scope.opt.label }}</q-item-label>
+                        <q-item-label>{{ scope.opt.name }}</q-item-label>
                         <q-item-label caption>
                           {{ scope.opt.description }}
-                          <span v-if="scope.opt.invite"> · Convite: {{ scope.opt.invite }}</span>
+                          <span v-if="scope.opt.invite"> · Convite: {{ scope.opt.invite.title || scope.opt.invite.slug }}</span>
                         </q-item-label>
                       </q-item-section>
                       <q-item-section side>
-                        <q-badge outline color="primary" :label="`${scope.opt.channels.length} canal(is)`" />
+                        <q-badge outline color="primary" :label="`${templateSetChannels(scope.opt).length} canal(is)`" />
                       </q-item-section>
                     </q-item>
                   </template>
                   <template #hint>
                     O conjunto preserva de um a três canais e pode ser reutilizado em outras campanhas.
                   </template>
-                </q-select>
+                </RemoteSelect>
                 <q-banner
                   v-if="globalSelectionMode === 'set' && unavailableGlobalChannelOptions.length"
                   rounded
@@ -1503,25 +1564,25 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
                       <q-icon :name="channel.icon" color="primary" size="23px" />
                       <div><strong>{{ channel.label }}</strong><span>Template deste canal</span></div>
                     </header>
-                    <q-select
+                    <RemoteSelect
                       v-model="form.templateIds[channel.value]"
-                      outlined
-                      clearable
-                      emit-value
-                      map-options
-                      :options="templatesForChannel(channel.value)"
+                      path="/templates"
+                      :params="{ active: true, channel: channel.value }"
+                      :multiple="false"
+                      outlined clearable
                       :label="`Template ${channel.label} (opcional)`"
-                      :hint="templatesForChannel(channel.value).length ? 'Selecione para incluir este canal no envio' : 'Nenhum template ativo deste canal'"
+                      hint="Selecione para incluir este canal no envio"
+                      @selected="selectTemplate"
                     >
                       <template #option="scope">
                         <q-item v-bind="scope.itemProps">
                           <q-item-section>
-                            <q-item-label>{{ scope.opt.label }}</q-item-label>
+                            <q-item-label>{{ scope.opt.name }}</q-item-label>
                             <q-item-label v-if="scope.opt.description" caption>{{ scope.opt.description }}</q-item-label>
                           </q-item-section>
                         </q-item>
                       </template>
-                    </q-select>
+                    </RemoteSelect>
                   </article>
                 </section>
               </template>
@@ -1580,7 +1641,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
             <strong>{{ tab === 'global' ? `${selectedGlobalChannelOptions.length} selecionado(s)` : (dispatchChannelOptions.find((item) => item.value === form.channel)?.label || '—') }}</strong>
           </div>
           <q-space />
-          <q-btn v-can-action="'notifications.send'" color="dark" unelevated no-caps size="lg" icon-right="send" label="Revisar e enviar" :loading="sending" :disable="Boolean(generatedUploadKey)" @click="send" />
+          <q-btn v-can-action="'notifications.send'" color="dark" unelevated no-caps size="lg" icon-right="send" label="Revisar e enviar" :loading="sending" :disable="Boolean(generatedUploadKey) || selectionLoading" @click="send" />
         </div>
       </q-card>
 
@@ -1608,7 +1669,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
       <EmptyState v-else icon="view_quilt" title="Escolha o conteúdo da campanha" description="Selecione templates, um conjunto ou escreva uma mensagem para abrir a prévia." />
     </section>
 
-    <q-card v-if="!isStudio && (!isLogs || !historyChannel || historyChannel === 'whatsapp_cloud')" flat class="glass-card section-card q-mt-lg meta-blocks-card"><q-expansion-item label="Bloqueios temporários da Meta" icon="policy">
+    <q-card v-if="!isStudio && (!isLogs || !historyChannel || historyChannel === 'whatsapp_cloud')" flat class="glass-card section-card q-mt-lg meta-blocks-card"><q-expansion-item v-model="metaExpanded" @before-show="loadMetaDeliveryBlocks()" label="Bloqueios temporários da Meta" icon="policy">
       <div class="toolbar-row meta-blocks-toolbar"><q-btn v-if="mayClearHistory" flat no-caps color="negative" icon="delete_sweep" label="Limpar página atual" :disable="!metaBlocks.length" :loading="clearingHistory" @click="clearHistory('meta', currentHistoryRows('meta'))"/>
         <div>
           <div class="meta-blocks-title-row">
@@ -1641,7 +1702,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
         title="Nenhum bloqueio externo da Meta"
         description="Quando a Meta recusar temporariamente uma entrega, o agrupamento e o retry aparecerão aqui."
       />
-      <q-table ref="metaTable" v-model:pagination="metaPagination"
+      <q-table @request="loadMetaDeliveryBlocks" v-model:pagination="metaPagination"
         v-else
         flat
         :rows="metaBlocks"
@@ -1678,7 +1739,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
               icon="replay"
               color="deep-orange-8"
               aria-label="Tentar novamente manualmente"
-              :disable="!props.row.retryable || !props.row.deliveryIds.length"
+              :disable="!props.row.retryable || !props.row.retryCount"
               :loading="metaBlockIsRetrying(props.row)"
               v-can-action="'notifications.send'" @click="retryMetaBlock(props.row)"
             >
@@ -1707,7 +1768,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
                   color="deep-orange-8"
                   icon="replay"
                   label="Tentar novamente"
-                  :disable="!props.row.retryable || !props.row.deliveryIds.length"
+                  :disable="!props.row.retryable || !props.row.retryCount"
                   :loading="metaBlockIsRetrying(props.row)"
                   v-can-action="'notifications.send'" @click="retryMetaBlock(props.row)"
                 />
@@ -1730,7 +1791,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
         <q-btn v-if="mayClearHistory" flat no-caps color="negative" icon="delete_sweep" label="Limpar página atual" :disable="!deliveries.length" :loading="clearingHistory" @click="clearHistory('activity', currentHistoryRows('activity'))"/><div><h2 class="section-title">Atividade recente</h2><p class="section-copy">Últimos lotes e entregas registrados pela API.</p></div>
       </div>
       <EmptyState v-if="!loading && !historyLoading && !deliveries.length" icon="outbox" title="Nenhum envio registrado" description="Os disparos registrados aparecem aqui com status por canal." />
-      <q-table ref="activityTable" v-model:pagination="activityPagination"
+      <q-table v-model:pagination="activityPagination"
         v-else
         flat
         :rows="deliveries"
@@ -1740,7 +1801,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
         :grid="$q.screen.lt.sm"
         :rows-per-page-options="[10, 20]"
         class="activity-table"
-        @request="isLogs && loadHistory($event)"
+        @request="loadHistory"
         @row-click="(_event, row) => openDispatchDetails(row)"
       >
         <template #body-cell-createdAt="props"><q-td :props="props">{{ formatDate(props.row.createdAt) }}</q-td></template>
@@ -1816,7 +1877,10 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
             <q-table
               flat
               bordered
-              :rows="selectedMetaBlock?.deliveries || []"
+              v-model:pagination="metaDetailPagination"
+              :rows="metaDetailRows"
+              :loading="metaDetailLoading"
+              @request="loadMetaDetails"
               :columns="metaBlockDeliveryColumns"
               row-key="id"
               :grid="$q.screen.lt.md"
@@ -1861,7 +1925,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
             no-caps
             icon="replay"
             label="Tentar novamente"
-            :disable="!selectedMetaBlock?.retryable || !selectedMetaBlock?.deliveryIds?.length"
+            :disable="!selectedMetaBlock?.retryable || !selectedMetaBlock?.retryCount"
             :loading="metaBlockIsRetrying(selectedMetaBlock || {})"
             v-can-action="'notifications.send'" @click="retryMetaBlock(selectedMetaBlock)"
           />
@@ -1875,7 +1939,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
           <div class="text-overline text-deep-orange-8">Retry manual</div>
           <h2>Tentar novamente agora?</h2>
           <p>
-            O retry manual será solicitado para {{ pendingMetaRetryBlock?.deliveryIds?.length || 0 }} entrega(s).
+            O retry manual será solicitado para {{ pendingMetaRetryBlock?.retryCount || 0 }} entrega(s).
             Essa ação não interfere em outros disparos ou filas dos contatos.
           </p>
         </q-card-section>

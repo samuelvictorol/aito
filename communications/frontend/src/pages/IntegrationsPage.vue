@@ -3,11 +3,11 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import PageHeader from '../components/PageHeader.vue'
 import CommerceIntegrationCard from '../components/CommerceIntegrationCard.vue'
-import { canArea } from '../services/access.js'
+import RemoteSelect from '../components/RemoteSelect.vue'
 import { getStoredUser } from '../services/tokens.js'
 import { vCanAction } from '../services/permission-directives.js'
 import CompactPagination from '../components/CompactPagination.vue'
-import { errorMessage, fetchAll } from '../services/http.js'
+import { errorMessage } from '../services/http.js'
 import {
   INTEGRATION_SCOPES,
   createIntegrationApp,
@@ -28,7 +28,6 @@ const loading = ref(true)
 const saving = ref(false)
 const search = ref('')
 const apps = ref([])
-const templates = ref([])
 const appDialog = ref(false)
 const tokenDialog = ref(false)
 const tokenRevealDialog = ref(false)
@@ -57,11 +56,7 @@ const form = reactive({
 })
 const tokenForm = reactive({ name: 'Token principal', scopes: [], expiresAt: '' })
 
-const templateOptions = computed(() => templates.value.map((template) => ({
-  label: `${template.name} · ${template.channel === 'email' ? 'Gmail' : 'WhatsApp'}`,
-  value: template.id || template._id,
-  channel: template.channel,
-})))
+const templateLabel = template => `${template.name} · ${template.channel === 'email' ? 'Gmail' : 'WhatsApp'}`
 const pageCount = computed(() => Math.max(1, Math.ceil(pagination.rowsNumber / pagination.rowsPerPage)))
 const activityPageCount = computed(() => Math.max(
   1,
@@ -96,15 +91,6 @@ function resetForm(app = null) {
     scopes: app?.scopes?.length ? [...app.scopes] : INTEGRATION_SCOPES.filter((scope) => scope.value !== 'auth:email').map((scope) => scope.value),
     allowedTemplateIds: (app?.allowedTemplates || []).map((template) => template.id || template._id),
   })
-}
-
-async function loadTemplates() {
-  if (!canArea(getStoredUser(), 'templates')) return
-  const [email, whatsapp] = await Promise.all([
-    fetchAll('/templates', { params: { channel: 'email', active: true }, preferredKey: 'templates' }),
-    fetchAll('/templates', { params: { channel: 'whatsapp_cloud', active: true }, preferredKey: 'templates' }),
-  ])
-  templates.value = [...email, ...whatsapp]
 }
 
 async function loadApps(reset = false) {
@@ -329,7 +315,7 @@ function formatDate(value) {
 }
 
 onMounted(async () => {
-  await Promise.allSettled([loadTemplates(), loadApps()])
+  await loadApps()
 })
 </script>
 
@@ -465,16 +451,13 @@ onMounted(async () => {
                 class="full-span"
                 :rules="[(v) => v?.length > 0 || 'Selecione ao menos uma permissão']"
               />
-              <q-select
+              <RemoteSelect
                 v-model="form.allowedTemplateIds"
                 outlined
-                multiple
-                emit-value
-                map-options
                 use-chips
-                use-input
-                input-debounce="0"
-                :options="templateOptions"
+                path="/templates"
+                :params="{ channels: 'email,whatsapp_cloud', active: true }"
+                :option-label="templateLabel"
                 label="Templates permitidos"
                 hint="Dispensáveis somente para apps com a permissão Validar acesso por e-mail."
                 class="full-span"

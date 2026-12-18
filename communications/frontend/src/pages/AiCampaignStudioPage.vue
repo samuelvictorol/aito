@@ -93,7 +93,7 @@ async function useProposal() {
   await showSection('compose')
   await nextTick()
   if (!composer.value || !proposal.value) return
-  const message = composer.value.applyCampaignDraft(proposal.value)
+  const message = await composer.value.applyCampaignDraft(proposal.value)
   if (message) {
     $q.notify({ type: 'warning', message })
     return

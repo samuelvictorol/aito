@@ -67,7 +67,7 @@ describe('favoritos e categorias oficiais de templates', () => {
     expect(page).toContain('label="Somente favoritos"')
     expect(page).toContain('v-model="categoryFilter"')
     expect(page).toContain("categoryFilter.value === 'all'")
-    expect(page).toContain("const matchesFavorite = !favoritesOnly.value || template.isFavorite === true")
+    expect(page).toContain("isFavorite: favoritesOnly.value || undefined")
     expect(page).toContain("http.patch(`/templates/${id}`, { isFavorite: !previous })")
     expect(page).toContain("props.row.isFavorite ? 'star' : 'star_border'")
     expect(page).toContain("props.row.isFavorite ? 'Desfavoritar template' : 'Favoritar template'")

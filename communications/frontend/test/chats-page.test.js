@@ -274,7 +274,11 @@ describe('Chats oficiais do WhatsApp Cloud', () => {
     const layout = (source('layouts/MainLayout.vue') + source('services/app-navigation.js'))
     const router = source('router/index.js')
 
-    expect(chats).toContain("http.get('/whatsapp-cloud/conversations'")
+    expect(chats).toContain("useChannelPage('/whatsapp-cloud/conversations'")
+    expect(chats).toContain('search: search.value?.trim() || undefined')
+    expect(chats).toContain('chatPagination.rowsNumber')
+    expect(chats).toContain('loadConversations({ page: $event })')
+    expect(chats).not.toContain('filteredConversations')
     expect(chats).toContain('`/whatsapp-cloud/conversations/${cloudConversationId(selected.value)}/messages`')
     expect(chats).toContain('`/whatsapp-cloud/conversations/${cloudConversationId(selected.value)}/consent-request`')
     expect(chats).toContain("'/whatsapp-cloud/conversations/backup'")

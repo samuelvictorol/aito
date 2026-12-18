@@ -1,4 +1,5 @@
 <script setup>
+import RemoteSelect from '../../../components/RemoteSelect.vue'
 import RouterLink from '../../../components/PrototypeAwareRouterLink.vue'
 import { vCanAction } from '../../../services/permission-directives.js'
 import { canArea, canAction } from '../../../services/access.js'
@@ -28,7 +29,7 @@ const flowId = computed(() => props.flowId || route.params.id)
 const nodes = ref([]), edges = ref([])
 const meta = ref({ name: '', description: '', active: false, channels: ['whatsapp'], settings: {} })
 const assets = ref([]), selectedNodeId = ref(''), selectedEdgeId = ref(''), keywordDraft = ref('')
-const paymentConfigs = ref([]), aiProfiles = ref([]), contactGroups = ref([])
+const paymentConfigs = ref([]), aiProfiles = ref([])
 const loading = ref(true), saving = ref(false), dirty = ref(false), toast = ref(''), analysis = ref({ errors: [], warnings: [], conflicts: [] })
 const previewOpen = ref(false), testingAction = ref(false), actionResult = ref(null), uploading = ref(false)
 const history = ref([]), future = ref([])
@@ -155,9 +156,9 @@ watch(selectedEdgeId, () => { keywordDraft.value = selectedEdge.value?.data?.key
 
 async function loadAssets() { if (!canArea(getStoredUser(), 'web_files')) { assets.value = []; return } try { assets.value = (await api.get('/assets', { params: { limit: 100 } })).data.items } catch { assets.value = [] } }
 async function loadIntegrations() {
-  if (!canArea(getStoredUser(), 'web_integrations')) { paymentConfigs.value = []; aiProfiles.value = []; contactGroups.value = []; return }
-  const results = await Promise.allSettled([api.get('/integrations/infinitepay/configs'), api.get('/integrations/openai/profiles'), api.get('/integrations/contact-groups')])
-  ;[paymentConfigs.value, aiProfiles.value, contactGroups.value] = results.map(result => result.status === 'fulfilled' ? result.value.data.items : [])
+  if (!canArea(getStoredUser(), 'web_integrations')) { paymentConfigs.value = []; aiProfiles.value = []; return }
+  const results = await Promise.allSettled([api.get('/integrations/infinitepay/configs'), api.get('/integrations/openai/profiles')])
+  ;[paymentConfigs.value, aiProfiles.value] = results.map(result => result.status === 'fulfilled' ? result.value.data.items : [])
 }
 async function load() {
   loading.value = true; loaded.value = false; suspendTracking = true
@@ -417,7 +418,7 @@ onBeforeUnmount(() => { clearTimeout(historyTimer); window.removeEventListener('
           <div v-if="selectedNode.data.kind === 'action'" class="action-editor">
             <div class="field"><label>O que executar?</label><select v-model="selectedNode.data.action.type"><option value="http">Chamar endpoint HTTP</option><option value="wait">Aguardar</option><option value="set_variable">Definir variável</option><option value="chat">Ação na conversa</option><option value="infinitepay">Gerar link InfinitePay</option><option value="whatsapp">Enviar para outros chats</option></select></div>
             <template v-if="selectedNode.data.action.type === 'infinitepay'"><div class="field"><label>Configuração InfinitePay</label><select v-model="selectedNode.data.action.integrationKey"><option value="">Selecione…</option><option v-for="item in paymentConfigs.filter(config => config.enabled)" :key="item.key" :value="item.key">{{ item.title }} · R$ {{ (item.priceCents / 100).toFixed(2).replace('.', ',') }}</option></select><small>Confira os dados do pagamento em Integrações. Conecte as saídas Pago e Recusado deste card.</small></div></template>
-            <template v-else-if="selectedNode.data.action.type === 'whatsapp'"><div class="field"><label>Mensagem</label><textarea v-model="selectedNode.data.action.message" @keydown.stop></textarea></div><div class="field"><label>Telefones ou IDs de grupo, um por linha</label><textarea :value="selectedNode.data.action.recipients.join('\n')" @change="syncRecipients" @keydown.stop></textarea></div><div class="field"><label>Grupos de contatos</label><select v-model="selectedNode.data.action.contactGroupIds" multiple><option v-for="group in contactGroups" :key="group._id" :value="group._id">{{ group.name }}</option></select></div><small v-pre>Variáveis: {{nome_contato}}, {{num_contato}}, {{imgurl_contato}}, {{metadata}}.</small></template>
+            <template v-else-if="selectedNode.data.action.type === 'whatsapp'"><div class="field"><label>Mensagem</label><textarea v-model="selectedNode.data.action.message" @keydown.stop></textarea></div><div class="field"><label>Telefones ou IDs de grupo, um por linha</label><textarea :value="selectedNode.data.action.recipients.join('\n')" @change="syncRecipients" @keydown.stop></textarea></div><div class="field" @keydown.stop><RemoteSelect v-model="selectedNode.data.action.contactGroupIds" path="/whatsapp-web/integrations/contact-groups" :params="{ compact: true }" use-chips outlined dense label="Grupos de contatos" /></div><small v-pre>Variáveis: {{nome_contato}}, {{num_contato}}, {{imgurl_contato}}, {{metadata}}.</small></template>
             <template v-if="selectedNode.data.action.type === 'http'">
               <div class="method-url"><select v-model="selectedNode.data.action.method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select><input v-model="selectedNode.data.action.url" placeholder="https://api.exemplo.com/webhook"></div>
               <div class="subhead"><b>Cabeçalhos</b><button @click="addHeader">＋ adicionar</button></div>

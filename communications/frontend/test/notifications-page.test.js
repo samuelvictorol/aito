@@ -179,7 +179,9 @@ describe('compositor amigável de notificações', () => {
     const source = readFileSync(fileURLToPath(new URL('../src/pages/NotificationsPage.vue', import.meta.url)), 'utf8')
 
     expect(source).toContain("const globalSelectionMode = ref('set')")
-    expect(source).toContain("fetchAll('/template-sets'")
+    expect(source).toContain('path="/template-sets"')
+    expect(source).toContain("isStudio.value ? { excludeChannel: 'whatsapp_web' } : {}")
+    expect(source).not.toContain('fetchAll(')
     expect(source).toContain('v-model="form.templateSetId"')
     expect(source).toContain("{ label: 'Conjunto', value: 'set'")
     expect(source).toContain("{ label: 'Por canal', value: 'manual'")

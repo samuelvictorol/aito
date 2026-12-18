@@ -56,6 +56,7 @@ const deletedMessageIds = new Set()
 const openingChat = ref(false)
 const draftElement = ref(null)
 const liveConnected = ref(socket.connected)
+const filtersOpen = ref(false)
 const attendanceScope = ref(currentUser.value?.profileRole === 'collaborator' ? 'mine' : 'all'), assignees = ref([]), transferOpen = ref(false), assigneeId = ref('')
 let chatRequest = 0
 let listRequest = 0
@@ -349,10 +350,19 @@ onBeforeUnmount(() => { if (filePreviewUrl.value) URL.revokeObjectURL(filePrevie
     <header class="chat-page-header"><h1>Conversas</h1><span>{{currentUser?.nick||currentUser?.name}} · {{myStats.total}} atendimentos · {{myStats.completed}} concluídos</span></header>
     <ConversationSignature/><div :class="['chat-shell card',{selected:selected, 'chat-focus-mode': selected && chatListCollapsed}]">
       <aside class="chat-list-panel">
-
-        <div class="inbox-heading"><div><strong>Atendimentos</strong><small>{{ myStats.total - myStats.completed }} em aberto · {{ myStats.completed }} concluídos</small></div><span class="inbox-live" :class="{ offline: !liveConnected }">{{ liveConnected ? 'Ao vivo' : 'Reconectando' }}</span></div>
-        <q-btn v-if="mayStartConversation" unelevated no-caps color="primary" icon="add_comment" label="Nova conversa" class="q-ma-sm" @click="newConversationOpen = true"/><form class="chat-search" @submit.prevent="loadChats(1)"><input v-model="search" class="search" aria-label="Buscar conversa" type="search" placeholder="Buscar conversa…" autocomplete="off"><button class="icon-button" type="submit" aria-label="Buscar conversas"><span class="material-icons" aria-hidden="true">search</span></button></form>
-        <div class="inbox-scope"><label for="attendance-scope">Caixa de entrada</label><select id="attendance-scope" v-model="attendanceScope"><option v-for="scope in ATTENDANCE_SCOPES" :key="scope.value" :value="scope.value">{{ scope.label }}</option></select></div>
+        <button type="button" class="inbox-filter-toggle" aria-controls="attendance-filters"
+          :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
+          <span class="material-icons" aria-hidden="true">tune</span>
+          Atendimentos e Filtros
+          <span v-if="search || attendanceScope !== 'all'" class="inbox-filter-active">Ativo</span>
+          <span class="material-icons" aria-hidden="true">{{ filtersOpen ? 'expand_less' : 'expand_more' }}</span>
+        </button>
+        <div id="attendance-filters" class="inbox-filters" :class="{ 'is-open': filtersOpen }">
+          <div class="inbox-heading"><div><strong>Atendimentos</strong><small>{{ myStats.total - myStats.completed }} em aberto · {{ myStats.completed }} concluídos</small></div><span class="inbox-live" :class="{ offline: !liveConnected }">{{ liveConnected ? 'Ao vivo' : 'Reconectando' }}</span></div>
+          <q-btn v-if="mayStartConversation" unelevated no-caps color="primary" icon="add_comment" label="Nova conversa" class="q-ma-sm" @click="newConversationOpen = true"/>
+          <form class="chat-search" @submit.prevent="filtersOpen = false; loadChats(1)"><input v-model="search" class="search" aria-label="Buscar conversa" type="search" placeholder="Buscar conversa…" autocomplete="off"><button class="icon-button" type="submit" aria-label="Buscar conversas"><span class="material-icons" aria-hidden="true">search</span></button></form>
+          <div class="inbox-scope"><label for="attendance-scope">Caixa de entrada</label><select id="attendance-scope" v-model="attendanceScope" @change="filtersOpen = false"><option v-for="scope in ATTENDANCE_SCOPES" :key="scope.value" :value="scope.value">{{ scope.label }}</option></select></div>
+        </div>
         <div class="chat-list-summary"><small class="chat-count">{{ total }} conversa(s)</small><button class="icon-button" aria-label="Atualizar conversas" :disabled="loading" @click="loadChats(page)"><span class="material-icons" aria-hidden="true">refresh</span></button></div>
         <BulkRemoveBar v-if="canAction(getStoredUser(),'whatsapp_web','delete')" target="whatsapp_web" :selected="selectedChatIds" @removed="onBulkRemoved" />
         <div class="chat-list-scroll">

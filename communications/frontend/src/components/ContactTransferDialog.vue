@@ -2,11 +2,12 @@
 import { canAction } from '../services/access.js'
 import { getStoredUser } from '../services/tokens.js'
 import { vCanAction } from '../services/permission-directives.js'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useQuasar } from 'quasar'
+import RemoteSelect from './RemoteSelect.vue'
 import { errorMessage, http, unwrap } from '../services/http.js'
 
-const props = defineProps({ modelValue: Boolean, groups: { type: Array, default: () => [] } })
+const props = defineProps({ modelValue: Boolean })
 const emit = defineEmits(['update:modelValue', 'imported'])
 const $q = useQuasar()
 const tab = ref('import')
@@ -17,14 +18,12 @@ const busy = ref(false)
 const groupMode = ref('new')
 const groupId = ref(null)
 const groupName = ref('')
-const report = ref(null)
+const report = shallowRef(null)
 const feedback = ref('')
 const onlyIssues = ref(false)
 const authorizeChannels = ref(true)
 const exportMode = ref('all')
 const exportGroups = ref([])
-const groupOptions = computed(() => props.groups.map((group) => ({ label: group.name, value: group.id || group._id })))
-const importGroups = computed(() => props.groups.filter((group) => group.source === 'manual' && group.active && !group.sourceInviteId && !group.sourceInvite).map((group) => ({ label: group.name, value: group.id || group._id })))
 const readyCount = computed(() => ['created', 'updated', 'unchanged'].reduce((total, key) => total + (report.value?.summary?.[key] || 0), 0))
 const groupValid = computed(() => groupMode.value === 'none' || (groupMode.value === 'existing' ? Boolean(groupId.value) : Boolean(groupName.value.trim()) && groupName.value.trim().length <= 200))
 const visibleRows = computed(() => onlyIssues.value ? (report.value?.rows || []).filter((row) => ['invalid', 'conflict'].includes(row.status)) : report.value?.rows || [])
@@ -49,6 +48,8 @@ watch(() => props.modelValue, (opened) => {
   groupMode.value = 'new'
   groupName.value = ''
   groupId.value = null
+  exportMode.value = 'all'
+  exportGroups.value = []
   onlyIssues.value = false
   authorizeChannels.value = canAction(getStoredUser(),'contacts','permissions')
 })
@@ -150,7 +151,7 @@ async function download() {
               <strong>2. Organize os contatos importados</strong>
               <q-option-group v-model="groupMode" inline color="primary" :disable="busy" :options="[{ label: 'Criar grupo', value: 'new' }, { label: 'Vincular a grupo', value: 'existing' }, { label: 'Sem grupo', value: 'none' }]" />
               <q-input v-if="groupMode === 'new'" v-model="groupName" outlined maxlength="200" counter label="Nome do grupo" :disable="busy" hint="Se já existir um grupo manual ativo com esse nome, ele será reutilizado." />
-              <q-select v-if="groupMode === 'existing'" v-model="groupId" :options="importGroups" emit-value map-options outlined label="Grupo para vincular" :disable="busy" />
+              <RemoteSelect v-if="groupMode === 'existing'" v-model="groupId" path="/contact-groups" :multiple="false" :params="{ manualOnly: true, compact: true, match: 'contains' }" outlined label="Grupo para vincular" :disable="busy" />
               <p>Os nomes serão atualizados e os dados ausentes, preenchidos. Telefones e e-mails conflitantes ficam para revisão. Grupos anteriores e pedidos de descadastro são preservados.</p>
               <q-toggle v-model="authorizeChannels" label="Habilitar WhatsApp, e-mail e Telegram disponível" color="primary" :disable="busy||!canAction(getStoredUser(),'contacts','permissions')" @update:model-value="runImport(false)" />
               <p>A habilitação fica registrada em seu nome como decisão administrativa. O Telegram exige um vínculo já identificado pelo bot. Permissões revogadas ou negadas não são reativadas pela planilha.</p>
@@ -170,7 +171,7 @@ async function download() {
         <div v-else class="transfer-stack">
           <div class="transfer-note"><strong>Baixe a sua base de contatos</strong><p>A planilha terá Nome, Telefone, E-mail e Grupos. Os telefones são exportados como texto, preservando todos os dígitos.</p></div>
           <q-option-group v-model="exportMode" color="primary" :disable="busy" :options="[{ label: 'Todos os contatos', value: 'all' }, { label: 'Selecionar grupos', value: 'groups' }]" />
-          <q-select v-if="exportMode === 'groups'" v-model="exportGroups" multiple use-chips emit-value map-options outlined :options="groupOptions" label="Grupos para exportar" :disable="busy" />
+          <RemoteSelect v-if="exportMode === 'groups'" v-model="exportGroups" path="/contact-groups" multiple use-chips outlined :max-values="100" :params="{ compact: true, match: 'contains' }" label="Grupos para exportar" :disable="busy" />
           <p class="text-grey-7">Uma pessoa vinculada a vários grupos aparece uma vez. A quarta coluna lista todos os grupos vinculados a ela.</p>
           <q-btn color="primary" unelevated no-caps icon="download" label="Baixar contatos em Excel" :loading="busy" :disable="exportMode === 'groups' && !exportGroups.length" v-can-action="'contacts.export'" @click="download" />
         </div>

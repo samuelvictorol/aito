@@ -519,7 +519,10 @@ import EmptyState from '../components/EmptyState.vue'
 import StartConversationDialog from '../components/StartConversationDialog.vue'
 import ContactDialog from '../components/ContactDialog.vue'
 import ContextHelp from '../components/ContextHelp.vue'
-import { asList, errorMessage, fetchAll, http, unwrap } from '../services/http.js'
+import RemoteSelect from '../components/RemoteSelect.vue'
+import CompactPagination from '../components/CompactPagination.vue'
+import { useChannelPage } from '../services/channel-pages.js'
+import { asList, errorMessage, http, unwrap } from '../services/http.js'
 import { canArea, canAction, isCollaborator } from '../services/access.js'
 import { vCanAction } from '../services/permission-directives.js'
 import { getStoredUser } from '../services/tokens.js'
@@ -540,7 +543,8 @@ const props = defineProps({ embedded: { type: Boolean, default: false }, studio:
 const newConversationOpen = ref(false)
 const mayStartConversation = computed(() => getStoredUser()?.role === 'admin')
 async function onConversationStarted({ conversation }) {
-  conversations.value = upsertCloudConversation(conversations.value, conversation)
+  if (search.value) search.value = ''
+  else void loadConversations({ page: 1 })
   await selectConversation(conversation)
   if (!serviceWindowOf(conversation).open) sendMode.value = 'template'
   await router.replace({ query: { ...route.query, chatId: cloudConversationId(conversation), tab: 'conversations' } })
@@ -562,15 +566,19 @@ const sending = ref(false)
 const requestingConsent = ref(false)
 const backingUp = ref(false)
 const liveConnected = ref(false)
-const conversations = ref([])
 const messages = ref([])
 const selected = ref(null)
 const search = ref('')
+const { rows: conversations, pagination: chatPagination, load: loadChatPage, loading: listPending } =
+  useChannelPage('/whatsapp-cloud/conversations', {
+    size: 25, params: () => ({ search: search.value?.trim() || undefined }),
+  })
+const chatPages = computed(() => Math.ceil(chatPagination.value.rowsNumber / chatPagination.value.rowsPerPage))
 const draft = ref('')
 const sendMode = ref('quick')
 const templateId = ref(null)
 const templateValues = ref({})
-const templates = ref([])
+const selectedTemplate = ref(null)
 const historyNote = ref('')
 const now = ref(Date.now())
 const messagesPanel = ref(null)
@@ -581,22 +589,12 @@ const contactDialog = ref(false)
 const contactForDialog = ref(null)
 let clockTimer = null
 let realtimeRefreshTimer = null
-let conversationsRequest = 0
 let messagesRequest = 0
 const readRequests = new Set()
 
-const filteredConversations = computed(() => {
-  const needle = search.value.trim().toLowerCase()
-  if (!needle) return conversations.value
-  return conversations.value.filter((conversation) => [
-    conversation.contact?.displayName,
-    conversation.displayName,
-    conversation.externalId,
-    conversation.contact?.phone,
-    conversation.phone,
-    conversation.lastMessage?.text,
-    conversation.lastMessage?.body,
-  ].some((value) => String(value || '').toLowerCase().includes(needle)))
+watch(search, () => {
+  selectedChats.value = []
+  void loadConversations({ page: 1 })
 })
 
 const selectedWindow = computed(() => serviceWindowOf(selected.value, now.value))
@@ -609,15 +607,8 @@ const selectedIsTechnical = computed(() => isContactlessTechnicalConversation(se
 const selectedCanSend = computed(() => maySendChannel.value && !selectedIsTechnical.value && canSendCloudServiceMessage(selected.value, now.value))
 const selectedCanCompose = computed(() => maySendChannel.value && (sendMode.value !== 'template' || canAction(getStoredUser(), 'notifications', 'send')) && !selectedIsTechnical.value && canSendCloudChatMode(selected.value, sendMode.value, now.value))
 const consentRequestAvailable = computed(() => !selectedIsTechnical.value && selectedCanSend.value && !selectedConsent.value.authorized)
-const templateOptions = computed(() => templates.value
-  .filter((item) => item.active !== false && item.externalTemplateName)
-  .map((item) => ({
-    label: `${item.name || item.title} · ${item.languageCode || 'pt_BR'}`,
-    value: item.id || item._id,
-  })))
-const selectedTemplate = computed(() => templates.value.find(
-  (item) => String(item.id || item._id) === String(templateId.value),
-) || null)
+const templateLabel = item => `${item.name || item.title} · ${item.languageCode || 'pt_BR'}`
+watch(templateId, id => { if (!id) selectedTemplate.value = null })
 const selectedTemplateParameters = computed(() => cloudChatTemplateParameters(selectedTemplate.value || {}))
 const selectedTemplateDynamicParameters = computed(() => selectedTemplateParameters.value.filter(
   (parameter) => !meaningfulCloudTemplateValue(parameter.fixedValue),
@@ -732,51 +723,24 @@ function consentSource(conversation) {
   return cloudConsentSourceLabel(cloudConsentOf(conversation))
 }
 
-async function loadConversations({ background = false, keepSelection = true } = {}) {
-  const requestId = ++conversationsRequest
-  if (!background) loading.value = true
-  try {
-    const payload = unwrap(await http.get('/whatsapp-cloud/conversations', {
-      params: { page: 1, limit: 100 },
-    }))
-    if (requestId !== conversationsRequest) return
-    const items = asList(payload, 'items')
-    conversations.value = items.reduce(
-      (result, conversation) => upsertCloudConversation(result, conversation),
-      [],
-    )
-
-    const selectedId = keepSelection ? cloudConversationId(selected.value) : ''
-    const refreshed = selectedId
-      ? conversations.value.find((item) => cloudConversationId(item) === selectedId)
-      : null
-    if (refreshed) selected.value = { ...selected.value, ...refreshed }
-    else if (selectedId && selectedId !== route.query.chatId) closeConversation()
-    if (cloudConversationId(selected.value) !== route.query.chatId && /^[a-f\d]{24}$/i.test(String(route.query.chatId || ''))) {
-      const requested = conversations.value.find(item => cloudConversationId(item) === route.query.chatId) || unwrap(await http.get(`/whatsapp-cloud/conversations/${route.query.chatId}`))
-      if (requested) { conversations.value = upsertCloudConversation(conversations.value, requested); await selectConversation(requested); if (!serviceWindowOf(requested).open) sendMode.value = 'template' }
-    }
-  } catch (error) {
-    if (!background) {
-      $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar as conversas oficiais.') })
-    }
-  } finally {
-    if (requestId === conversationsRequest) loading.value = false
-  }
+function updateVisibleChat(conversation) {
+  const id = cloudConversationId(conversation)
+  conversations.value = conversations.value.map(item => cloudConversationId(item) === id
+    ? { ...item, ...conversation } : item)
 }
 
-async function loadTemplates() {
-  if (!canArea(getStoredUser(), 'templates')) { templates.value = []; return }
+async function loadConversations({ background = false, page = chatPagination.value.page } = {}) {
+  if (background && listPending.value) return
+  if (!background) loading.value = true
   try {
-    templates.value = await fetchAll('/templates', {
-      params: { channel: 'whatsapp_cloud' },
-      preferredKey: 'templates',
-    })
-  } catch (error) {
-    $q.notify({
-      type: 'warning',
-      message: errorMessage(error, 'Não foi possível carregar os templates oficiais do chat.'),
-    })
+    const payload = await loadChatPage({ pagination: { ...chatPagination.value, page }, showError: !background })
+    if (!payload) return
+    // A conversa pode continuar aberta mesmo quando sai da página ou deixa de corresponder à busca.
+    const selectedId = cloudConversationId(selected.value)
+    const refreshed = conversations.value.find(item => cloudConversationId(item) === selectedId)
+    if (refreshed) selected.value = { ...selected.value, ...refreshed }
+  } finally {
+    if (!listPending.value) loading.value = false
   }
 }
 
@@ -837,7 +801,7 @@ async function loadConversation(conversation, { background = false, markRead = f
     const detail = detailResult ? unwrap(detailResult) : null
     if (detail) {
       selected.value = { ...selected.value, ...detail }
-      conversations.value = upsertCloudConversation(conversations.value, selected.value)
+      updateVisibleChat(selected.value)
     }
     const messagePayload = unwrap(messagesResult) || {}
     const loadedMessages = asList(messagePayload, 'items').filter(item => !deletedStoredMessageIds.has(item.id || item._id))
@@ -970,11 +934,7 @@ async function refreshSelected() {
   const id = cloudConversationId(selected.value)
   await loadConversations({ background: true })
   if (cloudConversationId(selected.value) !== id) return
-  const current = conversations.value.find((item) => cloudConversationId(item) === id)
-  if (current) {
-    selected.value = { ...selected.value, ...current }
-    await loadConversation(selected.value, { background: true, markRead: false })
-  }
+  await loadConversation(selected.value, { background: true, markRead: false })
 }
 
 async function sendMessage() {
@@ -1201,7 +1161,7 @@ function applyRealtimeConversation(payload = {}) {
   if (conversation.channel && String(conversation.channel).replaceAll('-', '_') !== 'whatsapp_cloud') {
     return null
   }
-  conversations.value = upsertCloudConversation(conversations.value, conversation)
+  updateVisibleChat(conversation)
   if (cloudConversationId(selected.value) === id) {
     selected.value = { ...selected.value, ...conversation }
   }
@@ -1209,7 +1169,7 @@ function applyRealtimeConversation(payload = {}) {
 }
 
 function onRealtimeConversation(payload = {}) {
-  applyRealtimeConversation(payload)
+  scheduleRealtimeRefresh(payload)
 }
 
 function onRealtimeMessage(payload = {}) {
@@ -1251,7 +1211,7 @@ function scheduleRealtimeRefresh(payload = {}) {
     const activeId = cloudConversationId(selected.value)
     await loadConversations({ background: true })
     if (!activeId || cloudConversationId(selected.value) !== activeId) return
-    const current = conversations.value.find((item) => cloudConversationId(item) === activeId)
+    const current = conversations.value.find((item) => cloudConversationId(item) === activeId) || selected.value
     if (current) await loadConversation(current, { background: true, markRead: false })
   }, 220)
 }
@@ -1265,9 +1225,11 @@ function onSocketDisconnected() {
   liveConnected.value = false
 }
 
-watch(() => route.query.chatId, value => {
-  if (value && value !== cloudConversationId(selected.value)) void loadConversations({ background: true })
-})
+watch(() => route.query.chatId, async id => {
+  if (typeof id !== 'string' || !/^[a-f\d]{24}$/i.test(id) || id === cloudConversationId(selected.value)) return
+  await selectConversation({ id })
+  if (id === cloudConversationId(selected.value) && !serviceWindowOf(selected.value).open) sendMode.value = 'template'
+}, { immediate: true })
 
 onMounted(() => {
   clockTimer = window.setInterval(() => { now.value = Date.now() }, 1000)
@@ -1284,7 +1246,7 @@ onMounted(() => {
   socket.on('conversation:message-removed', onStoredMessageRemoved)
   socket.on('conversation:removed', onStoredConversationRemoved)
   socket.on('conversation:history-removed', onStoredHistoryRemoved)
-  void Promise.all([loadConversations(), loadTemplates()])
+  void loadConversations()
 })
 
 onBeforeUnmount(() => {
@@ -1361,25 +1323,29 @@ onBeforeUnmount(() => {
             <strong>Conversas</strong>
             <span>WhatsApp oficial</span>
           </div>
-          <q-badge outline color="primary" :label="`${conversations.length} chats`" />
+          <q-badge outline color="primary" :label="`${chatPagination.rowsNumber} chats`" />
         </div>
-        <q-btn v-if="mayStartConversation" unelevated no-caps color="primary" icon="add_comment" label="Nova conversa" class="q-ma-md" @click="newConversationOpen = true"/><q-input v-model="search" dense outlined clearable placeholder="Buscar nome ou telefone" class="q-ma-md">
+        <q-btn v-if="mayStartConversation" unelevated no-caps color="primary" icon="add_comment" label="Nova conversa" class="q-ma-md" @click="newConversationOpen = true"/>
+        <q-input v-model="search" dense outlined clearable debounce="350" maxlength="200" placeholder="Buscar nome ou telefone" class="q-ma-md">
           <template #prepend><q-icon name="search" /></template>
         </q-input>
+        <CompactPagination v-if="chatPages > 1" :model-value="chatPagination.page" :max="chatPages"
+          :disable="loading" aria-label="Páginas de conversas do WhatsApp oficial"
+          @update:model-value="loadConversations({ page: $event })" />
         <BulkRemoveBar v-if="mayDeleteChannel" target="whatsapp_cloud" :selected="selectedChats" @removed="onBulkChatsRemoved" />
 
         <div v-if="loading" class="q-px-md">
-          <q-skeleton v-for="item in 6" :key="item" type="QItem" />
+          <q-skeleton v-for="item in 6" :key="item" type="rect" height="48px" class="q-mb-sm" />
         </div>
         <EmptyState
-          v-else-if="!filteredConversations.length"
+          v-else-if="!conversations.length"
           icon="chat_bubble_outline"
           title="Sem conversas"
-          description="Quando um cliente enviar uma mensagem ao número oficial, o chat aparecerá aqui em tempo real."
+          :description="search ? 'Experimente outro nome ou telefone.' : 'Quando um cliente enviar uma mensagem ao número oficial, o chat aparecerá aqui em tempo real.'"
         />
         <q-list v-else separator class="chat-list">
           <q-item
-            v-for="conversation in filteredConversations"
+            v-for="conversation in conversations"
             :key="cloudConversationId(conversation)"
             clickable
             :active="cloudConversationId(conversation) === cloudConversationId(selected)"
@@ -1729,13 +1695,15 @@ onBeforeUnmount(() => {
                 @keydown.ctrl.enter="sendMessage"
               />
               <div v-else class="template-composer">
-                <q-select
+                <RemoteSelect
                   v-model="templateId"
                   dense
                   outlined
-                  emit-value
-                  map-options
-                  :options="templateOptions"
+                  path="/templates"
+                  :multiple="false"
+                  :params="{ channel: 'whatsapp_cloud', active: true, hasExternalName: true }"
+                  :option-label="templateLabel"
+                  @selected="selectedTemplate = $event"
                   label="Template oficial"
                   :disable="!selectedCanCompose"
                 />

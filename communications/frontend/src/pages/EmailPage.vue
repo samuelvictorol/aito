@@ -7,7 +7,9 @@ import EmptyState from '../components/EmptyState.vue'
 import ContactDialog from '../components/ContactDialog.vue'
 import LinkedSitesPreview from '../components/LinkedSitesPreview.vue'
 import EmailDeliveryPreview from '../components/EmailDeliveryPreview.vue'
-import { asList, errorMessage, fetchAll, http, unwrap } from '../services/http.js'
+import { errorMessage, http, unwrap } from '../services/http.js'
+import RemoteSelect from '../components/RemoteSelect.vue'
+import { groupLabel, groupParams, pageContacts, recipientParams, useAudience, useChannelPage } from '../services/channel-pages.js'
 import { canArea, canAction, isCollaborator } from '../services/access.js'
 import { vCanAction } from '../services/permission-directives.js'
 import { getStoredUser } from '../services/tokens.js'
@@ -16,12 +18,10 @@ import {
   channelIdentity,
   deliveryStatusColor,
   dispatchDeliveryCount,
-  isContactEligible,
   newIdempotencyKey,
   normalizeDeliveryPage,
   normalizeDeliveryIssuePage,
   recordId,
-  selectedRecipientsEligibility,
 } from '../services/bulk-notifications.js'
 
 const CHANNEL = 'email'
@@ -38,10 +38,8 @@ const deliveriesLoading = ref(false)
 const contactDialog = ref(false)
 const editingContact = ref(null)
 const mode = ref('quick')
-const contacts = ref([])
-const groups = ref([])
-const templates = ref([])
-const history = ref([])
+const { rows: history, pagination: historyPagination, loading: historyLoading, load: loadHistory } =
+  useChannelPage('/logs', { params: () => ({ channel: CHANNEL }) })
 const emailPreview = ref(null)
 const deliveryIssues = ref([])
 const dispatchDeliveries = ref([])
@@ -64,28 +62,12 @@ const form = reactive({
   templateId: null,
 })
 
-const eligibleContacts = computed(() => contacts.value.filter((contact) => isContactEligible(contact, CHANNEL)))
-const contactOptions = computed(() => eligibleContacts.value.map((contact) => ({
-  label: `${contact.displayName || contact.name || 'Sem nome'} · ${channelIdentity(contact, CHANNEL)?.address || contact.email || 'sem email'}`,
-  value: recordId(contact),
-})))
-const groupOptions = computed(() => groups.value
-  .filter((group) => group.active !== false && !group.notificationDisabled)
-  .map((group) => ({
-    label: `${group.name || 'Grupo sem nome'} · ${group.contactCount ?? group.contacts?.length ?? 0} contato(s)`,
-    value: recordId(group),
-  })))
-const templateOptions = computed(() => templates.value
-  .filter((template) => template.active !== false)
-  .map((template) => ({ label: template.name || template.title, value: recordId(template) })))
-const selectedTemplate = computed(() => templates.value.find((template) => String(recordId(template)) === String(form.templateId)) || null)
-const recipientEligibility = computed(() => selectedRecipientsEligibility({
-  selectedContactIds: form.recipientMode === 'contacts' ? form.contactIds : [],
-  selectedGroupIds: form.recipientMode === 'groups' ? form.groupIds : [],
-  groups: groups.value,
-  contacts: contacts.value,
-  channel: CHANNEL,
-}))
+const selectedTemplate = ref(null)
+const templateParams = { channel: CHANNEL, active: true }
+const contactParams = recipientParams(CHANNEL)
+const contactLabel = contact => `${contact.displayName || contact.name || 'Sem nome'} · ${channelIdentity(contact, CHANNEL)?.address || contact.email || 'sem email'}`
+const { preview, refresh: refreshAudience } = useAudience(CHANNEL, form)
+const recipientEligibility = computed(() => preview.result.value || { count: 0, eligible: 0, ineligible: 0, items: [] })
 const safePreview = computed(() => {
   if (mode.value === 'template') {
     const template = selectedTemplate.value
@@ -156,9 +138,10 @@ async function loadDeliveryIssues({ pagination = issuePagination.value, notifica
   const limit = Math.max(1, Number(pagination?.rowsPerPage || pagination?.limit) || 10)
   issuesLoading.value = true
   try {
-    const result = normalizeDeliveryIssuePage(unwrap(await http.get('/notifications/delivery-issues', {
+    const payload = unwrap(await http.get('/notifications/delivery-issues', {
       params: { channel: CHANNEL, page, limit, ...(notificationId ? { notificationId } : {}) },
-    })) || {}, contacts.value)
+    })) || {}
+    const result = normalizeDeliveryIssuePage(payload, await pageContacts(payload.items || []))
     if (requestId !== issueRequestSequence) return
     deliveryIssues.value = result.items
     issuePagination.value = { page: result.page, rowsPerPage: result.limit, rowsNumber: result.total }
@@ -181,9 +164,10 @@ async function loadDispatchDeliveries({ pagination = deliveryPagination.value, s
   const limit = Math.max(1, Number(pagination?.rowsPerPage || pagination?.limit) || 10)
   deliveriesLoading.value = true
   try {
-    const result = normalizeDeliveryPage(unwrap(await http.get(`/notifications/${lastDispatchId.value}/deliveries`, {
+    const payload = unwrap(await http.get(`/notifications/${lastDispatchId.value}/deliveries`, {
       params: { channel: CHANNEL, page, limit },
-    })) || {}, contacts.value)
+    })) || {}
+    const result = normalizeDeliveryPage(payload, await pageContacts(payload.items || []))
     if (requestId !== deliveryRequestSequence) return
     dispatchDeliveries.value = result.items
     deliveryPagination.value = { page: result.page, rowsPerPage: result.limit, rowsNumber: result.total }
@@ -199,17 +183,11 @@ async function loadDispatchDeliveries({ pagination = deliveryPagination.value, s
 async function loadData() {
   loading.value = true
   try {
-    const [contactItems, groupItems, templateItems, logResponse] = await Promise.all([
-      canArea(getStoredUser(), 'contacts') ? fetchAll('/contacts', { preferredKey: 'contacts', maxItems: 10000, maxPages: 100 }) : Promise.resolve([]),
-      canArea(getStoredUser(), 'contacts') ? fetchAll('/contact-groups', { preferredKey: 'groups' }) : Promise.resolve([]),
-      canArea(getStoredUser(), 'templates') ? fetchAll('/templates', { params: { channel: CHANNEL }, preferredKey: 'templates' }) : Promise.resolve([]),
-      isCollaborator(getStoredUser()) ? Promise.resolve({ data: [] }) : http.get('/logs', { params: { channel: CHANNEL, limit: 50 } }),
+    await Promise.all([
+      !isCollaborator(getStoredUser()) && loadHistory(),
+      loadDeliveryIssues({ showError: false }),
+      refreshAudience(),
     ])
-    contacts.value = contactItems
-    groups.value = groupItems
-    templates.value = templateItems
-    history.value = asList(unwrap(logResponse), 'logs')
-    await loadDeliveryIssues({ showError: false })
   } catch (error) {
     $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar o Gmail.') })
   } finally {
@@ -304,11 +282,11 @@ function onDeliveriesRequest({ pagination }) {
 
 function onQueueLog(log) {
   if (log?.channel !== CHANNEL || !String(log.action || '').startsWith('notification.')) return
-  history.value = [log, ...history.value.filter((item) => String(recordId(item)) !== String(recordId(log)))].slice(0, 50)
   clearTimeout(refreshTimer)
   refreshTimer = setTimeout(async () => {
-    await loadData()
-    if (lastDispatchId.value) await loadDispatchDeliveries({ showError: false })
+    if (!historyLoading.value && historyPagination.value.page === 1 && !isCollaborator(getStoredUser())) loadHistory({ showError: false })
+    if (!issuesLoading.value) loadDeliveryIssues({ showError: false })
+    if (lastDispatchId.value && !deliveriesLoading.value) await loadDispatchDeliveries({ showError: false })
   }, 450)
 }
 
@@ -362,30 +340,22 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="form-grid">
-          <q-select
+          <RemoteSelect
             v-if="form.recipientMode === 'contacts'"
             v-model="form.contactIds"
             outlined
-            multiple
             use-chips
-            use-input
-            emit-value
-            map-options
-            :options="contactOptions"
+            path="/contacts" :params="contactParams" :option-label="contactLabel"
             label="Contatos autorizados *"
             hint="Você pode selecionar um ou vários destinatários"
             class="full-span"
           />
-          <q-select
+          <RemoteSelect
             v-else
             v-model="form.groupIds"
             outlined
-            multiple
             use-chips
-            use-input
-            emit-value
-            map-options
-            :options="groupOptions"
+            path="/contact-groups" :params="groupParams" :option-label="groupLabel"
             label="Grupos de contatos *"
             hint="Os contatos repetidos serão enviados apenas uma vez"
             class="full-span"
@@ -397,16 +367,16 @@ onBeforeUnmount(() => {
             <q-editor v-if="form.format === 'html'" v-model="form.body" min-height="220px" class="full-span" :toolbar="[['bold', 'italic', 'underline'], ['unordered', 'ordered'], ['link'], ['undo', 'redo']]" />
             <q-input v-else v-model="form.body" outlined type="textarea" autogrow label="Conteúdo *" class="full-span" />
           </template>
-          <q-select v-else v-model="form.templateId" outlined emit-value map-options :options="templateOptions" label="Template de email *" class="full-span" />
+          <RemoteSelect v-else v-model="form.templateId" outlined path="/templates" :params="templateParams" :multiple="false" @selected="selectedTemplate = $event" label="Template de email *" class="full-span" />
         </div>
 
-        <section v-if="recipientEligibility.contactIds.length" class="eligibility-panel q-mt-lg">
+        <section v-if="recipientEligibility.count" class="eligibility-panel q-mt-lg">
           <header>
-            <div><strong>Elegibilidade da seleção</strong><span>{{ recipientEligibility.contactIds.length }} contato(s) único(s)</span></div>
-            <div class="eligibility-counts"><q-badge color="positive" :label="`${recipientEligibility.eligible.length} elegíveis`" /><q-badge color="warning" text-color="dark" :label="`${recipientEligibility.ineligible.length} inelegíveis`" /></div>
+            <div><strong>Elegibilidade da seleção</strong><span>{{ recipientEligibility.count }} contato(s) único(s)</span></div>
+            <div class="eligibility-counts"><q-badge color="positive" :label="`${recipientEligibility.eligible} elegíveis`" /><q-badge color="warning" text-color="dark" :label="`${recipientEligibility.ineligible} inelegíveis`" /></div>
           </header>
-          <div v-if="recipientEligibility.ineligible.length" class="ineligible-list">
-            <div v-for="item in recipientEligibility.ineligible.slice(0, 8)" :key="item.contactId" class="ineligible-row">
+          <div v-if="recipientEligibility.ineligible" class="ineligible-list">
+            <div v-for="item in recipientEligibility.items" :key="item.contactId" class="ineligible-row">
               <q-icon name="warning" color="warning" />
               <div><strong>{{ item.contact?.displayName || item.contactId }}</strong><span>{{ item.reason }}</span></div>
               <q-btn v-can-action="'contacts.edit'" v-if="item.contact" flat color="primary" no-caps icon="manage_accounts" label="Editar permissão" @click="openEditContact(item.contact)" />
@@ -425,8 +395,8 @@ onBeforeUnmount(() => {
           <div class="preview-frame" v-html="safePreview || '<p style=&quot;color:#72837f&quot;>Escreva ou selecione um conteúdo para visualizar.</p>'" />
         </div>
         <div class="preview-stats">
-          <div><strong>{{ recipientEligibility.eligible.length }}</strong><span>aptos para fila</span></div>
-          <div><strong>{{ recipientEligibility.ineligible.length }}</strong><span>serão ignorados</span></div>
+          <div><strong>{{ recipientEligibility.eligible }}</strong><span>aptos para fila</span></div>
+          <div><strong>{{ recipientEligibility.ineligible }}</strong><span>serão ignorados</span></div>
         </div>
       </q-card>
     </section>
@@ -489,7 +459,8 @@ onBeforeUnmount(() => {
     <q-card flat class="glass-card section-card">
       <div class="toolbar-row"><div><h2 class="section-title">Logs da fila</h2><p class="section-copy">Sucessos, falhas e tentativas recentes registrados por entrega.</p></div></div>
       <EmptyState v-if="!loading && !history.length" icon="mark_email_unread" title="Nenhum email processado" description="Os próximos eventos da fila aparecerão aqui." />
-      <q-table v-else flat :rows="history" :columns="historyColumns" row-key="id" :loading="loading" :rows-per-page-options="[10, 25, 50]">
+      <q-table v-else flat :rows="history" :columns="historyColumns" row-key="_id" :loading="historyLoading"
+        v-model:pagination="historyPagination" @request="loadHistory" :rows-per-page-options="[10, 25, 50]">
         <template #body-cell-createdAt="props"><q-td :props="props">{{ formatDate(props.row.createdAt) }}</q-td></template>
         <template #body-cell-event="props"><q-td :props="props"><strong>{{ props.row.action || 'notification.event' }}</strong></q-td></template>
         <template #body-cell-contact="props"><q-td :props="props">{{ logContact(props.row) }}</q-td></template>

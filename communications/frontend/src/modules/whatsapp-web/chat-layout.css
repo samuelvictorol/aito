@@ -158,3 +158,22 @@
 
 .chat-shell.chat-focus-mode{grid-template-columns:minmax(0,1fr)}
 .chat-shell.chat-focus-mode>.chat-list-panel{display:none}
+
+.inbox-filter-toggle{display:none}
+.inbox-filters{display:contents}
+@media(max-width:850px){
+  .inbox-filter-toggle{display:flex;align-items:center;gap:8px;flex:none;min-height:44px;margin:8px 10px 0;padding:8px 12px;border:1px solid #bee5dc;border-radius:12px;background:#ecfaf6;color:#075446;font:inherit;font-weight:700;text-align:left;cursor:pointer}
+  .inbox-filter-toggle .material-icons{font-size:20px}
+  .inbox-filter-toggle .material-icons:last-child{margin-left:auto}
+  .inbox-filter-active{padding:2px 7px;border-radius:12px;background:#086553;color:white;font-size:11px}
+  .inbox-filters{display:none}
+  .inbox-filters.is-open{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;max-height:clamp(94px,calc(100% - 195px),250px);overflow-y:auto;overscroll-behavior:contain}
+  .inbox-filters.is-open>*{flex:none}
+  .inbox-filters .inbox-heading{padding-top:6px}
+  .inbox-filters .inbox-heading strong{display:none}
+  .inbox-filters .inbox-heading small{margin:0}
+  .inbox-filters .chat-search{padding-top:4px}
+  .inbox-filters .inbox-scope{padding:4px 12px 3px}
+  .inbox-filters .inbox-scope label{margin-bottom:2px}
+  .inbox-filters .inbox-scope select{font-size:16px}
+}

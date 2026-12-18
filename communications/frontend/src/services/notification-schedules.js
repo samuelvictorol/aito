@@ -12,6 +12,10 @@ export async function listNotificationSchedules(params = {}) {
   }
 }
 
+export async function getNotificationSchedule(id) {
+  return unwrap(await http.get(`/notification-schedules/${id}`))
+}
+
 export async function createNotificationSchedule(input) {
   return unwrap(await http.post('/notification-schedules', input))
 }

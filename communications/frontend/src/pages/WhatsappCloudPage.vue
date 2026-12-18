@@ -636,7 +636,9 @@ import ContactDialog from '../components/ContactDialog.vue'
 import ContextHelp from '../components/ContextHelp.vue'
 import ChatsPage from './ChatsPage.vue'
 import LinkedSitesPreview from '../components/LinkedSitesPreview.vue'
-import { errorMessage, fetchAll, http, unwrap } from '../services/http.js'
+import { errorMessage, http, unwrap } from '../services/http.js'
+import RemoteSelect from '../components/RemoteSelect.vue'
+import { countOptions, groupLabel, groupParams, pageContacts, recipientParams, useAudience, useChannelPage } from '../services/channel-pages.js'
 import { canArea, canAction, isCollaborator } from '../services/access.js'
 import { vCanAction } from '../services/permission-directives.js'
 import { getStoredUser } from '../services/tokens.js'
@@ -644,7 +646,6 @@ import { connectSocket, getSocket } from '../services/socket.js'
 import {
   identityIdentifiers,
   identityRegistrationSource,
-  isAutomaticIdentity,
 } from '../services/contact-identities.js'
 
 const $q = useQuasar()
@@ -674,15 +675,14 @@ const webhookEventDetailsError = ref('')
 const editingContact = ref(null)
 const selectedIssue = ref(null)
 const selectedWebhookEvent = ref(null)
-const contacts = ref([])
-const cloudContactRecords = ref([])
-const groups = ref([])
-const templates = ref([])
+const automaticParams = { channel: 'whatsapp_cloud', automatic: true }
+const { rows: webhookContacts, pagination: webhookContactPagination, loading: webhookContactLoading, load: loadWebhookContacts } =
+  useChannelPage('/contacts', { params: () => automaticParams })
+const totals = reactive({ templates: 0, contacts: 0, automatic: 0 })
 const events = ref([])
 const deliveryIssues = ref([])
 const issueNotificationId = ref(null)
 const issuePagination = ref({ page: 1, rowsPerPage: 10, rowsNumber: 0 })
-const webhookContactPagination = ref({ page: 1, rowsPerPage: 10 })
 const webhookEventPagination = ref({ page: 1, rowsPerPage: 10, rowsNumber: 0 })
 const issuesSection = ref(null)
 const cloudStatus = ref({})
@@ -690,7 +690,7 @@ const lastDispatch = ref(null)
 let webhookRefreshTimer = null
 let webhookContactRefreshTimer = null
 let issueRequestSequence = 0
-let webhookContactRequestSequence = 0
+let loadSequence = 0
 let webhookEventRequestSequence = 0
 let webhookEventDetailsRequestSequence = 0
 
@@ -723,12 +723,6 @@ const webhookEventFilters = reactive({
   processingStatus: null,
 })
 
-const cloudContacts = computed(() => cloudContactRecords.value)
-const eligibleContacts = computed(() => cloudContacts.value.filter(isCloudContactEligible))
-const webhookContacts = computed(() => cloudContacts.value.filter((contact) => {
-  const identity = cloudIdentityOf(contact)
-  return isAutomaticIdentity(identity)
-}))
 const webhookEventFieldOptions = computed(() => webhookEventFieldOptionsFrom(events.value))
 const webhookEventStatusOptions = Object.entries(WEBHOOK_STATUS_PRESENTATION).map(([value, config]) => ({
   value,
@@ -754,27 +748,11 @@ const selectedWebhookPayload = computed(() => {
   return JSON.stringify(sanitizeWebhookPayload(payload), null, 2)
 })
 
-const contactOptions = computed(() => eligibleContacts.value.map((contact) => ({
-  label: `${contact.displayName || contact.name || 'Sem nome'} · ${cloudIdentityOf(contact)?.address || contact.phone || 'sem telefone'}`,
-  value: recordId(contact),
-})))
-
-const groupOptions = computed(() => groups.value
-  .filter((group) => group.active !== false && !group.notificationDisabled)
-  .map((group) => ({
-    label: `${group.name || 'Grupo sem nome'} · ${group.contactCount ?? group.contacts?.length ?? 0} contato(s)`,
-    value: recordId(group),
-  })))
-
-const officialTemplates = computed(() => templates.value.filter(isOfficialCloudTemplateAvailable))
-
-const templateOptions = computed(() => officialTemplates.value.map((template) => ({
-  label: `${template.name || template.title}${template.languageCode ? ` · ${template.languageCode}` : ''}`,
-  value: recordId(template),
-  description: template.body || template.externalTemplateName || 'Template oficial Meta',
-})))
-
-const selectedTemplate = computed(() => officialTemplates.value.find((template) => String(recordId(template)) === String(form.templateId)) || null)
+const contactParams = recipientParams('whatsapp_cloud')
+const templateParams = { channel: 'whatsapp_cloud', active: true, official: true }
+const contactLabel = contact => `${contact.displayName || contact.name || 'Sem nome'} · ${cloudIdentityOf(contact)?.address || contact.phone || 'sem telefone'}`
+const templateLabel = template => `${template.name || template.title}${template.languageCode ? ` · ${template.languageCode}` : ''}`
+const selectedTemplate = ref(null)
 const selectedTemplateDynamicParameters = computed(() => dynamicTemplateParameters(selectedTemplate.value || {}))
 const selectedTemplateVariables = computed(() => templateVariableValuesForSend(
   selectedTemplate.value || {},
@@ -800,29 +778,19 @@ watch(() => form.templateId, () => {
   form.variables = {}
 })
 
-const groupEligibility = computed(() => selectedGroupEligibility(form.groupIds, groups.value, contacts.value))
+const { preview, details, refresh: refreshAudience } = useAudience('whatsapp_cloud', form, eligibilitySearch, eligibilityDialog)
+const { rows: filteredGroupIneligible, pagination: eligibilityPagination, loading: eligibilityLoading, load: loadEligibility } = details
+const groupEligibility = computed(() => preview.result.value || { count: 0, eligible: 0, ineligible: 0, items: [] })
 const lastDispatchId = computed(() => recordId(lastDispatch.value) || lastDispatch.value?.notificationId || null)
 const lastDispatchQueued = computed(() => dispatchDeliveryCount(lastDispatch.value, 'queued'))
 const lastDispatchSkipped = computed(() => dispatchDeliveryCount(lastDispatch.value, 'skipped'))
 const lastDispatchFailed = computed(() => dispatchDeliveryCount(lastDispatch.value, 'failed'))
 const lastDispatchHasIssues = computed(() => lastDispatchSkipped.value + lastDispatchFailed.value > 0)
-const filteredGroupIneligible = computed(() => {
-  const search = String(eligibilitySearch.value || '').trim().toLocaleLowerCase('pt-BR')
-  if (!search) return groupEligibility.value.ineligible
-  return groupEligibility.value.ineligible.filter((item) => [
-    item.contact?.displayName,
-    item.contact?.name,
-    cloudIdentityOf(item.contact || {})?.address,
-    item.contactId,
-    item.reason,
-  ].filter(Boolean).some((value) => String(value).toLocaleLowerCase('pt-BR').includes(search)))
-})
-
 const webhookReady = computed(() => Boolean(cloudStatus.value.webhookConfigured))
 const cloudSendReady = computed(() => isCloudSendConfigured(cloudStatus.value))
 const cloudConnection = computed(() => whatsappConnectionIdentity({
   status: cloudStatus.value,
-  contacts: cloudContacts.value,
+  contacts: webhookContacts.value,
   events: events.value,
 }))
 const webhookStatusLabel = computed(() => webhookReady.value ? 'Webhook Ativo' : 'Webhook Pendente')
@@ -883,7 +851,7 @@ function statusColor(value = '') {
 }
 
 function contactById(id) {
-  return contacts.value.find((contact) => String(recordId(contact)) === String(id)) || null
+  return webhookContacts.value.find((contact) => String(recordId(contact)) === String(id)) || null
 }
 
 function issueContact(issue) {
@@ -906,7 +874,9 @@ async function loadDeliveryIssues({ pagination = issuePagination.value, notifica
       },
     })
     if (requestId !== issueRequestSequence) return
-    const result = normalizeDeliveryIssuePage(unwrap(response) || {}, contacts.value)
+    const payload = unwrap(response) || {}
+    const result = normalizeDeliveryIssuePage(payload, await pageContacts(payload.items || []))
+    if (requestId !== issueRequestSequence) return
     deliveryIssues.value = result.items
     issuePagination.value = {
       page: result.page,
@@ -1038,47 +1008,32 @@ async function openWebhookEvent(event) {
   }
 }
 
-async function loadWebhookContacts({ showError = true, throwOnError = false } = {}) {
-  const requestId = ++webhookContactRequestSequence
-  try {
-    const [contactItems, cloudContactItems] = await Promise.all([
-      canArea(getStoredUser(), 'contacts') ? fetchAll('/contacts', { preferredKey: 'contacts', maxItems: 10000, maxPages: 100 }) : Promise.resolve([]),
-      fetchAll('/contacts', { params: { channel: 'whatsapp_cloud' }, preferredKey: 'contacts', maxItems: 10000, maxPages: 100 }),
-    ])
-    if (requestId !== webhookContactRequestSequence) return false
-    contacts.value = contactItems
-    cloudContactRecords.value = cloudContactItems
-    return true
-  } catch (error) {
-    if (requestId !== webhookContactRequestSequence) return false
-    if (showError) {
-      $q.notify({ type: 'warning', message: errorMessage(error, 'Não foi possível atualizar os contatos do WhatsApp Cloud.') })
-    }
-    if (throwOnError) throw error
-    return false
-  }
+async function loadBroadcastTotals() {
+  const [contacts, templates, automatic] = await Promise.all([
+    countOptions('/contacts', contactParams),
+    canArea(getStoredUser(), 'templates') ? countOptions('/templates', templateParams) : 0,
+    countOptions('/contacts', automaticParams),
+  ])
+  Object.assign(totals, { contacts, templates, automatic })
 }
 
+watch(activeTab, () => loadData())
+
 async function loadData() {
+  const sequence = ++loadSequence
   loading.value = true
   try {
-    const [, groupItems, templateItems, statusResponse] = await Promise.all([
-      loadWebhookContacts({ showError: false, throwOnError: true }),
-      canArea(getStoredUser(), 'contacts') ? fetchAll('/contact-groups', { preferredKey: 'groups' }) : Promise.resolve([]),
-      canArea(getStoredUser(), 'templates') ? fetchAll('/templates', { params: { channel: 'whatsapp_cloud' }, preferredKey: 'templates' }) : Promise.resolve([]),
+    const [statusResponse] = await Promise.all([
       http.get('/whatsapp-cloud/status'),
+      activeTab.value === 'webhook' && refreshWebhookTab(),
+      activeTab.value === 'broadcast' && loadBroadcastTotals(),
+      activeTab.value === 'broadcast' && refreshAudience(),
     ])
-    groups.value = groupItems
-    templates.value = templateItems
-    cloudStatus.value = unwrap(statusResponse) || {}
-    await Promise.all([
-      loadDeliveryIssues({ showError: false }),
-      loadWebhookEvents({ showError: false }),
-    ])
+    if (sequence === loadSequence) cloudStatus.value = unwrap(statusResponse) || {}
   } catch (error) {
     $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar o canal oficial.') })
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -1177,6 +1132,7 @@ function removeContact(contact) {
 }
 
 function onPersistedWebhookEvent(event) {
+  if (activeTab.value !== 'webhook') return
   if (recordId(event) && event?.field) {
     const alreadyVisible = events.value.some((item) => webhookEventIdentity(item) === webhookEventIdentity(event))
     if (alreadyVisible || (webhookEventPagination.value.page === 1 && !webhookEventFiltersActive.value)) {
@@ -1191,24 +1147,26 @@ function onPersistedWebhookEvent(event) {
   }
   clearTimeout(webhookRefreshTimer)
   webhookRefreshTimer = setTimeout(() => {
-    loadWebhookEvents({ showError: false })
+    if (activeTab.value === 'webhook' && !webhookEventsLoading.value) loadWebhookEvents({ showError: false })
   }, 650)
 }
 
 function onWebhookSummary(summary = {}) {
+  if (activeTab.value === 'conversations') return
   const changedContacts = Math.max(0, Number(summary.createdContacts) || 0)
     + Math.max(0, Number(summary.updatedContacts) || 0)
   if (!changedContacts) return
   clearTimeout(webhookContactRefreshTimer)
   webhookContactRefreshTimer = setTimeout(() => {
-    loadWebhookContacts({ showError: false })
+    if (activeTab.value === 'webhook' && !webhookContactLoading.value) loadWebhookContacts({ showError: false })
+    if (activeTab.value === 'broadcast') loadBroadcastTotals().catch(() => {})
   }, 650)
 }
 
 async function refreshWebhookTab() {
   await Promise.allSettled([
     loadWebhookContacts(),
-    loadDeliveryIssues(),
+    !issuesLoading.value && loadDeliveryIssues(),
     loadWebhookEvents(),
   ])
 }
@@ -1343,53 +1301,44 @@ defineExpose({ refresh: loadData })
         </div>
 
         <div class="send-form">
-          <q-select
+          <RemoteSelect
             v-if="form.recipientMode === 'contact'"
             v-model="form.contactId"
             outlined
             stack-label
             clearable
-            use-input
-            emit-value
-            map-options
-            :options="contactOptions"
+            path="/contacts" :params="contactParams" :option-label="contactLabel" :multiple="false"
             label="Contato autorizado *"
             hint="Somente contatos ativos com consentimento concedido"
             class="large-field"
           />
-          <q-select
+          <RemoteSelect
             v-else
             v-model="form.groupIds"
             outlined
             stack-label
-            multiple
             use-chips
-            use-input
-            emit-value
-            map-options
-            :options="groupOptions"
+            path="/contact-groups" :params="groupParams" :option-label="groupLabel"
             label="Grupos de contatos *"
             hint="A fila remove duplicados e valida cada contato"
             class="large-field"
           />
 
-          <q-select
+          <RemoteSelect
             v-model="form.templateId"
             outlined
             stack-label
-            emit-value
-            map-options
-            :options="templateOptions"
+            path="/templates" :params="templateParams" :multiple="false" :option-label="templateLabel" @selected="selectedTemplate = $event"
             label="Template oficial aprovado *"
             class="large-field"
           >
             <template #option="scope">
               <q-item v-bind="scope.itemProps" class="template-option">
                 <q-item-section avatar><q-icon name="verified" color="primary" /></q-item-section>
-                <q-item-section><q-item-label>{{ scope.opt.label }}</q-item-label><q-item-label caption>{{ scope.opt.description || 'Template oficial Meta' }}</q-item-label></q-item-section>
+                <q-item-section><q-item-label>{{ templateLabel(scope.opt) }}</q-item-label><q-item-label caption>{{ scope.opt.body || scope.opt.externalTemplateName || 'Template oficial Meta' }}</q-item-label></q-item-section>
               </q-item>
             </template>
-          </q-select>
+          </RemoteSelect>
 
           <div v-if="selectedTemplate" class="official-template-summary">
             <q-icon name="verified" />
@@ -1459,9 +1408,9 @@ defineExpose({ refresh: loadData })
           </section>
 
           <section v-if="form.recipientMode === 'groups' && form.groupIds.length" class="eligibility-panel">
-            <header><div><strong>Elegibilidade da seleção</strong><span>{{ groupEligibility.contactIds.length }} contato(s) únicos nos grupos</span></div><div class="eligibility-counts"><q-badge color="positive" :label="`${groupEligibility.eligible.length} elegíveis`" /><q-badge color="warning" text-color="dark" :label="`${groupEligibility.ineligible.length} inelegíveis`" /></div></header>
-            <div v-if="groupEligibility.ineligible.length" class="ineligible-list">
-              <div v-for="item in groupEligibility.ineligible.slice(0, 12)" :key="item.contactId" class="ineligible-row">
+            <header><div><strong>Elegibilidade da seleção</strong><span>{{ groupEligibility.count }} contato(s) únicos nos grupos</span></div><div class="eligibility-counts"><q-badge color="positive" :label="`${groupEligibility.eligible} elegíveis`" /><q-badge color="warning" text-color="dark" :label="`${groupEligibility.ineligible} inelegíveis`" /></div></header>
+            <div v-if="groupEligibility.ineligible" class="ineligible-list">
+              <div v-for="item in groupEligibility.items" :key="item.contactId" class="ineligible-row">
                 <q-icon name="warning" color="warning" />
                 <div><strong>{{ item.contact?.displayName || item.contactId }}</strong><span>{{ item.reason }}</span></div>
                 <q-btn v-can-action="'contacts.edit'" v-if="item.contact" flat color="primary" no-caps icon="manage_accounts" label="Editar permissão" @click="openEditContact(item.contact)" />
@@ -1472,7 +1421,7 @@ defineExpose({ refresh: loadData })
                   color="primary"
                   no-caps
                   icon="manage_search"
-                  :label="`Ver todos os ${groupEligibility.ineligible.length} inelegíveis`"
+                  :label="`Ver todos os ${groupEligibility.ineligible} inelegíveis`"
                   @click="openEligibilityDetails"
                 />
               </div>
@@ -1490,9 +1439,9 @@ defineExpose({ refresh: loadData })
       </q-card>
 
       <aside class="page-grid stats-column">
-        <q-card flat class="glass-card section-card stat-card"><q-icon name="description" color="primary" size="30px" /><div><strong>{{ officialTemplates.length }}</strong><span>templates oficiais disponíveis</span></div></q-card>
-        <q-card flat class="glass-card section-card stat-card"><q-icon name="contacts" color="primary" size="30px" /><div><strong>{{ eligibleContacts.length }}</strong><span>contatos elegíveis</span></div></q-card>
-        <q-card flat class="glass-card section-card stat-card"><q-icon name="auto_awesome" color="primary" size="30px" /><div><strong>{{ webhookContacts.length }}</strong><span>contatos auto-cadastrados</span></div></q-card>
+        <q-card flat class="glass-card section-card stat-card"><q-icon name="description" color="primary" size="30px" /><div><strong>{{ totals.templates }}</strong><span>templates oficiais disponíveis</span></div></q-card>
+        <q-card flat class="glass-card section-card stat-card"><q-icon name="contacts" color="primary" size="30px" /><div><strong>{{ totals.contacts }}</strong><span>contatos elegíveis</span></div></q-card>
+        <q-card flat class="glass-card section-card stat-card"><q-icon name="auto_awesome" color="primary" size="30px" /><div><strong>{{ totals.automatic }}</strong><span>contatos auto-cadastrados</span></div></q-card>
         <q-card flat class="glass-card section-card webhook-card">
           <div class="row items-center q-gutter-sm"><span class="status-dot" :class="webhookReady ? 'status-dot--online' : 'status-dot--warning'" /><strong>{{ webhookStatusLabel }}</strong></div>
           <p class="section-copy">{{ webhookStatusDescription }}</p>
@@ -1694,10 +1643,10 @@ defineExpose({ refresh: loadData })
             text="Mensagens recebidas cadastram ou atualizam o contato. O comando configurado concede Web e Cloud em conjunto; ajustes administrativos permanecem individuais."
           />
         </div>
-        <q-badge color="primary" :label="`${webhookContacts.length} AUTO-CADASTRADO(S)`" />
+        <q-badge color="primary" :label="`${webhookContactPagination.rowsNumber} AUTO-CADASTRADO(S)`" />
       </div>
       <q-banner rounded class="webhook-contact-banner q-mb-md"><template #avatar><q-icon name="auto_awesome" color="primary" /></template><strong>Cadastro automático ativo.</strong> Você pode atualizar, editar consentimento ou remover cada contato abaixo.</q-banner>
-      <EmptyState v-if="!loading && !webhookContacts.length" icon="person_search" title="Nenhum contato recebido ainda" description="Quando alguém enviar uma mensagem ao número oficial, o contato aparecerá aqui." />
+      <EmptyState v-if="!loading && !webhookContactLoading && !webhookContacts.length" icon="person_search" title="Nenhum contato recebido ainda" description="Quando alguém enviar uma mensagem ao número oficial, o contato aparecerá aqui." />
       <q-table
         v-else
         flat
@@ -1705,7 +1654,8 @@ defineExpose({ refresh: loadData })
         :columns="webhookContactColumns"
         row-key="id"
         v-model:pagination="webhookContactPagination"
-        :loading="loading"
+        @request="loadWebhookContacts"
+        :loading="webhookContactLoading"
         :rows-per-page-options="[10, 25, 50]"
       >
         <template #body-cell-contact="props"><q-td :props="props"><div class="contact-name"><q-avatar rounded size="38px" color="teal-1" text-color="primary" icon="person" class="table-row-icon" /><div><strong>{{ props.row.displayName || 'Sem nome' }}</strong><q-badge outline color="positive" icon="auto_awesome" :label="`Cadastro automático: ${cloudRegistration(props.row).label}`" /></div></div></q-td></template>
@@ -1770,7 +1720,7 @@ defineExpose({ refresh: loadData })
             <div class="text-caption text-muted">Revise todos antes de enfileirar. Nenhum contato desta lista receberá a notificação.</div>
           </div>
           <q-space />
-          <q-badge color="warning" text-color="dark" :label="`${groupEligibility.ineligible.length} contato(s)`" />
+          <q-badge color="warning" text-color="dark" :label="`${groupEligibility.ineligible} contato(s)`" />
           <q-btn v-close-popup flat round icon="close" aria-label="Fechar" />
         </q-card-section>
         <q-separator />
@@ -1788,6 +1738,9 @@ defineExpose({ refresh: loadData })
           <q-table
             flat
             :rows="filteredGroupIneligible"
+            v-model:pagination="eligibilityPagination"
+            @request="loadEligibility"
+            :loading="eligibilityLoading"
             :columns="ineligibleColumns"
             row-key="contactId"
             :rows-per-page-options="[10, 25, 50, 100]"

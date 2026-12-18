@@ -47,6 +47,20 @@ const studioCards = [
     label: 'Abrir estúdio de notificações', path: NOTIFICATION_STUDIO,
   },
 ]
+if (!prefix) {
+  const telegramDescription = 'Crie menus, colete respostas e receba pagamentos. Peça um fluxo à Aito IA e teste cada caminho antes de publicar.'
+  studioCards.push({
+    tone: 'telegram', icon: 'bi-telegram', title: 'Telegram Bot Builder', connection: 'Telegram · Bot API',
+    description: telegramDescription,
+    label: 'Criar bot do Telegram', path: '/agent-ai/telegram',
+  })
+  workspaces.push({
+    name: 'ai-telegram', icon: 'bi-telegram', marker: '03 · Telegram',
+    title: 'Telegram Bot Builder', description: telegramDescription,
+    badges: ['Bot API', 'Menus', 'Pagamentos'],
+    steps: ['Desenhar com a Aito IA', 'Simular a conversa', 'Publicar o bot'],
+  })
+}
 </script>
 
 <template>
@@ -95,6 +109,16 @@ const studioCards = [
 .studio-portal{padding-top:clamp(22px,4vw,55px);text-align:center}
 .studio-portal__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,2vw,22px);margin-bottom:24px}
 .studio-portal__card{--accent:#a0f6d9;--base:#06382e;--glow:#15745e;isolation:isolate;position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;min-height:clamp(290px,41vh,420px);gap:14px;overflow:hidden;padding:clamp(24px,4vw,50px);text-align:left;color:#f6fffc;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--base));border-radius:25px;background:radial-gradient(ellipse at 90% 7%,var(--glow),transparent 72%),var(--base);box-shadow:inset 0 1px 0 #ffffff45,0 18px 35px #102b2920}
+.studio-portal__card--telegram{--accent:#b8f4ff;--base:#142452;--glow:#037fa9}
+@media(min-width:721px) and (max-width:1279px){
+  .studio-portal__card--telegram{grid-column:1/-1;min-height:0}
+  .studio-portal__card--telegram p{max-width:66ch}
+}
+@media(min-width:1280px){
+  .studio-portal__grid:has(.studio-portal__card--telegram),.agent-workspaces:has(>:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .studio-portal__grid:has(.studio-portal__card--telegram) .studio-portal__card{padding:clamp(22px,2.4vw,38px)}
+  .studio-portal__grid:has(.studio-portal__card--telegram) h2{font-size:clamp(1.75rem,2.3vw,2.6rem)}
+}
 .studio-portal__card--notification{--accent:#b9e7ff;--base:#0a2e55;--glow:#1b5b9e}
 .studio-portal__motif{position:absolute;z-index:-1;right:-20px;bottom:-24px;font-size:clamp(135px,20vw,305px);transform:rotate(-9deg);color:var(--accent);opacity:.12}
 .studio-portal__connection{display:inline-flex;gap:7px;align-items:center;padding:5px 10px;border:1px solid #ffffff50;border-radius:30px;background:#ffffff14;font-weight:650;font-size:.78rem}

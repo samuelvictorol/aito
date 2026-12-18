@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import DOMPurify from 'dompurify'
 import { useQuasar } from 'quasar'
 import PageHeader from '../components/PageHeader.vue'
@@ -7,7 +7,8 @@ import { canAction, canArea } from '../services/access.js'
 import { getStoredUser } from '../services/tokens.js'
 import { vCanAction } from '../services/permission-directives.js'
 import EmptyState from '../components/EmptyState.vue'
-import { errorMessage, fetchAll, http, unwrap } from '../services/http.js'
+import { useChannelPage } from '../services/channel-pages.js'
+import { asList, errorMessage, http, unwrap } from '../services/http.js'
 
 const $q = useQuasar()
 const tab = ref('documents')
@@ -17,7 +18,8 @@ const dialog = ref(false)
 const editingId = ref(null)
 const editingTerm = ref(null)
 const terms = ref([])
-const contacts = ref([])
+const { rows: contacts, pagination: contactPagination, load: loadSubjects, loading: subjectsLoading } = useChannelPage('/contacts')
+watch(tab, value => { if (value === 'subjects' && canArea(getStoredUser(), 'contacts')) loadSubjects() })
 const privacy = reactive({ activeContacts: 0, revokedConsents: 0, authorizedChannels: 0 })
 const form = reactive({
   type: 'terms_of_use',
@@ -57,19 +59,19 @@ function formatDate(value) {
 
 async function loadData() {
   loading.value = true
-  const [termsResult, contactsResult] = await Promise.allSettled([
-    fetchAll('/terms', { preferredKey: 'terms', params: { status: 'published' } }),
-    fetchAll('/contacts', { preferredKey: 'contacts' }),
-  ])
-  if (termsResult.status === 'fulfilled') terms.value = termsResult.value
-  if (contactsResult.status === 'fulfilled') {
-    contacts.value = contactsResult.value
-    privacy.activeContacts = contacts.value.length
-    privacy.revokedConsents = contacts.value.flatMap((item) => item.channels || []).filter((channel) => channel.consentStatus === 'revoked').length
-    privacy.authorizedChannels = contacts.value.flatMap((item) => item.channels || []).filter((channel) => channel.authorized && channel.consentStatus === 'granted').length
+  try {
+    const tasks = [http.get('/terms', { params: { status: 'published' } })
+      .then(response => { terms.value = asList(unwrap(response), 'terms') })]
+    if (canArea(getStoredUser(), 'contacts')) {
+      tasks.push(http.get('/privacy/contacts/summary').then(response => Object.assign(privacy, unwrap(response))))
+      if (tab.value === 'subjects') tasks.push(loadSubjects())
+    }
+    await Promise.all(tasks)
+  } catch (error) {
+    $q.notify({ type: 'negative', message: errorMessage(error, 'Não foi possível carregar os termos e os indicadores.') })
+  } finally {
+    loading.value = false
   }
-  if (termsResult.status === 'rejected') $q.notify({ type: 'negative', message: errorMessage(termsResult.reason, 'Não foi possível carregar os termos.') })
-  loading.value = false
 }
 
 function openTerm(term) {
@@ -206,8 +208,9 @@ onMounted(loadData)
 
         <q-tab-panel v-if="canArea(getStoredUser(), 'contacts')" name="subjects" class="q-pa-none">
           <div class="rights-note q-mb-lg"><q-icon name="info" /><span>Antes de concluir exclusão ou portabilidade, confirme a identidade do titular e aplique a política de retenção obrigatória.</span></div>
-          <EmptyState v-if="!loading && !contacts.length" icon="contacts" title="Nenhum titular cadastrado" description="Contatos cadastrados aparecerão aqui para exportação, revogação ou exclusão." />
-          <q-table v-else flat :rows="contacts" :columns="requestColumns" row-key="id" :loading="loading">
+          <EmptyState v-if="!subjectsLoading && !contacts.length" icon="contacts" title="Nenhum titular cadastrado" description="Contatos cadastrados aparecerão aqui para exportação, revogação ou exclusão." />
+          <q-table v-else flat :rows="contacts" :columns="requestColumns" row-key="id" :loading="subjectsLoading" :rows-per-page-options="[10, 25, 50, 100]"
+            v-model:pagination="contactPagination" @request="loadSubjects">
             <template #body-cell-contact="props"><q-td :props="props"><strong>{{ props.row.displayName || props.row.name || props.row.email || 'Titular' }}</strong><div class="text-caption text-muted">{{ props.row.email || props.row.phone || 'Sem identificador visível' }}</div></q-td></template>
             <template #body-cell-channels="props"><q-td :props="props"><div class="row q-gutter-xs"><q-badge v-for="identity in props.row.channels || []" :key="identity.channel" outline :color="identity.authorized && identity.consentStatus === 'granted' ? 'positive' : identity.consentStatus === 'revoked' ? 'negative' : 'grey-7'" :label="`${identity.channel}: ${identity.consentStatus || (identity.authorized ? 'granted' : 'unknown')}`" /></div></q-td></template>
             <template #body-cell-updatedAt="props"><q-td :props="props">{{ formatDate(props.row.updatedAt) }}</q-td></template>
