@@ -14,18 +14,25 @@
       <a href="#vitrine" aria-label="Voltar aos banners" @click.prevent="backToHome"><q-icon name="mdi-arrow-up" /></a>
     </div>
     <AitoSocialLinks />
-    <button v-if="adPreferencesAvailable" type="button" class="public-social-footer__preferences" @click="adPreferencesOpen = true">Preferências de publicidade</button>
+    <button v-if="adPreferencesAvailable" type="button" class="public-social-footer__preferences" @click="openAdPreferences">Preferências de publicidade</button>
   </footer>
-  <aside v-if="adPreferencesAvailable && (adPreferencesOpen || (!adConsent && adPage && !screenLoading && route.name !== 'aito-home'))"
+  <aside v-if="adPreferencesAvailable && (adPreferencesOpen || needsAdConsent)"
     class="ad-preferences" :class="{ 'ad-preferences--about': route.name === 'landing-3d' }" aria-labelledby="ad-preferences-title">
     <div>
       <strong id="ad-preferences-title">Medição de anúncios</strong>
-      <p>Com sua permissão, a Aito compartilha visitas, identificadores de anúncios e eventos de checkout com o TikTok para medir campanhas.</p>
+      <p v-if="metaPixel.configured">Com sua permissão, compartilhamos com a Meta e o TikTok dados de navegação e de anúncios para medir campanhas. Isso inclui visitas, cadastros, uso dos estúdios e compras.</p>
+      <p v-else>Com sua permissão, a Aito compartilha visitas, identificadores de anúncios e eventos de checkout com o TikTok para medir campanhas.</p>
+      <div v-if="adPreferencesOpen && metaPixel.configured" class="ad-preferences__options">
+        <q-checkbox dense dark v-model="allowMeta" label="Meta · Instagram e Facebook" />
+        <q-checkbox dense dark v-model="allowTikTok" label="TikTok" />
+      </div>
       <RouterLink to="/politica-privacidade">Política de privacidade</RouterLink>
     </div>
     <div class="ad-preferences__actions">
-      <q-btn outline no-caps label="Recusar" @click="chooseAdConsent('rejected')" />
-      <q-btn outline no-caps label="Permitir" @click="chooseAdConsent('accepted')" />
+      <q-btn v-if="metaPixel.configured && !adPreferencesOpen" flat no-caps label="Escolher" @click="openAdPreferences" />
+      <q-btn outline no-caps label="Recusar" @click="chooseAdConsent(false, false)" />
+      <q-btn v-if="metaPixel.configured && adPreferencesOpen" outline no-caps label="Salvar escolhas" @click="chooseAdConsent(allowTikTok, allowMeta)" />
+      <q-btn v-else outline no-caps label="Permitir" @click="chooseAdConsent(true, true)" />
     </div>
   </aside>
   <CosmicScene v-if="screenLoading"/>
@@ -60,6 +67,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { publicPageSeo } from './data/publicPagesSeo'
 import { closePaymentCheckout, paymentCheckout } from './services/paymentCheckoutNotice'
 import { tiktokPublicLanding, tiktokMeasurementHost, tiktokPixel } from './services/tiktokPixel'
+import { metaPixel } from './services/metaPixel'
 
 const $q = useQuasar()
 const router = useRouter()
@@ -83,18 +91,45 @@ const showPublicFooter = computed(() => route.matched.length > 0 && !screenLoadi
   !maintenance.value && !checkingAvailability.value && !route.meta.requiresAuth &&
   !/^\/(admin|auth|app)(\/|$)/.test(route.path))
 const adConsent = ref(tiktokPixel.consent())
+const metaConsent = ref(metaPixel.consent())
 const adPreferencesOpen = ref(false)
-const adPage = computed(() => typeof window !== 'undefined' && Boolean(tiktokPublicLanding(new URL(route.fullPath, window.location.href).href)))
+const allowTikTok = ref(false)
+const allowMeta = ref(false)
+const adPage = computed(() => {
+  if (typeof window === 'undefined') return false
+  const address = new URL(route.fullPath, window.location.href).href
+  return Boolean(tiktokPublicLanding(address)) || metaPixel.canOffer(address)
+})
+// A prior TikTok opt-in is not permission for Meta. Keep previous refusals.
+const needsAdConsent = computed(() => adPage.value && (metaPixel.configured
+  ? (!adConsent.value || (adConsent.value === 'accepted' && !metaConsent.value))
+  : (!adConsent.value && !isHome.value)))
 const adPreferencesAvailable = computed(() => showPublicFooter.value && typeof window !== 'undefined' &&
   tiktokMeasurementHost(window.location.href) && (adPage.value || route.name === 'privacy-policy'))
-const unbindAdNavigation = router.beforeEach(to => tiktokPixel.pauseBeforeNavigation(to.fullPath))
-function chooseAdConsent(value) {
-  tiktokPixel.setConsent(value)
-  adConsent.value = value
+const unbindAdNavigation = router.beforeEach(to => {
+  tiktokPixel.pauseBeforeNavigation(to.fullPath)
+  metaPixel.pauseBeforeNavigation(to.fullPath)
+})
+function openAdPreferences() {
+  allowTikTok.value = adConsent.value === 'accepted'
+  allowMeta.value = metaConsent.value === 'accepted'
+  adPreferencesOpen.value = true
+}
+function chooseAdConsent(tiktok, meta) {
+  tiktokPixel.setConsent(tiktok ? 'accepted' : 'rejected')
+  metaPixel.setConsent(meta ? 'accepted' : 'rejected')
+  adConsent.value = tiktokPixel.consent()
+  metaConsent.value = metaPixel.consent()
   adPreferencesOpen.value = false
 }
-function refreshAdConsent() { adConsent.value = tiktokPixel.syncConsent() }
+function refreshAdConsent(event) {
+  if (event.key == null || event.key === 'aito.ad-measurement.v1') adConsent.value = tiktokPixel.syncConsent()
+  metaConsent.value = metaPixel.syncConsent(event)
+}
 watch(() => route.fullPath, () => tiktokPixel.trackPage(), { immediate: true, flush: 'post' })
+watch([() => route.fullPath, showPublicFooter], () => {
+  if (showPublicFooter.value) void metaPixel.trackPage()
+}, { immediate: true, flush: 'post' })
 const AitoInstallDialog = defineAsyncComponent(() => import('./components/AitoInstallDialog.vue'))
 const AitoGuestRecharge = defineAsyncComponent(() => import('./components/AitoGuestRecharge.vue'))
 const AitoPaymentCheckoutNotice = defineAsyncComponent(() => import('./components/AitoPaymentCheckoutNotice.vue'))
@@ -252,6 +287,9 @@ html[data-aito-ia-theme='light'] .aito-install-close { border-color: var(--aito-
 .ad-preferences p { margin:4px 0; font-size:.83rem; line-height:1.45; }
 .ad-preferences a { color:#c7efe5; font-size:.8rem; }
 .ad-preferences__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.ad-preferences { max-height: calc(100dvh - 90px - env(safe-area-inset-bottom)); overflow: auto; }
+.ad-preferences__options { display:grid; gap:12px; margin:14px 0; }
+.ad-preferences__actions .q-btn { min-height:38px; padding-inline:10px; font-size:.85rem; }
 .ad-preferences--about { width: min(420px, calc(100vw - 100px)); max-height: calc(100dvh - 90px - env(safe-area-inset-bottom)); overflow: auto; }
 @media (max-width: 385px) {
   .ad-preferences--about { padding: 10px; }

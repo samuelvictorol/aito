@@ -6,6 +6,7 @@ import { api } from 'boot/axios'
 import { purchaseMoney, safeReceiptUrl } from 'src/services/purchase-history'
 import { openPaymentCheckout } from 'src/services/paymentCheckoutNotice'
 import { tiktokPixel } from 'src/services/tiktokPixel'
+import { metaPixel } from 'src/services/metaPixel'
 
 const route = useRoute()
 useMeta({ title: 'Recarga do projeto · AitoTokens', meta: {
@@ -77,7 +78,8 @@ async function buy() {
   buying.value = true
   error.value = ''
   try {
-    const result = await call(current, 'checkout', { usdCents: plan.usdCents, expectedBrlCents: plan.brlCents, ...tiktokPixel.attribution() })
+    const result = await call(current, 'checkout', { usdCents: plan.usdCents, expectedBrlCents: plan.brlCents,
+      ...tiktokPixel.attribution(), ...metaPixel.attribution() })
     if (session !== current) return
     const url = safeReceiptUrl(result?.url)
     if (!url || !result?.orderNsu) throw new Error('O link de pagamento não está disponível.')

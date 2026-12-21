@@ -248,6 +248,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from 'boot/axios'
+import { metaPixel } from 'src/services/metaPixel'
 import { usePublicAccount } from 'src/composables/usePublicAccount'
 import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
 import AitoLoadingGate from 'components/landing3d/AitoLoadingGate.vue'
@@ -382,8 +383,9 @@ function handleAuthSuccess(data) {
   router.push(data.user?.role === 'admin' ? '/admin' : data.user?.role === 'affiliate' ? '/affiliate' : '/app')
 }
 
-function buildWhatsappUrl(message) {
-  return `https://wa.me/5561982637685?text=${encodeURIComponent(message)}`
+function openCommercialWhatsapp(message) {
+  window.open(`https://wa.me/5561982637685?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer')
+  void metaPixel.track('Contact')
 }
 
 async function sendLead() {
@@ -393,7 +395,7 @@ async function sendLead() {
   } catch (error) {
     console.warn('[Landing 3D] Nao foi possivel registrar o lead na API.', error)
   }
-  window.open(buildWhatsappUrl(message), '_blank', 'noopener,noreferrer')
+  openCommercialWhatsapp(message)
   if (!accountPath.value) openAuth('register')
 }
 
@@ -407,7 +409,7 @@ function sendReferral() {
     flowType: 'indicacao',
     tags: ['indicacao']
   }).catch((error) => console.warn('[Landing 3D] Indicacao nao registrada.', error))
-  window.open(buildWhatsappUrl(message), '_blank', 'noopener,noreferrer')
+  openCommercialWhatsapp(message)
   referralDialogOpen.value = false
 }
 

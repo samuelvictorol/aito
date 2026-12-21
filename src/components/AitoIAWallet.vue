@@ -5,6 +5,7 @@ import { useQuasar } from 'quasar'
 import { aitoTokens, brl, usd } from 'src/composables/useAitoIA'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { aitoTokenPackagePresentation } from 'src/services/aitoTokenPackagePresentation'
+import { vViewPlans } from 'src/directives/viewPlans'
 import { openPaymentCheckout } from 'src/services/paymentCheckoutNotice'
 
 const props = defineProps({ modelValue: Boolean, state: { type: Object, required: true }, initialPackage: Number })
@@ -171,7 +172,7 @@ const wallets = computed(() => status.value?.wallets || [])
       <section class="aito-wallet__section" aria-labelledby="aito-wallet-recharge">
         <h3 id="aito-wallet-recharge">Recarregar</h3>
         <div v-if="status?.checkoutConfigured === false" class="aito-wallet__notice">{{ status.checkoutState === 'missing_exchange_rate' ? 'A recarga aguarda uma cotação atualizada.' : 'A recarga aguarda a configuração da InfinitePay.' }}</div>
-        <div class="aito-wallet__plans" role="group" aria-label="Pacotes de recarga">
+        <div v-view-plans="modelValue && plans.length" class="aito-wallet__plans" role="group" aria-label="Pacotes de recarga">
           <button v-for="plan in plans" :key="plan.usdCents" type="button" :class="`aito-wallet__plan--${plan.display.tone}`"
             :aria-pressed="selected?.usdCents === plan.usdCents" :disabled="status?.checkoutConfigured === false || checkoutBusy || couponBusy" @click="selectedAmount = plan.usdCents">
             <span class="aito-wallet__usage"><span>{{ plan.display.usage }}</span><q-icon :name="selected?.usdCents === plan.usdCents ? 'mdi-check-circle' : 'mdi-circle-outline'" aria-hidden="true" /></span>

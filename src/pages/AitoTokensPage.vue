@@ -9,6 +9,7 @@ import AitoModelPricing from 'components/AitoModelPricing.vue'
 import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
 import { aitoTokens, brl, usd, useAitoIA } from 'src/composables/useAitoIA'
 import { aitoTokenPackagePresentation } from 'src/services/aitoTokenPackagePresentation'
+import { vViewPlans } from 'src/directives/viewPlans'
 import { publicPages } from 'src/data/publicPagesSeo'
 import 'src/css/aitoia-theme.css'
 
@@ -117,7 +118,7 @@ const questions = publicPages['/aitotokens'].faq
         <p v-if="offerError" role="status">Não foi possível consultar a cotação. <button class="tokens-landing__retry" type="button" @click="loadOffers">Tentar novamente</button></p>
         <p v-else-if="offers?.checkoutConfigured === false" role="status">O checkout de recargas está temporariamente indisponível.</p>
       </div>
-      <ul class="tokens-landing__pack-grid" aria-describedby="tokens-pack-title">
+      <ul v-view-plans="offers?.plans?.length && !authOpen && !walletOpen" class="tokens-landing__pack-grid" aria-describedby="tokens-pack-title">
         <li v-for="pack in packs" :key="pack.usdCents" :class="[`tokens-landing__pack--${pack.tone}`, { 'is-selected': checkoutPack?.usdCents === pack.usdCents }]">
           <span class="tokens-landing__usage">{{ pack.usage }}</span>
           <template v-if="pack.totalTokens">

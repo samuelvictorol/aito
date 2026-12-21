@@ -18,6 +18,8 @@ import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { api } from 'boot/axios'
 import { takeGoogleLoginIntent } from 'src/services/google-login'
+import { metaPixel } from 'src/services/metaPixel'
+import { privateRegistrationAttribution, trackRegistration } from 'src/services/aitoiaMilestones'
 import { desktopActivationId, desktopActivationSessionKey, googleFailurePath, googleSuccessPath, persistGoogleSession, takeGoogleExchange } from 'src/services/googleAuthSession'
 
 const $q = useQuasar(), router = useRouter(), message = ref('Validando sua conta Google…')
@@ -31,7 +33,10 @@ onMounted(async () => {
     const { audience, target, matches } = intent
     const exchange = takeGoogleExchange(sessionStorage, params.get('code'))
     if (!matches || params.get('session') !== '1') throw new Error(params.get('error') || 'Inicie novamente o acesso com o Google.')
-    const { data } = await api.post('/auth/google/session', { ...exchange, audience: audience === 'affiliate' ? 'affiliate' : 'user' })
+    const attribution = privateRegistrationAttribution(metaPixel, audience, target)
+    const { data } = await api.post('/auth/google/session', {
+      ...exchange, audience: audience === 'affiliate' ? 'affiliate' : 'user', ...attribution,
+    })
     const activation = desktopActivationId(target)
     if (activation) {
       if (!data?.token || !['user', 'customer'].includes(data?.user?.role)) {
@@ -44,7 +49,8 @@ onMounted(async () => {
     const role = persistGoogleSession(localStorage, data, audience)
     window.dispatchEvent(new Event('aito:session-changed'))
     message.value = 'Acesso confirmado. Redirecionando…'
-    await router.replace(googleSuccessPath(role, target))
+    const failure = await router.replace(googleSuccessPath(role, target))
+    if (!failure && !attribution.metaAttribution) void trackRegistration(metaPixel, role, data.registrationCompleted, window.location.href)
   } catch (error) {
     $q.notify({ type: 'negative', message: params.get('error') || error.response?.data?.message || error.message || 'Não foi possível concluir o acesso com o Google.' })
     await router.replace(googleFailurePath(intent?.audience, intent?.target))

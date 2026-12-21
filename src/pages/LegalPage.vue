@@ -4,9 +4,11 @@
       <header class="legal-page__header"><router-link to="/links" class="legal-page__brand"><img src="/aito-logo-restored.png" alt="" /> AITO<span>SOFTWARES</span></router-link><router-link to="/links" class="legal-page__back"><q-icon name="mdi-arrow-left" /> Voltar</router-link></header>
       <article class="legal-page__article"><p class="legal-page__eyebrow">AitoSoftwares / {{ type === 'privacy' ? 'LGPD' : 'Termos' }}</p><h1>{{ policy.title }}</h1><p class="legal-page__updated">Versao {{ policy.version || '1.0' }}</p><div class="legal-page__content">{{ policy.content }}</div>
         <section v-if="type === 'privacy'" class="legal-page__content" aria-labelledby="advertising-measurement">
-          <h2 id="advertising-measurement" class="text-h6 q-mt-none">Medição de anúncios no TikTok</h2>
+          <h2 id="advertising-measurement" class="text-h6 q-mt-none">Medição de anúncios</h2>
           <p>Com sua autorização, usamos o TikTok Pixel para medir visitas e inícios de checkout. Quando uma recarga vinculada a um anúncio é confirmada, enviamos ao TikTok o identificador do clique, o valor em reais e um identificador da conversão para medir o resultado da campanha e evitar contagens duplicadas.</p>
-          <p class="q-mb-none">Para alterar sua escolha neste navegador, use <strong>Preferências de publicidade</strong> no rodapé. A recarga funciona independentemente da sua escolha.</p>
+          <p>Quando você permite a medição pela Meta, usamos o Pixel e a API de Conversões para avaliar anúncios no Facebook e no Instagram. Medimos visitas a páginas públicas, abertura dos estúdios e da demonstração, contatos comerciais, cadastros, primeira geração de mídia, consulta de pacotes, início do pagamento e recargas confirmadas.</p>
+          <p>A Meta pode receber o endereço da página pública, identificadores de clique e de navegador (cookies _fbc e _fbp), endereço IP, informações do navegador e dados do evento, como horário, identificador e valor em reais. Os eventos não incluem o conteúdo dos chats, prompts, arquivos ou dados do cartão. A Aito mantém a atribuição do clique da Meta por até sete dias. Uma confirmação de pagamento pode ser reenviada nesse período se a entrega falhar.</p>
+          <p class="q-mb-none">Você pode recusar ou alterar a medição em <strong>Preferências de publicidade</strong> no rodapé. Sua escolha vale neste navegador e neste domínio. Recusar não impede o uso dos serviços nem a recarga.</p>
         </section>
         <p class="legal-page__contact">Para solicitar acesso, correcao ou exclusao de dados, fale com a AitoSoftwares pelo canal oficial de atendimento.</p></article>
     </main></q-page></q-page-container>

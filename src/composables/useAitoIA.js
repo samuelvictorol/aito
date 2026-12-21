@@ -6,8 +6,10 @@ import { downloadAitoIAFile, exportAitoIAJson, exportAitoIAZip } from 'src/servi
 import { checkAttachment, checkoutLink, fileKind, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, NATIVE_VIDEO_TIMEOUT_MS, nativeVideoForm, readAnswer, requestMessages, supportsNativeVideoFile, videoAudioBase64 } from 'src/services/aitoiaChat'
 import { artifactReferences, fileFromArtifact, fileFromImage, prepareArtifactReferences } from 'src/services/aitoiaArtifacts'
 import { followGeneration } from 'src/services/aitoiaGenerationActivity'
+import { observeGeneration } from 'src/services/aitoiaMilestones'
 import { studioPromptRequest } from 'src/services/aitoiaStudioPrompt'
 import { tiktokPixel } from 'src/services/tiktokPixel'
+import { metaPixel } from 'src/services/metaPixel'
 
 const clientSession = { tokenKey: 'aito_user_token', userKey: 'aito_user', kind: 'client' }
 const adminSession = { tokenKey: 'aito_admin_token', userKey: 'aito_admin_user', kind: 'admin' }
@@ -104,14 +106,20 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
       return owner.kind === 'admin' ? `/admin${path}` : path
     }
     const authorized = options => ({ ...options, headers: { ...options?.headers, Authorization: `Bearer ${owner.token}` } })
+    async function observe(path, options, request) {
+      const response = await request
+      void observeGeneration(metaPixel, { owner, current, path, options, response,
+        claim: requestId => api.post('/aitoia/first-generation', { requestId }, authorized({ timeout: 5000 })) })
+      return response
+    }
     return {
       current,
-      get: async (path, options) => api.get(endpoint(path), authorized(options)),
+      get: async (path, options) => observe(path, options, api.get(endpoint(path), authorized(options))),
       put: async (path, body, options) => api.put(endpoint(path), body, authorized(options)),
       delete: async (path, options) => api.delete(endpoint(path), authorized(options)),
       post: async (path, body, options) => {
         const target = endpoint(path)
-        return followGeneration(accountId.value, path, options, current, () => api.post(target, body, authorized(options)))
+        return observe(path, options, followGeneration(accountId.value, path, options, current, () => api.post(target, body, authorized(options))))
       },
     }
   }
@@ -803,7 +811,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     paymentNotice.value = ''
     try {
       const { data } = await generationApi.post('/aitoia/checkout', { usdCents: plan.usdCents, walletId: id, expectedBrlCents,
-        ...tiktokPixel.attribution(), ...(couponQuote && { couponCode: couponQuote.couponCode }) })
+        ...tiktokPixel.attribution(), ...metaPixel.attribution(), ...(couponQuote && { couponCode: couponQuote.couponCode }) })
       if (sessionEpoch !== epoch || walletId.value !== id) return
       const order = data.data
       const url = checkoutLink(order?.url)
@@ -813,6 +821,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
       pending.value = { ...order, url, walletId: id, usdCents: plan.usdCents,
         brlCents: Number.isSafeInteger(order.brlCents) && order.brlCents > 0 ? order.brlCents : plan.brlCents }
       void tiktokPixel.trackCheckout({ orderNsu: order.orderNsu, brlCents: order.brlCents })
+      void metaPixel.trackCheckout({ orderNsu: order.orderNsu, brlCents: order.brlCents })
       loadHistory()
       return true
     } catch (cause) {

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from 'boot/axios'
 import { aitoTokens, brl, usd } from 'src/composables/useAitoIA'
 import { aitoTokenPackagePresentation } from 'src/services/aitoTokenPackagePresentation'
+import { vViewPlans } from 'src/directives/viewPlans'
 import { guestRechargeDelayRemaining, shouldOfferGuestRecharge } from 'src/services/aitoGuestRecharge'
 
 const props = defineProps({ enabled: Boolean })
@@ -98,7 +99,7 @@ onBeforeUnmount(() => {
       <header><img src="/aitotokens.svg" alt="" width="43" height="43" /><div><span>Natal na Aito</span><h2 id="guest-recharge-title">Crie com AitoTokens</h2><p>Escolha seu pacote para criar imagens e vídeos.</p></div><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar pacotes de AitoTokens" /></header>
       <div v-if="loading" class="guest-recharge__status" role="status"><q-spinner size="26px" /> Carregando valores…</div>
       <div v-else-if="loadError || !plans.length" class="guest-recharge__status" role="alert">Não foi possível carregar os pacotes.<button type="button" @click="loadOffers">Tentar novamente</button></div>
-      <div v-else class="guest-recharge__plans" role="group" aria-label="Pacotes de recarga">
+      <div v-else v-view-plans="open" class="guest-recharge__plans" role="group" aria-label="Pacotes de recarga">
         <button v-for="plan in plans" :key="plan.usdCents" type="button" :aria-pressed="selected === plan.usdCents" @click="selected = plan.usdCents">
           <span>{{ plan.display.usage }}<q-icon :name="selected === plan.usdCents ? 'mdi-check-circle' : 'mdi-circle-outline'" /></span>
           <strong>{{ aitoTokens(plan.display.totalTokens || plan.approximateTokens) }}<small>AitoTokens no total</small></strong>
