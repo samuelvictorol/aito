@@ -127,7 +127,8 @@ export function createAitoIALocalStore(accountId, options = {}) {
     expiryTimer = setTimeout(() => {
       deadline = Infinity
       void list().then(rows => { if (!disposed) onExpire?.(rows) }).catch(() => {})
-    }, Math.max(0, expiresAt - now()))
+    // Browsers clamp longer delays to a near-zero timeout. Recheck the deadline in chunks.
+    }, Math.min(2147483647, Math.max(0, expiresAt - now())))
     expiryTimer.unref?.()
   }
 

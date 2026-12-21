@@ -10,6 +10,24 @@ import {
   exportAitoIAZip,
 } from '../src/services/aitoiaLocal.js'
 
+test('a thirty-day expiry never schedules an overflowing browser timer', async t => {
+  const delays = []
+  const native = setTimeout
+  t.mock.method(globalThis, 'setTimeout', (fn, delay) => {
+    delays.push(delay)
+    return native(fn, delay)
+  })
+  const store = createAitoIALocalStore('long-lived', { indexedDB: null, studio: true })
+  try {
+    await store.save({ id: 'long-lived-project' })
+    assert.equal(delays.length, 1)
+    assert.ok(delays[0] >= 86400000 && delays[0] <= 2147483647)
+  } finally {
+    await store.clear()
+    store.dispose()
+  }
+})
+
 test('active limits preserve existing records, and project renewal adds thirty days only in the renewal window', async () => {
   let now = Date.UTC(2026, 10, 12)
   const base = { indexedDB: null, now: () => now }

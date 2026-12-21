@@ -3,7 +3,7 @@ import { AITOIA_RETENTION_MS, AITOIA_STUDIO_LIMIT, canRenewStudio, createAitoIAL
 import { createStudioCloud } from 'src/services/aitoiaStudioCloud'
 
 export function useAitoStudioProjects({
-  studio, accountId, localOnly, busy, defaultName, snapshot, restore, watch: fields, onPersisted, onRemoved,
+  studio, accountId, access, busy, defaultName, snapshot, restore, watch: fields, onPersisted, onRemoved,
 }) {
   const activeId = ref('')
   const loading = ref(false)
@@ -69,10 +69,11 @@ export function useAitoStudioProjects({
         onPersisted?.(saved, owner)
         if (cloud !== remote) return
         cloudProjects.add(project.id)
-        if (activeId.value === project.id) cloudState.value = 'saved'
+        const latest = records.value.find(item => item.id === project.id)?.updatedAt === project.updatedAt
+        if (activeId.value === project.id && !dirty && latest) cloudState.value = 'saved'
         records.value = records.value.map(item => item.id === project.id ? { ...item, cloudSaved: true,
           cloudDirty: item.updatedAt !== project.updatedAt, cloudUpdatedAt: saved.cloudUpdatedAt, expiresAt: saved.expiresAt } : item)
-        if (records.value.find(item => item.id === project.id)?.updatedAt === project.updatedAt) {
+        if (latest) {
           await target.save({ ...project, cloudSaved: true, cloudDirty: false, cloudUpdatedAt: saved.cloudUpdatedAt, expiresAt: saved.expiresAt })
         }
       } catch (cause) {
@@ -88,6 +89,7 @@ export function useAitoStudioProjects({
   watch(fields, () => {
     if (loading.value || !activeId.value || expiredActive) return
     dirty = true
+    if (cloud) cloudState.value = 'saving'
     clearTimeout(timer)
     timer = setTimeout(flush, 250)
   }, { flush: 'sync' })
@@ -99,23 +101,32 @@ export function useAitoStudioProjects({
     operation = controller
     loading.value = true
     expiredActive = false
+    storageError.value = ''
+    cloudState.value = 'loading'
     activeId.value = project?.id || ''
     let migrated = false
+    let restored = false
     try {
       const resolved = project?.cloudOnly ? await cloud.expand(project, controller.signal) : project
       controller.signal.throwIfAborted()
       if (reset) migrated = (await restore(resolved, controller.signal)) === true
+      controller.signal.throwIfAborted()
+      restored = true
       if (project?.cloudOnly && resolved) {
         remember(resolved)
         await store?.save(resolved).catch(cause => {
           if (cause.code !== 'AITOIA_RECORD_LIMIT') throw cause
         })
       }
-      if (resolved && cloudState.value !== 'saving') cloudState.value = cloudProjects.has(resolved.id) ? 'saved' : 'local'
+      if (resolved && !controller.signal.aborted) cloudState.value = cloudProjects.has(resolved.id) && !resolved.cloudDirty ? 'saved' : 'local'
     } catch (cause) {
       if (!controller.signal.aborted) {
         failedLocalWrite = undefined
-        storageError.value = cause.message || 'Não foi possível abrir este projeto.'
+        // A failed download must never save the previous editor contents under the selected ID.
+        if (!restored) activeId.value = ''
+        cloudState.value = restored && cloudProjects.has(project?.id) ? 'saved' : 'local'
+        storageError.value = restored ? 'Projeto aberto na nuvem. O navegador não conseguiu salvar a cópia local.'
+          : cause.response?.data?.message || 'Não foi possível abrir este projeto. Selecione-o novamente para tentar de novo.'
       }
     } finally {
       if (operation === controller) {
@@ -307,7 +318,7 @@ export function useAitoStudioProjects({
     } })
     store = target
     storeOwner = id
-    const remote = localOnly?.value ? null : createStudioCloud(studio)
+    const remote = createStudioCloud(studio, access())
     cloud = remote
     try {
       const [local, uploaded] = await Promise.all([target.list(), remote?.list().catch(() => null) ?? null])
@@ -332,8 +343,8 @@ export function useAitoStudioProjects({
       if (saved.length) {
         await loadProject(saved[0])
         if (uploaded && store === target) {
-          const pending = saved.filter(item => item.cloudDirty && item.cloudSaved)
-            .concat(saved.filter(item => !item.cloudSaved).slice(0, Math.max(0, AITOIA_STUDIO_LIMIT - uploaded.items.length)))
+          const pending = saved.filter(item => item.cloudDirty && cloudProjects.has(item.id))
+            .concat(saved.filter(item => !cloudProjects.has(item.id)).slice(0, Math.max(0, AITOIA_STUDIO_LIMIT - uploaded.items.length)))
           for (const project of pending) {
             cloudWrites = cloudWrites.then(async () => {
               if (cloud !== remote || records.value.find(item => item.id === project.id) !== project) return
@@ -344,7 +355,7 @@ export function useAitoStudioProjects({
                 cloudProjects.add(project.id)
                 const updated = { ...project, cloudSaved: true, cloudDirty: false, cloudUpdatedAt: synced.cloudUpdatedAt, expiresAt: synced.expiresAt }
                 if (records.value.includes(project)) { remember(updated); await target.save(updated) }
-                if (activeId.value === project.id) cloudState.value = 'saved'
+                if (activeId.value === project.id && !dirty && records.value.includes(updated)) cloudState.value = 'saved'
               } catch (cause) {
                 if (cloud === remote && activeId.value === project.id) {
                   cloudState.value = 'local'
@@ -358,8 +369,8 @@ export function useAitoStudioProjects({
       else await create({ reset: Boolean(previous) })
     } catch {
       if (store === target) {
-        storageError.value = 'O navegador não conseguiu abrir os projetos salvos.'
         await loadProject(null, { reset: Boolean(previous) })
+        if (store === target) storageError.value = 'O navegador não conseguiu abrir os projetos salvos.'
       }
     }
   }, { immediate: true })

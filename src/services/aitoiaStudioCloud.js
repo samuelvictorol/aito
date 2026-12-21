@@ -1,9 +1,7 @@
-import { api } from 'boot/axios'
 import { fileKind } from './aitoiaChat.js'
 import { instagramLink } from './instagramReel.js'
 
 const limits = { file: 60 * 1024 * 1024, project: 100 * 1024 * 1024 }
-const tokenStorageKey = 'aito_user_token'
 const blobHashes = new WeakMap()
 const shapeKey = '$aitoAsset'
 const timeOf = value => typeof value === 'number' ? value : Date.parse(value)
@@ -16,9 +14,8 @@ async function blobKey(blob) {
   return blobHashes.get(blob)
 }
 
-export function createStudioCloud(studio) {
+export function createStudioCloud(studio, api) {
   const path = '/aitoia/studios/' + studio
-  const token = localStorage.getItem(tokenStorageKey)
   const life = new AbortController()
   const uploaded = new Map()
   const running = new Map()
@@ -26,9 +23,9 @@ export function createStudioCloud(studio) {
   const dataImages = new Map()
   function options(extra = {}, signal) {
     life.signal.throwIfAborted()
-    if (!token || token !== localStorage.getItem(tokenStorageKey)) throw new Error('Sua sessão mudou.')
+    if (!api.current()) throw new Error('Sua sessão mudou.')
     return { timeout: 35000, signal: signal ? AbortSignal.any([life.signal, signal]) : life.signal,
-      headers: { Authorization: 'Bearer ' + token, ...extra } }
+      headers: extra }
   }
 
   function unpack(data) {
@@ -67,7 +64,8 @@ export function createStudioCloud(studio) {
           const extension = value.name?.split('.').at(-1)?.toLowerCase()
           type = kind === 'pdf' ? 'application/pdf' : ({ mov: 'video/quicktime', webm: 'video/webm', mp4: 'video/mp4' })[extension] || type
         }
-        const transportType = kind === 'text' || /^(?:text\/|application\/(?:json|xml)$)/i.test(type) ? 'text/plain' : type || 'video/mp4'
+        const mime = type?.split(';')[0].trim().toLowerCase()
+        const transportType = kind === 'text' || /^(?:text\/|application\/(?:json|xml)$)/i.test(mime) ? 'text/plain' : mime || 'video/mp4'
         const current = uploaded.get(digest)
         if (!current || current <= Date.now()) jobs.set(digest, { value, type: transportType, deadline })
         return { [shapeKey]: digest, name: value.name || '', type }

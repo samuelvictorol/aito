@@ -304,7 +304,7 @@ watch(accountId, (id, previous) => {
 
 const stripUrl = ({ url: _url, previews: _previews, ...asset }) => asset
 const project = useAitoStudioProjects({
-  studio: 'marketing', accountId, localOnly: adminMode, busy: locked, defaultName: 'Projeto de marketing',
+  studio: 'marketing', accountId, access: wallet.access, busy: locked, defaultName: 'Projeto de marketing',
   watch: [customTypes, projectTitle, formatId, prompt, references, selectedKit, projectKit, kit, palette, images, imageId, preferredImageModel, modelResolution, imageQuantity, pendingImageJob],
   snapshot: () => ({ customTypes: [...customTypes.value], title: projectTitle.value, formatId: formatId.value, prompt: prompt.value,
     references: references.value.map(stripUrl), selectedKit: [...selectedKit.value], projectKit: projectKit.value.map(stripUrl),

@@ -136,7 +136,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     const target = createAitoIALocalStore(id, { studio: true, maxRecords: AITOIA_CHAT_LIMIT, onExpire: () => { if (store === target) pruneLocal() } })
     store = target
     storeAccount = id
-    const remote = adminMode.value ? null : createStudioCloud('chat')
+    const remote = createStudioCloud('chat', access())
     chatCloud = remote
     try {
       const [saved, uploaded] = await Promise.all([target.list(), remote?.list().catch(() => null)])
@@ -158,8 +158,9 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
       if (!activeId.value) activeId.value = chats.value[0]?.id || ''
       if (active.value?.cloudOnly) await hydrateChat(active.value)
       if (uploaded && chatCloud === remote) {
-        const pending = chats.value.filter(item => item.cloudDirty && item.cloudSaved)
-          .concat(chats.value.filter(item => !item.cloudSaved).slice(0, Math.max(0, AITOIA_CHAT_LIMIT - uploaded.items.length)))
+        const remoteIds = new Set(uploaded.items.map(item => item.id))
+        const pending = chats.value.filter(item => item.cloudDirty && remoteIds.has(item.id))
+          .concat(chats.value.filter(item => !remoteIds.has(item.id)).slice(0, Math.max(0, AITOIA_CHAT_LIMIT - uploaded.items.length)))
         for (const chat of pending) {
           syncChat(chat)
         }

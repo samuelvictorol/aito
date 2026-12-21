@@ -895,7 +895,7 @@ const refreshVideoProjectLinks = () => videoProjectLinks.retry()
 watch(accountId, () => videoProjectLinks.retry(), { immediate: true })
 const { projects, records, activeId, loading: projectLoading, storageError, cloudState, createProject, openProject,
   resolveProject, deleteProject, renewProject, importProject, atLimit, saveProject } = useAitoStudioProjects({
-  studio: 'video', accountId, localOnly: adminMode, busy, defaultName: defaultProjectName, snapshot: snapshotProject, restore: restoreProject,
+  studio: 'video', accountId, access: wallet.access, busy, defaultName: defaultProjectName, snapshot: snapshotProject, restore: restoreProject,
   onPersisted: videoProjectLinks.save, onRemoved: videoProjectLinks.remove,
   watch: [title, projectColor, formatId, scenes, sceneId, narrationText, narration, masterAudioTracks, scriptPrompt, masterScript, sceneScripts, scriptTarget,
     voiceReferenceId, prompt, generationMode, videoModel, referenceModelId, generateAudio,

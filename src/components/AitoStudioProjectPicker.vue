@@ -49,7 +49,7 @@ const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || 
           <template #option="{ itemProps, opt }"><q-item v-bind="itemProps"><q-item-section><span class="aito-projects__color-option"><i :style="{ backgroundColor: projectColor(opt) }" aria-hidden="true" />{{ opt.title }}</span></q-item-section></q-item></template>
         </q-select>
         <select v-else :value="activeId" aria-labelledby="aito-project-list-title" :disabled="disabled || loading || !projects.length" @change="emit('open', $event.target.value)">
-          <option v-if="!projects.length" value="">{{ loading ? 'Carregando projetos…' : 'Nenhum projeto salvo' }}</option>
+          <option v-if="!activeId" value="" disabled>{{ loading ? 'Carregando projetos…' : projects.length ? 'Escolha um projeto' : 'Nenhum projeto salvo' }}</option>
           <option v-for="project in projects" :key="project.id" :value="project.id">{{ project.title }}</option>
         </select>
       </div>
@@ -62,7 +62,10 @@ const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || 
     </div>
     <small v-if="atLimit">Exclua um projeto para criar ou importar outro.</small>
     <small v-if="activeProject" role="status">
-      <template v-if="cloudState === 'saving'">Sincronizando · </template>{{ expirationLabel ? `Expira em ${expirationLabel}` : 'Prazo indisponível' }}
+      <template v-if="cloudState === 'saving'">Sincronizando · </template>
+      <template v-else-if="cloudState === 'saved'"><q-icon name="mdi-cloud-check-outline" /> Salvo na nuvem · </template>
+      <template v-else-if="cloudState === 'local'"><q-icon name="mdi-cloud-off-outline" /> Apenas neste aparelho · </template>
+      {{ expirationLabel ? `Expira em ${expirationLabel}` : 'Prazo indisponível' }}
     </small>
     <q-btn v-if="canRenew" outline no-caps color="teal-3" icon="mdi-calendar-plus" label="Renovar por 30 dias" :disable="disabled || loading" @click="emit('renew', activeId)" />
     <small v-if="storageError" class="aito-projects__error" role="status">{{ storageError }}</small>

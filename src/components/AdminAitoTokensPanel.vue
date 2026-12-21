@@ -10,6 +10,7 @@ import AdminAitoTokenProjects from './AdminAitoTokenProjects.vue'
 import AdminAitoTokenUsage from './AdminAitoTokenUsage.vue'
 import AdminAitoTokenWallets from './AdminAitoTokenWallets.vue'
 import AdminAitoPaymentLogs from './AdminAitoPaymentLogs.vue'
+import AdminStudioStorageLogs from './AdminStudioStorageLogs.vue'
 import AdminHiggsfieldQueue from './AdminHiggsfieldQueue.vue'
 import AdminPasswordDialog from './AdminPasswordDialog.vue'
 
@@ -377,9 +378,11 @@ onBeforeUnmount(() => { currentLoad?.abort(); modelLoad?.abort(); billingLoad?.a
         <q-tab name="requests" label="Requisições e custos" />
         <q-tab name="licenses" label="Consumo por licença" />
         <q-tab name="payments" label="Logs de pagamento" />
+        <q-tab name="studios" label="Projetos e Redis" />
       </q-tabs>
       <AdminAitoTokenUsage v-if="logTab === 'requests'" key="logs" mode="logs" />
       <AdminAitoPaymentLogs v-else-if="logTab === 'payments'" />
+      <AdminStudioStorageLogs v-else-if="logTab === 'studios'" />
     </template>
     <template v-else-if="tab === 'licenses'">
     <q-banner v-if="loadError" rounded class="bg-red-10 text-white" role="alert">{{ loadError }}</q-banner>

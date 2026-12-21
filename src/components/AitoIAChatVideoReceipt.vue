@@ -28,6 +28,12 @@ function releaseVideo() {
   url.value = ''
 }
 
+function scheduleExpiry(deadline) {
+  const remaining = deadline - Date.now()
+  if (remaining <= 0) { releaseVideo(); error.value = expired; return }
+  expiryTimer = setTimeout(() => scheduleExpiry(deadline), Math.min(2147483647, remaining))
+}
+
 async function check() {
   if (checking.value) return
   clearTimeout(timer)
@@ -61,7 +67,7 @@ async function check() {
     url.value = URL.createObjectURL(file)
     emit('video', file, result.billedUsdCents)
     const expiresAt = generationFileDeadline(result)
-    if (expiresAt) expiryTimer = setTimeout(() => { releaseVideo(); error.value = expired }, expiresAt - Date.now())
+    if (expiresAt) scheduleExpiry(expiresAt)
   } catch (cause) {
     if (signal.aborted || !api.current()) return
     error.value = [404, 410].includes(cause.response?.status) ? expired : 'Não foi possível consultar ou carregar o vídeo agora.'
