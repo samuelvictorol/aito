@@ -116,11 +116,9 @@
 }
 :root[data-aito-glass='studio'][data-aito-palette='dark'],
 :root[data-aito-glass='studio'][data-aito-palette='dark'] .aito-ai-theme {
-  --aito-glass-canvas: radial-gradient(ellipse 100% 119% at 109% -57%, #ffffff0f 79.35%, #ffffff49 79.7%, transparent 80.15%),
-    radial-gradient(ellipse at 6% 100%, #aab4cb21, transparent 44%),
+  --aito-glass-canvas: radial-gradient(ellipse at 6% 100%, #aab4cb21, transparent 44%),
     var(--glass-canvas);
-  --aito-glass-sidebar: radial-gradient(ellipse 164% 104% at 118% -7%, #ffffff12 94%, #ffffff54 94.4%, transparent 95%),
-    radial-gradient(ellipse 120% 92% at 5% -20%, #d8e4ff28, transparent 75%),
+  --aito-glass-sidebar: radial-gradient(ellipse 120% 92% at 5% -20%, #d8e4ff28, transparent 75%),
     linear-gradient(160deg, #2b2c32f0, #1b1c20fa 62%, #111116);
   --aito-ai-accent: #d2d2d6;
   --aito-ai-accent-strong: #b6b6bb;
@@ -283,10 +281,10 @@
   box-shadow: var(--aito-glass-shadow);
 }
 :root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.aito-studio,.video-studio,.marketing) {
-  box-shadow: inset 0 1px 0 #ffffff40, inset 1px 0 0 #ffffff1f, inset -1px 0 0 #ffffff26;
+  box-shadow: none;
 }
 :root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.aito-studio__sidebar,.video-studio__drawer,.marketing__drawer) {
-  box-shadow: inset 0 1px 0 #ffffff75, inset -1px 0 0 #ffffff45, inset 0 -1px 0 #ffffff24, 10px 0 30px #0005;
+  box-shadow: 10px 0 30px #0005;
 }
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.video-studio__drawer-content,.marketing__drawer-content) {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-height: 0; overflow: hidden;

@@ -10,7 +10,7 @@ const props = defineProps({
   generation: { type: Object, required: true },
   tokensPerUsd: Number,
 })
-const emit = defineEmits(['balance'])
+const emit = defineEmits(['balance', 'video'])
 const job = ref(null)
 const error = ref('')
 const checking = ref(false)
@@ -59,6 +59,7 @@ async function check() {
     if (!generationFileAvailable(result)) { error.value = expired; return }
     filename.value = file.name
     url.value = URL.createObjectURL(file)
+    emit('video', file, result.billedUsdCents)
     const expiresAt = generationFileDeadline(result)
     if (expiresAt) expiryTimer = setTimeout(() => { releaseVideo(); error.value = expired }, expiresAt - Date.now())
   } catch (cause) {

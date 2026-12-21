@@ -1,6 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { api } from 'boot/axios'
-import { AITOIA_CHAT_LIMIT, createAitoIALocalStore } from 'src/services/aitoiaLocal'
+import { AITOIA_CHAT_LIMIT, AITOIA_RETENTION_MS, canRenewStudio, createAitoIALocalStore } from 'src/services/aitoiaLocal'
+import { createStudioCloud } from 'src/services/aitoiaStudioCloud'
 import { downloadAitoIAFile, exportAitoIAJson, exportAitoIAZip } from 'src/services/aitoiaArchive'
 import { checkAttachment, checkoutLink, fileKind, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, NATIVE_VIDEO_TIMEOUT_MS, nativeVideoForm, readAnswer, requestMessages, supportsNativeVideoFile, videoAudioBase64 } from 'src/services/aitoiaChat'
 import { artifactReferences, fileFromArtifact, fileFromImage, prepareArtifactReferences } from 'src/services/aitoiaArtifacts'
@@ -10,8 +11,7 @@ import { tiktokPixel } from 'src/services/tiktokPixel'
 
 const clientSession = { tokenKey: 'aito_user_token', userKey: 'aito_user', kind: 'client' }
 const adminSession = { tokenKey: 'aito_admin_token', userKey: 'aito_admin_user', kind: 'admin' }
-const DAY = 24 * 60 * 60 * 1000
-const LOCAL_LIFETIME = 7 * DAY
+const LOCAL_LIFETIME = AITOIA_RETENTION_MS
 const shortTitle = (text, attachments) => (text || attachments[0]?.name || 'Nova conversa').replace(/\s+/g, ' ').trim().slice(0, 65)
 const moneyFormat = (currency, maximumFractionDigits = 2) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency, maximumFractionDigits })
 const usDollar = moneyFormat('USD', 4)
@@ -75,6 +75,8 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
   let historyEpoch = 0
   let store
   let storeAccount = ''
+  let chatCloud
+  let chatWrites = Promise.resolve()
   let expirationTimer
   let mounted = false
   let walletResolved = false
@@ -131,14 +133,37 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
   async function openStore(id, epoch) {
     if (typeof id !== 'string' || !id || storeAccount === id) return
     store?.dispose?.()
-    const target = createAitoIALocalStore(id, { maxRecords: AITOIA_CHAT_LIMIT, onExpire: () => { if (store === target) pruneLocal() } })
+    const target = createAitoIALocalStore(id, { studio: true, maxRecords: AITOIA_CHAT_LIMIT, onExpire: () => { if (store === target) pruneLocal() } })
     store = target
     storeAccount = id
+    const remote = adminMode.value ? null : createStudioCloud('chat')
+    chatCloud = remote
     try {
-      const saved = await target.list()
+      const [saved, uploaded] = await Promise.all([target.list(), remote?.list().catch(() => null)])
       if (sessionEpoch !== epoch || store !== target) return
-      chats.value = saved.sort((a, b) => b.updatedAt - a.updatedAt)
+      const deleted = new Set(uploaded?.deletedIds)
+      const byId = new Map()
+      for (const chat of saved) {
+        if (deleted.has(chat.id)) { await target.remove(chat.id); continue }
+        byId.set(chat.id, { ...chat, expiresAt: Math.max(chat.expiresAt, chat.createdAt + LOCAL_LIFETIME) })
+      }
+      if (store !== target) return
+      for (const chat of uploaded?.items || []) {
+        const local = byId.get(chat.id)
+        if (local?.cloudDirty) byId.set(chat.id, { ...local, cloudSaved: true, expiresAt: chat.expiresAt })
+        else if (!local || chat.cloudUpdatedAt > (local.cloudUpdatedAt ?? local.updatedAt)) byId.set(chat.id, chat)
+        else byId.set(chat.id, { ...local, cloudSaved: true, cloudUpdatedAt: chat.cloudUpdatedAt, expiresAt: chat.expiresAt })
+      }
+      chats.value = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt)
       if (!activeId.value) activeId.value = chats.value[0]?.id || ''
+      if (active.value?.cloudOnly) await hydrateChat(active.value)
+      if (uploaded && chatCloud === remote) {
+        const pending = chats.value.filter(item => item.cloudDirty && item.cloudSaved)
+          .concat(chats.value.filter(item => !item.cloudSaved).slice(0, Math.max(0, AITOIA_CHAT_LIMIT - uploaded.items.length)))
+        for (const chat of pending) {
+          syncChat(chat)
+        }
+      }
       scrollToEnd()
     } catch {
       if (store === target) storageError.value = 'Não foi possível abrir as conversas salvas. Este chat continuará nesta aba.'
@@ -151,7 +176,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     request.value?.controller.abort()
   }
 
-  function resetSession() {
+  function resetSession({ finishWrites = false } = {}) {
     freshReelId.value = ''
     sessionEpoch++
     statusEpoch++
@@ -162,6 +187,11 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     store?.dispose?.()
     store = null
     storeAccount = ''
+    const remote = chatCloud
+    chatCloud = null
+    if (finishWrites) void chatWrites.then(() => remote?.dispose())
+    else remote?.dispose()
+    chatWrites = Promise.resolve()
     chats.value = []
     activeId.value = ''
     accountId.value = ''
@@ -319,10 +349,53 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
 
   function saveChat(chat) {
     if ((chat.expiresAt || chat.createdAt + LOCAL_LIFETIME) <= Date.now()) { pruneLocal(); return }
+    chat = { ...chat, cloudDirty: Boolean(chatCloud) }
     chats.value = [chat, ...chats.value.filter(item => item.id !== chat.id)]
+    syncChat(chat)
     return store?.save(chat).catch(() => {
       if (chats.value.includes(chat)) storageError.value = 'O navegador não salvou esta conversa. Você ainda pode baixar os dados desta aba.'
     })
+  }
+
+  function syncChat(chat) {
+    const remote = chatCloud
+    const target = store
+    if (!remote || chat.cloudOnly) return
+    chatWrites = chatWrites.then(async () => {
+      if (chatCloud && chatCloud !== remote) return
+      if (store === target && !chats.value.includes(chat)) return
+      try {
+        const saved = await remote.save(chat)
+        if (store !== target || !chats.value.includes(chat)) return
+        const synced = { ...chat, cloudSaved: true, cloudDirty: false, cloudUpdatedAt: saved.cloudUpdatedAt, expiresAt: saved.expiresAt }
+        chats.value = chats.value.map(item => item === chat ? synced : item)
+        await target.save(synced)
+        if (store === target && activeId.value === chat.id) storageError.value = ''
+      } catch (cause) {
+        if (store === target && activeId.value === chat.id) storageError.value =
+          cause.response?.data?.message || 'Conversa salva neste aparelho. A sincronização em nuvem está pendente.'
+      }
+    })
+  }
+
+  async function hydrateChat(chat) {
+    if (!chat?.cloudOnly || !chatCloud) return chat
+    const remote = chatCloud
+    const restored = await remote.expand(chat).catch(cause => {
+      if (remote === chatCloud) storageError.value = cause.response?.data?.message || 'Não foi possível abrir a conversa em nuvem.'
+    })
+    if (!restored || chatCloud !== remote) return
+    const cached = { ...restored, messages: (restored.messages || []).map(message => ({
+      ...message, attachments: message.attachments?.filter(item => item?.blob instanceof Blob),
+    })) }
+    chats.value = chats.value.map(item => item === chat ? cached : item)
+    if (chats.value.includes(cached)) await store?.save(cached).catch(() => {})
+    return cached
+  }
+
+  function retryChatSync() {
+    if (!chatCloud) return
+    for (const chat of chats.value.filter(item => item.cloudDirty)) syncChat(chat)
   }
 
   const studioGuideDraft = ref(false)
@@ -336,11 +409,58 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     contextShortened.value = false
     error.value = ''
     scrollToEnd()
+    if (active.value?.cloudOnly) void hydrateChat(active.value).then(scrollToEnd)
   }
 
   function renameChat(chat, title) {
     const current = chats.value.find(item => item.id === chat.id)
-    if (current && title.trim()) saveChat({ ...current, title: title.trim().slice(0, 65) })
+    if (current && title.trim()) void hydrateChat(current).then(item => {
+      if (item && chats.value.includes(item)) saveChat({ ...item, title: title.trim().slice(0, 65) })
+    })
+  }
+
+  async function renewChat(chat) {
+    if (!canRenewStudio(chat.expiresAt) || request.value?.chatId === chat.id) return
+    const remote = chatCloud
+    const target = store
+    try {
+      await chatWrites
+      const current = chats.value.find(item => item.id === chat.id)
+      if (!current || store !== target || !target) return
+      let renewed
+      if (remote && current.cloudSaved) {
+        const saved = await remote.renew(current.id, current.expiresAt)
+        if (store !== target) return
+        renewed = current.cloudOnly ? saved : { ...current, expiresAt: saved.expiresAt, cloudUpdatedAt: saved.cloudUpdatedAt }
+      } else renewed = await target.renew(current.id, current.expiresAt)
+      if (store !== target) return
+      chats.value = chats.value.map(item => item.id === current.id ? renewed : item)
+      if (!renewed.cloudOnly) await saveChat(renewed)
+      else if (activeId.value === renewed.id) await hydrateChat(renewed)
+    } catch (cause) {
+      if (store === target) storageError.value = cause.response?.data?.message || cause.message || 'Não foi possível renovar a conversa.'
+    }
+  }
+
+  function saveChatVideo(chatId, messageId, file, billedUsdCents) {
+    const chat = chats.value.find(item => item.id === chatId)
+    if (!chat || chat.cloudOnly || !(file instanceof Blob)) return
+    return saveChat({ ...chat, messages: chat.messages.map(message => message.id !== messageId || !message.videoGeneration ? message : {
+      ...message, videoGeneration: null, billedUsdCents,
+      attachments: [{ id: message.id, name: file.name, type: file.type, blob: file }],
+    }) })
+  }
+
+  function saveChatVideoForJob(job, file) {
+    const chat = chats.value.find(item => !item.cloudOnly && item.messages.some(message => {
+      const generation = message.videoGeneration
+      return (job.requestId && generation?.requestId === job.requestId) || (job.id && generation?.jobId === job.id)
+    }))
+    const message = chat?.messages.find(item => {
+      const generation = item.videoGeneration
+      return (job.requestId && generation?.requestId === job.requestId) || (job.id && generation?.jobId === job.id)
+    })
+    if (message) return saveChatVideo(chat.id, message.id, file, job.billedUsdCents)
   }
 
   function updateReel(chatId, messageId, changes) {
@@ -356,7 +476,8 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
 
   async function trackVideoInChat({ requestId, prompt, modelLabel, chatId = activeId.value, jobId }) {
     if (!signedIn.value || !chatHistory) return
-    const chat = chatId ? chats.value.find(item => item.id === chatId) : null
+    const selected = chatId ? chats.value.find(item => item.id === chatId) : null
+    const chat = selected?.cloudOnly ? await hydrateChat(selected) : selected
     if (!chat && (chatId || chatLimitReached.value)) return
     if (chat?.messages.some(item => item.videoGeneration?.requestId === requestId)) return
     const now = Date.now()
@@ -372,9 +493,16 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
 
   async function removeChat(chatId) {
     if (request.value?.chatId === chatId) stop()
-    chats.value = chats.value.filter(chat => chat.id !== chatId)
-    if (activeId.value === chatId) selectChat(chats.value[0]?.id || '')
-    try { await store?.remove(chatId) } catch { storageError.value = 'Não foi possível remover a cópia salva pelo navegador.' }
+    const target = store
+    try {
+      await chatWrites
+      if (store !== target) return
+      if (chatCloud && chats.value.find(chat => chat.id === chatId)?.cloudSaved) await chatCloud.remove(chatId)
+      await target?.remove(chatId)
+      if (store !== target) return
+      chats.value = chats.value.filter(chat => chat.id !== chatId)
+      if (activeId.value === chatId) selectChat(chats.value[0]?.id || '')
+    } catch { storageError.value = 'Não foi possível excluir a conversa.' }
   }
 
   async function exportChats(format, chat = null) {
@@ -382,7 +510,8 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     const epoch = sessionEpoch
     const owner = access()
     try {
-      const rows = chat ? chats.value.filter(item => item.id === chat.id) : chats.value
+      const selected = chat ? chats.value.filter(item => item.id === chat.id) : chats.value
+      const rows = (await Promise.all(selected.map(hydrateChat))).filter(Boolean)
       if (!owner.current() || !rows.length) return
       const json = format === 'json'
       const file = json ? exportAitoIAJson(rows) : await exportAitoIAZip(rows)
@@ -415,7 +544,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
   }
 
   async function send() {
-    if (!hasInput.value || !signedIn.value || request.value || !currentModel.value || !accountId.value) return
+    if (!hasInput.value || !signedIn.value || request.value || !currentModel.value || !accountId.value || active.value?.cloudOnly) return
     pruneLocal()
     if (!active.value && chatLimitReached.value) { error.value = chatLimitMessage; return }
     const epoch = sessionEpoch
@@ -444,7 +573,8 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     studioGuideDraft.value = false
     attachments.value = []
     try {
-      const next = { ...chat, updatedAt: at, messages, modelSelection: { model: sentModel, effort: effort.value, speed: speed.value } }
+      const next = { ...chat, updatedAt: at, messages, cloudDirty: Boolean(chatCloud),
+        modelSelection: { model: sentModel, effort: effort.value, speed: speed.value } }
       if (active.value) await saveChat(next)
       else {
         try { await store?.save(next) }
@@ -454,6 +584,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
         }
         if (controller.signal.aborted || sessionEpoch !== epoch) return
         chats.value = [next, ...chats.value.filter(item => item.id !== next.id)]
+        syncChat(next)
       }
       scrollToEnd()
       const { input, shortened } = await requestMessages(messages, { signal: controller.signal, nativeVideo, transcribeVideo: async video => {
@@ -529,9 +660,11 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
             const remaining = current.messages.filter(item => item.id !== message.id)
             if (remaining.length) saveChat({ ...current, messages: remaining })
             else {
+              const remote = chatCloud
               chats.value = chats.value.filter(item => item.id !== chat.id)
               activeId.value = ''
               store?.remove(chat.id).catch(() => { storageError.value = 'Não foi possível remover o rascunho salvo.' })
+              if (remote) chatWrites = chatWrites.then(() => remote.remove(chat.id)).catch(() => {})
             }
           }
           else activeId.value = ''
@@ -726,6 +859,7 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     void syncSession().then(() => { if (!signedIn.value && !models.value.length) void refreshModels() })
     window.addEventListener('aito:wallet-updated', onWalletUpdated)
     window.addEventListener('storage', accountChange)
+    window.addEventListener('online', retryChatSync)
     window.addEventListener('aito:session-expired', accountChange)
     window.addEventListener('aito:session-changed', accountChange)
     document.addEventListener('visibilitychange', onVisible)
@@ -734,10 +868,11 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
 
   onBeforeUnmount(() => {
     mounted = false
-    resetSession()
+    resetSession({ finishWrites: true })
     clearInterval(expirationTimer)
     window.removeEventListener('aito:wallet-updated', onWalletUpdated)
     window.removeEventListener('storage', accountChange)
+    window.removeEventListener('online', retryChatSync)
     window.removeEventListener('aito:session-expired', accountChange)
     window.removeEventListener('aito:session-changed', accountChange)
     document.removeEventListener('visibilitychange', onVisible)
@@ -748,5 +883,5 @@ export function useAitoIA({ chatHistory = true, allowAdmin = false, preferredMod
     draft, studioGuideDraft, attachments, chats, activeId, active, chatLimitReached, chatLimitMessage, request, pending, history, historyLoading, historyTotal,
     historyOffset, historyLimit, walletLoading, checkoutBusy, paymentBusy, paymentNotice, chatList, storageError,
     loadingConversation, hasInput, imageQuote, quoteImage: processImage, confirmImage, changeImageModel, syncSession, refreshStatus, refreshModels, selectChat, renameChat, removeChat,
-    freshReelId, updateReel, trackVideoInChat, exportChats, addFiles, send, stop, selectWallet, loadHistory, checkout, checkPayment }
+    freshReelId, updateReel, trackVideoInChat, saveChatVideo, saveChatVideoForJob, renewChat, exportChats, addFiles, send, stop, selectWallet, loadHistory, checkout, checkPayment }
 }

@@ -28,10 +28,12 @@ export function useAitoStudioProjects({
     records.value = [project, ...records.value.filter(item => item.id !== project.id)]
   }
 
-  function flush({ retryLocal = false } = {}) {
+  function flush({ retryLocal = false, waitForCloud = false } = {}) {
     clearTimeout(timer)
     const retry = retryLocal && failedLocalWrite?.store === store && failedLocalWrite?.id === activeId.value
-    if ((!dirty && !retry) || !store || !activeId.value || loading.value || expiredActive) return writes
+    if ((!dirty && !retry) || !store || !activeId.value || loading.value || expiredActive) {
+      return waitForCloud ? Promise.all([writes, cloudWrites]) : writes
+    }
     dirty = false
     const target = store
     const owner = storeOwner
@@ -40,13 +42,14 @@ export function useAitoStudioProjects({
     if (!previous || previous.expiresAt <= Date.now()) return writes
     const data = snapshot()
     const project = { ...data, id, createdAt: previous.createdAt, updatedAt: Date.now(), expiresAt: previous.expiresAt,
-      title: data.title?.trim() || defaultName, cloudSaved: previous.cloudSaved }
+      title: data.title?.trim() || defaultName, cloudSaved: previous.cloudSaved, cloudUpdatedAt: previous.cloudUpdatedAt,
+      cloudDirty: Boolean(cloud) }
     remember(project)
     const remote = cloud
     writes = writes.then(async () => {
       try {
         const saved = await target.save(project)
-        onPersisted?.(saved, owner)
+        if (!remote) onPersisted?.(saved, owner)
         if (store === target) {
           if (failedLocalWrite?.id === id) failedLocalWrite = undefined
           storageError.value = ''
@@ -68,12 +71,18 @@ export function useAitoStudioProjects({
         cloudProjects.add(project.id)
         if (activeId.value === project.id) cloudState.value = 'saved'
         records.value = records.value.map(item => item.id === project.id ? { ...item, cloudSaved: true,
-          expiresAt: saved.expiresAt } : item)
-      } catch {
-        if (cloud === remote && activeId.value === project.id) cloudState.value = 'local'
+          cloudDirty: item.updatedAt !== project.updatedAt, cloudUpdatedAt: saved.cloudUpdatedAt, expiresAt: saved.expiresAt } : item)
+        if (records.value.find(item => item.id === project.id)?.updatedAt === project.updatedAt) {
+          await target.save({ ...project, cloudSaved: true, cloudDirty: false, cloudUpdatedAt: saved.cloudUpdatedAt, expiresAt: saved.expiresAt })
+        }
+      } catch (cause) {
+        if (cloud === remote && activeId.value === project.id) {
+          cloudState.value = 'local'
+          if (cause.response?.status === 409) storageError.value = cause.response.data?.message || 'A cópia em nuvem foi alterada.'
+        }
       }
     })
-    return writes
+    return waitForCloud ? Promise.all([writes, cloudWrites]) : writes
   }
 
   watch(fields, () => {
@@ -143,6 +152,7 @@ export function useAitoStudioProjects({
           const saved = await remote.save(project)
           if (store !== target) return
           project.cloudSaved = true
+          project.cloudUpdatedAt = saved.cloudUpdatedAt
           project.expiresAt = saved.expiresAt
           cloudProjects.add(id)
         } catch (cause) {
@@ -242,7 +252,7 @@ export function useAitoStudioProjects({
         if (store !== target) return
         if (current.cloudOnly) renewed = saved
         else {
-          renewed = renewStudioMedia(current, saved.expiresAt)
+          renewed = { ...renewStudioMedia(current, saved.expiresAt), cloudUpdatedAt: saved.cloudUpdatedAt }
           await target.save(renewed).catch(cause => {
             if (cause.code !== 'AITOIA_RECORD_LIMIT') throw cause
           })
@@ -305,22 +315,44 @@ export function useAitoStudioProjects({
       const deleted = new Set(uploaded?.deletedIds)
       await Promise.all(local.filter(item => deleted.has(item.id)).map(item => target.remove(item.id))).catch(() => {})
       if (store !== target) return
-      const savedById = new Map(local.filter(item => !deleted.has(item.id)).map(item => [item.id, item]))
+      const savedById = new Map(local.filter(item => !deleted.has(item.id)).map(item => [
+        item.id, renewStudioMedia(item, Math.max(item.expiresAt, item.createdAt + AITOIA_RETENTION_MS)),
+      ]))
       for (const item of uploaded?.items || []) {
         cloudProjects.add(item.id)
         const duplicate = savedById.get(item.id)
-        if (!duplicate || item.updatedAt > duplicate.updatedAt + 2000) savedById.set(item.id, item)
-        else savedById.set(item.id, { ...renewStudioMedia(duplicate, item.expiresAt), cloudSaved: true })
+        if (duplicate?.cloudDirty) savedById.set(item.id, { ...renewStudioMedia(duplicate, item.expiresAt), cloudSaved: true })
+        else if (!duplicate || item.cloudUpdatedAt > (duplicate.cloudUpdatedAt ?? duplicate.updatedAt)) savedById.set(item.id, item)
+        else savedById.set(item.id, { ...renewStudioMedia(duplicate, item.expiresAt), cloudSaved: true, cloudUpdatedAt: item.cloudUpdatedAt })
       }
       const saved = [...savedById.values()].filter(item => item.expiresAt > Date.now()).sort((a, b) => b.updatedAt - a.updatedAt)
       cloudState.value = uploaded === null ? 'local' : 'saved'
       records.value = saved
-      saved.forEach(project => onPersisted?.(project, id))
+      if (!remote) saved.forEach(project => onPersisted?.(project, id))
       if (saved.length) {
         await loadProject(saved[0])
-        if (uploaded && uploaded.items.length < AITOIA_STUDIO_LIMIT && !saved[0].cloudSaved && store === target && activeId.value === saved[0].id) {
-          dirty = true
-          flush()
+        if (uploaded && store === target) {
+          const pending = saved.filter(item => item.cloudDirty && item.cloudSaved)
+            .concat(saved.filter(item => !item.cloudSaved).slice(0, Math.max(0, AITOIA_STUDIO_LIMIT - uploaded.items.length)))
+          for (const project of pending) {
+            cloudWrites = cloudWrites.then(async () => {
+              if (cloud !== remote || records.value.find(item => item.id === project.id) !== project) return
+              try {
+                const synced = await remote.save(project)
+                onPersisted?.(synced, id)
+                if (cloud !== remote) return
+                cloudProjects.add(project.id)
+                const updated = { ...project, cloudSaved: true, cloudDirty: false, cloudUpdatedAt: synced.cloudUpdatedAt, expiresAt: synced.expiresAt }
+                if (records.value.includes(project)) { remember(updated); await target.save(updated) }
+                if (activeId.value === project.id) cloudState.value = 'saved'
+              } catch (cause) {
+                if (cloud === remote && activeId.value === project.id) {
+                  cloudState.value = 'local'
+                  if (cause.response?.status === 409) storageError.value = cause.response.data?.message || 'A cópia em nuvem foi alterada.'
+                }
+              }
+            })
+          }
         }
       }
       else await create({ reset: Boolean(previous) })
@@ -332,9 +364,18 @@ export function useAitoStudioProjects({
     }
   }, { immediate: true })
 
-  onMounted(() => window.addEventListener('pagehide', flush))
+  function retryCloud() {
+    if (!cloud || cloudState.value !== 'local' || loading.value || expiredActive) return
+    dirty = true
+    void flush()
+  }
+  onMounted(() => {
+    window.addEventListener('pagehide', flush)
+    window.addEventListener('online', retryCloud)
+  })
   onBeforeUnmount(() => {
     window.removeEventListener('pagehide', flush)
+    window.removeEventListener('online', retryCloud)
     flush()
     operation?.abort()
     const oldStore = store

@@ -145,7 +145,6 @@ const authMode = ref('login')
 const walletOpen = ref(false)
 let operation
 let previewRequest
-let kitEpoch = 0
 
 const formats = computed(() => {
   if (!catalog.value?.formats?.length) return marketingFormats
@@ -217,6 +216,9 @@ const componentSourceReady = computed(() => !componentSources.value.length || co
 const locked = computed(() => busy.value || toolsBusy.value || uploading.value || promptBusy.value || quoting.value || !!promptQuote.value)
 const output = computed(() => images.value.find(image => image.id === imageId.value) || null)
 const previewFormat = computed(() => output.value?.format || format.value)
+const generatedImages = computed(() => images.value.filter(item =>
+  item.generated || (item.format?.id !== 'recorte' &&
+    (Object.hasOwn(item, 'billed') || /^[a-f\d-]{36}-\d+$/i.test(item.id)))))
 
 const workInProgress = computed(() => busy.value || toolsBusy.value || promptBusy.value || quoting.value)
 useAitoWorkGuard(workInProgress, () => { blockedExit.value = true })
@@ -286,9 +288,10 @@ async function prepareComponentMedia(file) {
 }
 function clearProjectMedia() { [...images.value, ...references.value, ...projectKit.value].forEach(disposeAsset) }
 function resetKit() { kit.value.forEach(disposeAsset); kit.value = [] }
-watch(accountId, async (id, previous) => {
-  const epoch = ++kitEpoch
-  kitLoading.value = Boolean(id)
+let kitEpoch = 0
+watch(accountId, (id, previous) => {
+  kitEpoch++
+  kitLoading.value = false
   resetKit()
   kitError.value = ''
   if (previous) {
@@ -297,24 +300,29 @@ watch(accountId, async (id, previous) => {
     promptQuote.value = null
     componentDialog.value = false
   }
-  if (!id) return
-  try {
-    const saved = await accessMarketingKit(id, 'read')
-    if (epoch === kitEpoch) kit.value = (saved || []).map(componentAsset)
-  } catch {
-    if (epoch === kitEpoch) kitError.value = 'Não foi possível abrir os componentes salvos neste navegador.'
-  } finally { if (epoch === kitEpoch) kitLoading.value = false }
 })
 
 const stripUrl = ({ url: _url, previews: _previews, ...asset }) => asset
 const project = useAitoStudioProjects({
   studio: 'marketing', accountId, localOnly: adminMode, busy: locked, defaultName: 'Projeto de marketing',
-  watch: [customTypes, projectTitle, formatId, prompt, references, selectedKit, projectKit, palette, images, imageId, preferredImageModel, modelResolution, imageQuantity, pendingImageJob],
+  watch: [customTypes, projectTitle, formatId, prompt, references, selectedKit, projectKit, kit, palette, images, imageId, preferredImageModel, modelResolution, imageQuantity, pendingImageJob],
   snapshot: () => ({ customTypes: [...customTypes.value], title: projectTitle.value, formatId: formatId.value, prompt: prompt.value,
-    references: references.value.map(stripUrl), selectedKit: [...selectedKit.value], projectKit: projectKit.value.map(stripUrl), palette: [...palette.value],
+    references: references.value.map(stripUrl), selectedKit: [...selectedKit.value], projectKit: projectKit.value.map(stripUrl),
+    brandKit: kit.value.map(stripUrl), palette: [...palette.value],
     images: images.value.map(stripUrl), imageId: imageId.value, imageModelId: preferredImageModel.value, modelResolution: modelResolution.value,
     imageQuantity: imageQuantity.value, pendingImageJob: pendingImageJob.value }),
-  restore(saved) {
+  async restore(saved, signal) {
+    const migrateKit = saved && !Array.isArray(saved.brandKit) && accountId.value
+    let savedKit = saved?.brandKit || []
+    if (migrateKit) {
+      kitLoading.value = true
+      try { savedKit = await accessMarketingKit(accountId.value, 'read') || [] }
+      catch { kitError.value = 'Não foi possível importar os componentes salvos neste navegador.' }
+      finally { if (!signal.aborted) kitLoading.value = false }
+    }
+    signal.throwIfAborted()
+    resetKit()
+    kit.value = savedKit.map(componentAsset)
     clearProjectMedia()
     groupName.value = newType.value = ''
     customTypes.value = marketingCustomTypes(saved?.customTypes)
@@ -325,14 +333,15 @@ const project = useAitoStudioProjects({
     imageQuantity.value = saved?.imageQuantity || 1
     pendingImageJob.value = /^[a-f\d-]{36}$/i.test(saved?.pendingImageJob?.requestId || '') ? saved.pendingImageJob : null
     prompt.value = saved?.prompt || ''
-    references.value = (saved?.references || []).map(localAsset)
+    references.value = (saved?.references || []).filter(item => item?.blob instanceof Blob).map(localAsset)
     selectedKit.value = saved?.selectedKit || []
     projectKit.value = (saved?.projectKit || []).map(componentAsset)
     paletteDialog.value = false
     palette.value = Array.isArray(saved?.palette) ? saved.palette.filter(isPaletteColor).slice(0, maxPaletteColors.value) : []
-    images.value = (saved?.images || []).map(localAsset)
+    images.value = (saved?.images || []).filter(item => item?.blob instanceof Blob).map(localAsset)
     imageId.value = saved?.imageId || images.value[0]?.id || ''
     error.value = ''
+    return Boolean(migrateKit && savedKit.length)
   },
 })
 const { projects, activeId: projectId, loading: projectLoading, storageError, cloudState, createProject, openProject,
@@ -514,17 +523,16 @@ function selectMentionedComponents(ids) {
 }
 
 async function saveKit(next) {
-  const id = accountId.value
-  if (!id) return false
+  if (!accountId.value || !projectId.value || projectLoading.value) return false
   kitBusy.value = true
   kitError.value = ''
   try {
-    await accessMarketingKit(id, 'write', next.map(stripUrl))
-    if (accountId.value !== id) return false
     kit.value = next
+    await saveProject()
+    if (storageError.value) throw Error(storageError.value)
     return true
   } catch {
-    if (accountId.value === id) kitError.value = 'O navegador não conseguiu salvar seus componentes. Verifique o espaço e as permissões locais.'
+    kitError.value = 'Não foi possível salvar os componentes do projeto.'
     return false
   } finally { kitBusy.value = false }
 }
@@ -604,7 +612,7 @@ async function addComponent() {
     if (isProjectComponent || (previous && projectKit.value.includes(previous))) {
       projectKit.value = previous ? projectKit.value.map(entry => entry.id === item.id ? item : entry) : [...projectKit.value, item]
       await nextTick()
-      await saveProject()
+      await saveProject({ waitForCloud: true })
       if (id !== accountId.value || project !== projectId.value) { disposeAsset(previous); return }
       saved = !storageError.value
       if (!saved) {
@@ -742,7 +750,7 @@ async function generate() {
     if (confirmed.imageReferenceTokens) {
       const { requestId, ...body } = confirmed
       pendingImageJob.value = { requestId, format: { ...imageFormat }, label: confirmed.prompt.replace(/\s+/g, ' ').slice(0, 60), submittedAt: Date.now() }
-      await saveProject()
+      await saveProject({ waitForCloud: true })
       if (storageError.value) { pendingImageJob.value = null; throw Error(storageError.value) }
       await access.post('/aitoia/marketing/generations', studioPromptRequest(body), { signal: controller.signal, headers: { 'X-Aito-Request-Id': requestId } })
       return
@@ -759,9 +767,9 @@ async function generate() {
     const id = crypto.randomUUID()
     const label = confirmed.prompt.replace(/\s+/g, ' ').slice(0, 60)
     if (!projectTitle.value || projectTitle.value === 'Projeto de marketing') projectTitle.value = label
-    images.value = [localAsset({ id, blob, label, format: { ...imageFormat }, billed: data.data.billedUsdCents }), ...images.value]
+    images.value = [localAsset({ id, blob, label, format: { ...imageFormat }, generated: true, billed: data.data.billedUsdCents }), ...images.value]
     imageId.value = id
-    await saveProject()
+    await saveProject({ waitForCloud: true })
   } catch (cause) {
     const statusCode = cause.response?.status
     if (pendingImageJob.value?.requestId === confirmed.requestId && statusCode >= 400 && statusCode < 500 && ![408, 429].includes(statusCode)) pendingImageJob.value = null
@@ -809,7 +817,7 @@ watch([pendingImageJob, projectLoading, projectId, accountId, busy, jobCheck], (
           const response = await access.get(endpoint + '/images/' + index, { signal, responseType: 'blob' })
           const blob = await exportMarketingImage(response.data, job.format)
           if (!current()) return
-          batch.push({ id, blob, format: job.format, label: result.imageCount > 1 ? job.label + ' · ' + (index + 1) : job.label,
+          batch.push({ id, blob, format: job.format, generated: true, label: result.imageCount > 1 ? job.label + ' · ' + (index + 1) : job.label,
             ...(index === 0 && { billed: result.billedUsdCents }) })
         }
         if (!current()) return
@@ -817,7 +825,7 @@ watch([pendingImageJob, projectLoading, projectId, accountId, busy, jobCheck], (
         if (batch.length) imageId.value = batch[0].id
         if (!projectTitle.value || projectTitle.value === 'Projeto de marketing') projectTitle.value = job.label
         pendingImageJob.value = null
-        await saveProject()
+        await saveProject({ waitForCloud: true })
         await wallet.refreshStatus({ silent: true })
         return
       }
@@ -1074,15 +1082,15 @@ onBeforeUnmount(() => {
             <div v-if="output" class="marketing__result"><img :src="output.url" :alt="`Imagem gerada em formato ${output.format.label}`" /></div>
             <div v-else class="marketing__canvas"><div :style="{ '--preview-ratio': format.width / format.height, aspectRatio: format.width / format.height }"><q-spinner v-if="busy || pendingImageJob" size="34px" /><q-icon v-else name="mdi-image-outline" size="36px" /><span>{{ busy || pendingImageJob ? 'Preparando sua imagem' : format.label }}</span></div></div>
             <button v-if="output" type="button" class="marketing__secondary" @click="downloadAitoIAFile(output.blob, `aitoia-${output.format.id}.png`)"><q-icon name="mdi-download" /> Baixar PNG</button>
-            <section v-if="images.length" aria-label="Imagens do projeto">
-              <div class="marketing__section-title"><h2>Imagens do projeto</h2><span>{{ images.length }}</span></div>
-              <ul class="marketing__references marketing__gallery">
-                <li v-for="image in images" :key="image.id">
-                  <button type="button" :aria-pressed="imageId === image.id" :title="image.label" :disabled="locked" @click="imageId = image.id"><img :src="image.url" :alt="image.label" /></button>
+            <q-expansion-item label="Imagens Geradas" icon="mdi-image-multiple-outline" class="marketing__generated">
+              <ul v-if="generatedImages.length" class="marketing__references marketing__gallery">
+                <li v-for="image in generatedImages" :key="image.id">
+                  <button type="button" :aria-pressed="imageId === image.id" :title="image.label" :disabled="locked" @click="imageId = image.id"><img :src="image.url" :alt="image.label" loading="lazy" /></button>
                   <button type="button" :disabled="locked" :aria-label="`Excluir imagem ${image.label}`" @click="removeImage(image)"><q-icon name="mdi-delete-outline" /></button>
                 </li>
               </ul>
-            </section>
+              <p v-else class="marketing__notice">As imagens geradas neste projeto aparecerão aqui.</p>
+            </q-expansion-item>
             </div>
           </div>
           </component>

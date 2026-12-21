@@ -10,7 +10,7 @@ import {
   exportAitoIAZip,
 } from '../src/services/aitoiaLocal.js'
 
-test('active limits preserve existing records, and project renewal adds seven days only in the renewal window', async () => {
+test('active limits preserve existing records, and project renewal adds thirty days only in the renewal window', async () => {
   let now = Date.UTC(2026, 10, 12)
   const base = { indexedDB: null, now: () => now }
   const chat = createAitoIALocalStore('limit-chat', { ...base, maxRecords: AITOIA_CHAT_LIMIT })
@@ -26,13 +26,13 @@ test('active limits preserve existing records, and project renewal adds seven da
     const expiry = now + AITOIA_RETENTION_MS
     const file = new Blob(['media'])
     await studio.save({ id: '0', expiresAt: expiry, clips: [{ file, expiresAt: expiry }] })
-    await assert.rejects(studio.renew('0', expiry), /três dias/)
+    await assert.rejects(studio.renew('0', expiry), /sete dias/)
     now = expiry - STUDIO_RENEWAL_WINDOW_MS
-    await assert.rejects(chat.renew('0', expiry), /três dias/)
+    await assert.rejects(chat.renew('0', expiry), /sete dias/)
     const renewed = await studio.renew('0', expiry)
     assert.equal(renewed.expiresAt, expiry + AITOIA_RETENTION_MS)
     assert.equal(renewed.clips[0].expiresAt, renewed.expiresAt)
-    await assert.rejects(studio.renew('0', expiry), /três dias/)
+    await assert.rejects(studio.renew('0', expiry), /sete dias/)
     now = expiry + 1
     assert.deepEqual((await studio.list()).map(row => row.id), ['0'])
     assert.equal((await chat.list()).length, 0)
@@ -44,7 +44,7 @@ test('active limits preserve existing records, and project renewal adds seven da
   }
 })
 
-test('local chats isolate accounts and expire seven days after creation even when edited', async () => {
+test('local chats isolate accounts and expire thirty days after creation even when edited', async () => {
   let now = Date.UTC(2026, 10, 12)
   const start = now
   const options = { indexedDB: null, now: () => now }

@@ -551,14 +551,16 @@ const referenceCapabilities = computed(() => {
 })
 const componentReferenceRows = computed(() => resolveStudioReferences(mentionedComponents.value,
   componentRoles.value[generationMode.value], referenceCapabilities.value, {
-    base: reference.value, voice: voiceReference.value,
+    base: generationMode.value === 'text' ? null : reference.value,
+    voice: generationMode.value === 'text' ? null : voiceReference.value,
     start: sourceFrames.value[0] || transitionClips.value[0], end: sourceFrames.value[1] || transitionClips.value[1],
   }))
 const componentMedia = computed(() => studioReferenceMedia(componentReferenceRows.value))
-const videoBase = computed(() => componentMedia.value.base || reference.value)
-const audioBase = computed(() => componentMedia.value.voice || voiceReference.value)
+const videoBase = computed(() => componentMedia.value.base || (generationMode.value === 'text' ? null : reference.value))
+const audioBase = computed(() => componentMedia.value.voice || (generationMode.value === 'text' ? null : voiceReference.value))
 const componentVisuals = computed(() => componentMedia.value.visuals)
-const visualReferenceCount = computed(() => referenceImages.value.length + componentVisuals.value.length)
+const manualImageReferences = computed(() => generationMode.value === 'text' ? [] : referenceImages.value)
+const visualReferenceCount = computed(() => manualImageReferences.value.length + componentVisuals.value.length)
 const startReference = computed(() => componentMedia.value.start || sourceFrames.value[0] || (transitionMode.value ? transitionClips.value[0] : null))
 const endReference = computed(() => componentMedia.value.end || sourceFrames.value[1] || transitionClips.value[1])
 
@@ -613,10 +615,12 @@ function openReferenceComponentMenu() {
 
 function compatibleModels(mode) {
   const frames = mode === 'transition' ? 2 : mode === 'continuation' ? 1 : 0
+  const base = mode === 'text' ? componentMedia.value.base : videoBase.value
+  const voice = mode === 'text' ? componentMedia.value.voice : audioBase.value
   const filters = { mode,
-    hasVideo: !frames && Boolean(videoBase.value),
-    imageCount: frames + visualReferenceCount.value,
-    hasAudio: !frames && Boolean(audioBase.value),
+    hasVideo: !frames && Boolean(base),
+    imageCount: frames + componentVisuals.value.length + (mode === 'text' ? 0 : referenceImages.value.length),
+    hasAudio: !frames && Boolean(voice),
     maxSeconds: frames || scriptTarget.value ? studioAiSeconds.at(-1) : maxClipSeconds.value }
   return mode === 'ugc-creator'
     ? ugcVideoModels(options.value, { ...filters, requiresVoice: ugcWantsSpeech.value || filters.hasAudio })
@@ -704,7 +708,7 @@ const fullscreenModelCards = computed(() => sortVideoModelsByPrice(clipModels.va
 const durationSuggestions = computed(() => {
   const issue = sourceDurationIssue.value
   if (!issue || issue.file !== videoBase.value?.file || issue.modelId !== selectedConfig.value?.id || error.value !== issue.message) return []
-  const imageCount = referenceImages.value.length + componentVisuals.value.length
+  const imageCount = visualReferenceCount.value
   const acceptsSource = (model, limit) => {
     const range = videoSourceRange(model, limit)
     return range && issue.seconds >= range.min && issue.seconds <= range.max
@@ -1330,6 +1334,7 @@ function useRemakeGiphy({ file }) {
   }
 }
 function gifReferenceSlot(hasMovie) {
+  if (generationMode.value === 'text') return null
   if (transitionMode.value && (!startReference.value || !endReference.value)) {
     const index = startReference.value ? 1 : 0
     return hasMovie && index !== -1 ? { type: 'transition', index } : null
@@ -1339,11 +1344,7 @@ function gifReferenceSlot(hasMovie) {
   if (hasMovie && !needsFrames.value && supportsVideoReference.value && !hasVideo) return { type: 'video' }
   const imageCount = visualReferenceCount.value
   if (imageCount < maxImageReferences.value) return { type: 'image' }
-  if (generationMode.value !== 'text') return null
-  const candidates = studioVideoModels(options.value, { mode: 'reference', hasVideo,
-    imageCount: imageCount + 1, hasAudio: Boolean(audioBase.value), maxSeconds: maxClipSeconds.value })
-  const model = candidates.find(item => item.familyId === selectedConfig.value?.familyId) || candidates[0]
-  return model ? { type: 'image', model } : null
+  return null
 }
 async function useGiphyReference({ file }) {
   if (!mayEdit.value || busy.value || preparingGif.value || !signedIn.value || !activeId.value) return
@@ -1377,11 +1378,6 @@ async function useGiphyReference({ file }) {
       if (!current()) return
       const available = gifReferenceSlot(false)
       if (!available) throw Error('O limite de imagens de referência foi atingido.')
-      if (available.model) {
-        // Switching a text-only model to its reference mode keeps the selected scene and script.
-        generationMode.value = 'reference'
-        referenceModelId.value = available.model.id
-      }
       chooseReferenceImages([frame])
     } else if (slot.type === 'transition') setTransitionClip(slot.index, file)
     else chooseReference(file)
@@ -1650,9 +1646,9 @@ async function useComponent(item, variation = false) {
   if (sample && textModels.value.some(model => model.id === 'seedance-2.5')) {
     changeGenerationMode('text')
     videoModel.value = 'seedance-2.5'
-    if (sample.id !== item.id) voiceReferenceId.value = sample.id
   }
   prompt.value = `Crie uma variação de @${item.title}: ${item.prompt || item.title}`.slice(0, 20000)
+  if (sample && sample.id !== item.id && generationMode.value === 'text') addComposerComponent(sample.id)
   componentOpen.value = false
   createForScene()
 }
@@ -1688,13 +1684,14 @@ async function applyDraft(fresh = false) {
     generationMode.value = 'text'
     const files = (incoming.attachments || []).map(asset => new File([asset.blob], asset.name, { type: asset.mime }))
     const firstVideo = files.find(file => file.type === 'video/mp4')
-    if (firstVideo) chooseReference(firstVideo)
-    const images = files.filter(file => file.type.startsWith('image/'))
-    if (images.length) {
-      referenceImages.value.forEach(image => URL.revokeObjectURL(image.url))
-      referenceImages.value = images.filter(file => { try { checkImageReference(file); return true } catch { return false } })
-        .slice(0, 6).map(file => ({ file, url: URL.createObjectURL(file) }))
-    }
+    const images = files.filter(file => {
+      try { return Boolean(checkImageReference(file)) } catch { return false }
+    }).slice(0, 6)
+    const references = [...(firstVideo ? [firstVideo] : []), ...images].slice(0, 200 - projectComponents.value.length)
+      .map(file => normalizeComponent({ id: crypto.randomUUID(), file, type: file.type.startsWith('video/') ? 'Cenas' : 'Cenários',
+        title: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Referência do chat' }))
+    projectComponents.value = [...projectComponents.value, ...references]
+    references.forEach(item => addComposerComponent(item.id))
     notice.value = 'Rascunho do chat carregado. Confira o prompt e as referências.'
   }
   await saveProject()
@@ -2511,8 +2508,7 @@ function localClip(clip) {
 
 function disposeClip(clip) { if (clip.file) URL.revokeObjectURL(clip.url) }
 function retainedClipExpiry(clip) {
-  const generationId = clip?.sourceClipId || clip?.id
-  if (isVideoGenerationId(generationId) && activeProject.value) return activeProject.value.expiresAt
+  if (clip?.file && activeProject.value) return activeProject.value.expiresAt
   return clip?.expiresAt || null
 }
 function storeClip(asset, { reveal = false } = {}) {
@@ -2693,7 +2689,7 @@ function improveCodeScene({ title, subtitle }) {
 
 async function saveRemakeResult(asset) {
   storeClip(asset)
-  await saveProject()
+  await saveProject({ waitForCloud: true })
   if (storageError.value) throw new Error('A cena está disponível. Baixe uma cópia enquanto o projeto não pode ser salvo.')
 }
 function addClipComponent(asset, direction = '') {
@@ -2848,7 +2844,7 @@ async function readJob(job, signal, { get, post, current: stillOwner } = wallet.
     try { applied = await applyGeneratedScriptScene(job.scriptTarget, asset, signal) }
     catch { signal.throwIfAborted() }
   }
-  await saveProject()
+  await saveProject({ waitForCloud: true })
   signal.throwIfAborted()
   if (!stillOwner() || projectId !== activeId.value) return
   if (storageError.value) throw new Error('O clipe está disponível. Confira o armazenamento para salvar o projeto ou baixe uma cópia.')
@@ -2946,8 +2942,9 @@ async function submitStudioJob(quote, placement, { post, current }, signal) {
   const job = { ...placement, requestId, status: 'submitting', submittedAt: Date.now() }
   setJob(job)
   keepJob(job)
-  void saveProject()
   try {
+    await saveProject({ waitForCloud: true })
+    signal.throwIfAborted()
     const { data } = await post('/aitoia/video/studio/generations', studioPromptRequest({ ...body, quoteToken, projectId,
       sceneId: placement.scriptTarget?.sceneId || placement.scriptTarget?.id || placement.afterSceneId || undefined }),
     { headers: { 'X-Aito-Request-Id': requestId }, signal })
@@ -3350,6 +3347,7 @@ async function receiveGptVideo(receipt, signal, access, requestId, project) {
   if (!(data instanceof Blob) || !data.size || data.type.split(';')[0] !== type) throw Error('A geração retornou um arquivo inválido.')
   const file = new File([data], `gpt-video.${receipt.format === 'gif' ? 'gif' : 'mp4'}`, { type })
   gptVideoResult.value = { requestId, file, url: URL.createObjectURL(file), billed: receipt.billedUsdCents, isGif: type === 'image/gif' }
+  await persistGptVideo(gptVideoResult.value, signal)
 }
 async function checkGptVideo() {
   const attempt = gptVideoAttempt.value
@@ -3393,7 +3391,7 @@ async function makeGptVideo() {
     gptVideoQuote.value = null
     gptVideoResult.value = null
     gptVideoAttempt.value = { requestId, status: 'submitted', submittedAt: Date.now() }
-    await saveProject()
+    await saveProject({ waitForCloud: true })
     signal.throwIfAborted()
     try {
       const { data } = await access.post(`${gptVideoPath}/generations`,
@@ -3411,24 +3409,27 @@ async function makeGptVideo() {
 async function saveGptVideo() {
   const result = gptVideoResult.value
   if (!result || !mayEdit.value || gptVideoSaved.value || busy.value) return
+  await run('media', signal => persistGptVideo(result, signal))
+}
+async function persistGptVideo(result, signal) {
+  if (gptVideoSaved.value) return
   if (projectComponents.value.length >= 200 || (!result.isGif && clipLibrary.value.length >= 200)) {
     error.value = 'Remova uma cena ou componente antes de salvar outra animação.'
     return
   }
   const project = activeId.value
-  await run('media', async signal => {
-    let poster
-    if (!result.isGif) {
-      const [frame] = await sampleLocalVideoFrames(result.file, signal, { fractions: [0.001], maxSide: 240, jpegQuality: .72 }).catch(() => [])
-      poster = frame?.url
-    }
-    if (signal.aborted || project !== activeId.value) return
-    const asset = { id: result.requestId, file: result.file, title: result.isGif ? 'Animação Astra · GIF' : 'Animação Astra · MP4',
-      kind: 'code', poster, expiresAt: activeProject.value?.expiresAt }
-    if (!result.isGif) storeClip(asset)
-    await saveClipComponent(asset)
-    if (storageError.value) throw Error(storageError.value)
-  })
+  let poster
+  if (!result.isGif) {
+    const [frame] = await sampleLocalVideoFrames(result.file, signal, { fractions: [0.001], maxSide: 240, jpegQuality: .72 }).catch(() => [])
+    poster = frame?.url
+  }
+  if (signal.aborted || project !== activeId.value) return
+  const asset = { id: result.requestId, file: result.file, title: result.isGif ? 'Animação Astra · GIF' : 'Animação Astra · MP4',
+    kind: 'code', poster, expiresAt: activeProject.value?.expiresAt }
+  if (!result.isGif) storeClip(asset)
+  await saveClipComponent(asset)
+  await saveProject({ waitForCloud: true })
+  if (storageError.value) throw Error(storageError.value)
 }
 async function uploadVideoReference(post, file, contentType, put, signal, selectedWallet) {
   const { data } = await post('/aitoia/video/references', { contentType, sizeBytes: file.size, walletId: selectedWallet }, { signal })
@@ -3478,7 +3479,7 @@ async function quoteVideo() {
     const audio = voiceSource ? await normalizeVoiceReference(voiceSource.file) : null
     const audioReferenceToken = audio && await upload(audio, 'audio/wav', putVoiceReference)
     if (audio && voiceSource.componentId) bindings.push({ componentId: voiceSource.componentId, reference: '@audio1' })
-    const extras = referenceImages.value.map(item => ({ file: item.file }))
+    const extras = manualImageReferences.value.map(item => ({ file: item.file }))
     for (const entry of componentVisuals.value) {
       extras.push({ ...entry, file: await visualComponentFile(entry.file, { post: access.post, signal }) })
     }
@@ -3881,12 +3882,14 @@ async function restoreProject(project, signal) {
     if (videoCatalog.some(model => model.id === project.videoModel)) videoModel.value = project.videoModel
     referenceModelId.value = project.referenceModelId || ''
     reference.value = project.reference ? { file: project.reference, url: URL.createObjectURL(project.reference) } : null
-    referenceImages.value = (project.referenceImages || []).map(file => ({ file, url: URL.createObjectURL(file) }))
+    referenceImages.value = (project.referenceImages || []).filter(file => file instanceof Blob)
+      .map(file => ({ file, url: URL.createObjectURL(file) }))
     transitionClips.value = [0, 1].map(index => {
       const file = project.transitionClips?.[index]
       return file ? { file, url: URL.createObjectURL(file) } : null
     })
-    sourceFrames.value = (project.sourceFrames || []).map(file => ({ file, url: URL.createObjectURL(file) }))
+    sourceFrames.value = (project.sourceFrames || []).filter(file => file instanceof Blob)
+      .map(file => ({ file, url: URL.createObjectURL(file) }))
     insertionAfter.value = project.insertionAfter || null
     if (project.componentTypes?.length) {
       componentTypes.value = [...new Set([...builtInComponentTypes, ...project.componentTypes.map(canonicalComponentType)])].slice(0, 22)
@@ -3898,6 +3901,12 @@ async function restoreProject(project, signal) {
       return normalizeComponent({ ...item, type: canonicalComponentType(item.type), files, file: files[0] || null,
         ...(attribution?.id && { attribution, linkedGiphyLoaded: Boolean(linked) }) })
     })
+    const animationId = gptVideoAttempt.value?.requestId
+    const savedAnimation = animationId && projectComponents.value.find(item => item.sourceClipId === animationId && item.file instanceof Blob)
+    if (savedAnimation) {
+      const file = savedAnimation.file
+      gptVideoResult.value = { requestId: savedAnimation.sourceClipId, file, url: URL.createObjectURL(file), isGif: file.type === 'image/gif' }
+    }
     promptComponentIds.value = project.promptComponentIds || []
     componentRoles.value = normalizeStudioReferenceRoles(project.componentRoles)
     masterComponentIds.value = project.masterComponentIds || []
@@ -3954,7 +3963,7 @@ function createForScene(keepScriptTarget = false) {
 function pasteStudioMedia(event) {
   if (tab.value === 'ferramentas') return
   if (tab.value !== 'ai') return pasteMedia(event)
-  if (remakeMode.value || storyboardMode.value || (transitionMode.value && !sourceFrames.value.length)) return
+  if (generationMode.value === 'text' || remakeMode.value || storyboardMode.value || (transitionMode.value && !sourceFrames.value.length)) return
   const images = Array.from(event.clipboardData?.files || []).filter(item => item.type.startsWith('image/'))
   if (images.length) { event.preventDefault(); chooseReferenceImages(images) }
 }
@@ -4453,7 +4462,7 @@ onBeforeUnmount(() => {
           <q-linear-progress v-if="busy === 'render'" rounded :value="progress" :color="isDark ? 'grey-4' : 'teal-8'" aria-label="Progresso de exportação" />
           <p v-else-if="!canRecord" class="video-studio__hint">A exportação de vídeo depende do suporte do navegador.</p>
           <video v-if="recording" class="video-studio__rendered" :src="recording.url" controls playsinline preload="metadata" aria-label="Vídeo exportado" />
-          <p v-if="!signedIn" class="video-studio__hint"><q-icon name="mdi-shield-lock-outline" size="17px" /> Entre para salvar projetos por até 7 dias.</p>
+          <p v-if="!signedIn" class="video-studio__hint"><q-icon name="mdi-shield-lock-outline" size="17px" /> Entre para salvar projetos por 30 dias.</p>
         </section>
         </Teleport>
       <div v-if="referenceGalleriesVisible" class="video-studio__reference-galleries">
@@ -4641,8 +4650,8 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
-      <div v-else-if="!continuationMode && (ugcMode || referenceCapabilities.base || maxImageReferences || videoBase || referenceImages.length)" class="video-studio__reference">
-        <h3>{{ generationMode === 'text' || cartoonMode || ugcMode ? 'Referências opcionais' : 'Referências' }}</h3>
+      <div v-else-if="generationMode !== 'text' && !continuationMode && (ugcMode || referenceCapabilities.base || maxImageReferences || videoBase || referenceImages.length)" class="video-studio__reference">
+        <h3>{{ cartoonMode || ugcMode ? 'Referências opcionais' : 'Referências' }}</h3>
         <input ref="referenceInput" type="file" :accept="videoReferenceAccept" hidden @change="fileFrom($event, chooseReference)" />
         <button v-if="supportsVideoReference || ugcMode || referenceCapabilities.base" class="video-studio__drop" type="button" :disabled="!mayEdit || Boolean(componentMedia.base)" @dragover.prevent @drop.prevent="!componentMedia.base && chooseReference($event.dataTransfer.files[0])" @click="referenceInput?.click()"><q-icon name="mdi-file-video-outline" size="24px" /><span><strong>{{ videoBase?.file.name || 'Anexar vídeo-base' }}</strong><small>{{ referenceModel?.sourceDuration ? `Vídeo de ${referenceModel.sourceSecondsMin ?? 4} a ${Math.min(referenceModel.sourceSecondsMax ?? maxClipSeconds, maxClipSeconds)} segundos, até 60 MB` : 'MP4, MOV, WebM e formatos comuns · até 60 MB' }}</small></span></button>
         <video v-if="reference" class="video-studio__reference-preview" :src="reference.url" controls playsinline preload="metadata" aria-label="Vídeo-base selecionado" />
@@ -4704,7 +4713,7 @@ onBeforeUnmount(() => {
       <p v-else-if="composerFullscreen && notice" role="status" class="video-studio__notice">
         {{ notice }} <q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="video-studio__notice-close" @click="notice = ''" />
       </p>
-      <label v-if="!ugcMode && (acceptsVoiceReference || voiceReference) && voiceComponents.length">Voz de referência
+      <label v-if="generationMode !== 'text' && !ugcMode && (acceptsVoiceReference || voiceReference) && voiceComponents.length">Voz de referência
         <select v-model="voiceReferenceId" :disabled="!mayEdit || Boolean(busy)">
           <option value="">Sem referência de voz</option>
           <option v-for="item in voiceComponents" :key="item.id" :value="item.id">{{ item.title }}</option>

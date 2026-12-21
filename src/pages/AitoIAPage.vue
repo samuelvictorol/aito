@@ -1,4 +1,5 @@
 <script setup>
+import { canRenewStudio } from 'src/services/aitoiaLocal'
 import AitoGenerationIndicator from 'components/AitoGenerationIndicator.vue'
 import AitoAboutLink from 'components/AitoAboutLink.vue'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -258,6 +259,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
           <button type="button" class="aito-studio__chat-name" :title="chat.title" :aria-current="chat.id === activeId ? 'true' : undefined" @click="chooseChat(chat.id)"><q-icon name="mdi-message-outline" size="17px" /><span>{{ chat.title }}</span></button>
           <button type="button" class="aito-studio__icon" :aria-label="'Opções de ' + chat.title"><q-icon name="mdi-dots-horizontal" size="18px" />
             <q-menu :dark="isDark" class="aito-ai-theme aito-studio__menu" anchor="bottom right" self="top right"><q-list dense style="min-width: 177px">
+              <q-item v-if="canRenewStudio(chat.expiresAt)" v-close-popup clickable @click="state.renewChat(chat)"><q-item-section>Renovar por 30 dias</q-item-section></q-item>
               <q-item v-close-popup clickable @click="askRename(chat)"><q-item-section>Renomear</q-item-section></q-item>
               <q-item v-close-popup clickable @click="state.exportChats('zip', chat)"><q-item-section>Baixar ZIP</q-item-section></q-item>
               <q-item v-close-popup clickable @click="state.exportChats('json', chat)"><q-item-section>Baixar JSON</q-item-section></q-item>
@@ -291,7 +293,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
 
       <div v-if="dragDepth" class="aito-studio__drop" aria-hidden="true"><q-icon name="mdi-tray-arrow-up" size="45px" /> Solte os arquivos para anexar</div>
 
-      <div v-if="active" ref="chatList" class="aito-studio__messages" aria-label="Mensagens da conversa">
+      <div v-if="active && !active.cloudOnly" ref="chatList" class="aito-studio__messages" aria-label="Mensagens da conversa">
         <div class="aito-studio__message-list">
           <p class="aito-studio__conversation-title">{{ active.title }}</p>
           <article v-for="message in active.messages" :key="message.id" class="aito-studio__message" :class="'aito-studio__message--' + message.role">
@@ -300,7 +302,8 @@ onBeforeUnmount(() => videoSwitch?.abort())
             <p v-if="message.role === 'user' && message.text" class="aito-studio__user-text">{{ message.text }}</p>
             <AitoIAResponse v-else-if="message.text" :text="message.text" />
             <AitoIAChatVideoReceipt v-if="message.videoGeneration && !videoOpen" :generation="message.videoGeneration"
-              :access="state.access" :tokens-per-usd="status?.aitoTokensPerUsd" @balance="state.refreshStatus({ silent: true })" />
+              :access="state.access" :tokens-per-usd="status?.aitoTokensPerUsd"
+              @video="(file, cost) => state.saveChatVideo(active.id, message.id, file, cost)" @balance="state.refreshStatus({ silent: true })" />
             <p v-else-if="message.videoGeneration">Acompanhe o vídeo no painel de geração abaixo.</p>
             <AitoReelDownloader v-if="message.reel && !message.reel.dismissed" source="chat"
               :url="message.reel.url" :job-id="message.reel.jobId" :saved-preview="message.reel.preview"
@@ -317,6 +320,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
         </div>
       </div>
 
+      <p v-else-if="active?.cloudOnly" class="aito-studio__empty-list" role="status">Abrindo conversa da nuvem… <q-btn v-if="storageError" flat no-caps label="Tentar novamente" @click="state.selectChat(active.id)" /></p>
       <section v-else class="aito-studio__welcome" aria-labelledby="aito-ia-title">
         <div class="aito-studio__orb"><img src="/ia.gif" alt="" width="88" height="88" /></div>
         <h1 id="aito-ia-title">{{ publicPages['/chat'].heading }}</h1>
@@ -432,7 +436,7 @@ onBeforeUnmount(() => videoSwitch?.abort())
           <div class="aito-studio__dialog-head"><h2>{{ dialog.type === 'rename' ? 'Renomear conversa' : 'Excluir conversa' }}</h2><button v-close-popup type="button" class="aito-studio__icon" aria-label="Cancelar"><q-icon name="mdi-close" size="21px" /></button></div>
           <div class="aito-studio__settings">
             <label v-if="dialog.type === 'rename'">Nome da conversa<input v-model="renamed" maxlength="65" required autofocus /></label>
-            <p v-else>Excluir “{{ dialog.chat.title }}” e seus anexos deste navegador?</p>
+            <p v-else>Excluir “{{ dialog.chat.title }}” e seus anexos?</p>
             <button class="aito-studio__signup" type="submit" :disabled="dialog.type === 'rename' && !renamed.trim()">{{ dialog.type === 'rename' ? 'Salvar nome' : 'Excluir' }}</button>
           </div>
         </form>

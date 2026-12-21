@@ -4,8 +4,8 @@ const sessions = new Map()
 
 export { downloadAitoIAJson, downloadAitoIAZip, exportAitoIAJson, exportAitoIAZip } from './aitoiaArchive.js'
 
-export const AITOIA_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
-export const STUDIO_RENEWAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000
+export const AITOIA_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+export const STUDIO_RENEWAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 export const AITOIA_STUDIO_LIMIT = 3
 export const AITOIA_CHAT_LIMIT = 5
 
@@ -14,10 +14,14 @@ export function canRenewStudio(expiresAt, now = Date.now()) {
 }
 
 export function renewStudioMedia(project, expiresAt, now = Date.now()) {
-  if (expiresAt <= project.expiresAt) return { ...project, expiresAt }
-  const update = item => item.file && item.expiresAt > now ? { ...item, expiresAt: Math.max(item.expiresAt, expiresAt) } : item
-  return { ...project, expiresAt, ...(project.scenes && { scenes: project.scenes.map(update) }),
-    ...(project.clips && { clips: project.clips.map(update) }) }
+  function retime(item) {
+    if (!item || typeof item !== 'object' || item instanceof Blob) return item
+    if (Array.isArray(item)) return item.map(retime)
+    const copy = Object.fromEntries(Object.entries(item).map(([key, value]) => [key, retime(value)]))
+    if (item.file instanceof Blob && item.expiresAt > now) copy.expiresAt = Math.max(item.expiresAt, expiresAt)
+    return copy
+  }
+  return { ...retime(project), expiresAt }
 }
 
 function clone(value) {
@@ -37,7 +41,7 @@ function conversationId(id) {
 }
 
 function expiredError() {
-  return Object.assign(new Error('Esta conversa atingiu o prazo de sete dias. Abra uma nova conversa.'), {
+  return Object.assign(new Error('O prazo de armazenamento deste item terminou.'), {
     code: 'AITOIA_CONVERSATION_EXPIRED',
   })
 }
@@ -187,7 +191,7 @@ export function createAitoIALocalStore(accountId, options = {}) {
     const extend = previous => {
       const time = now()
       if (!studio || previous?.expiresAt !== expectedExpiry || !canRenewStudio(expectedExpiry, time)) {
-        throw new Error('Este projeto só pode ser prorrogado nos últimos três dias do prazo.')
+        throw new Error('A renovação está disponível nos últimos sete dias do prazo.')
       }
       return { ...renewStudioMedia(previous, expectedExpiry + AITOIA_RETENTION_MS, time), updatedAt: time }
     }

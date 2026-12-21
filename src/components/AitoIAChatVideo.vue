@@ -284,6 +284,7 @@ async function poll(pending, signal, { get, post, current }) {
   if (playbackExpiry <= Date.now() || Date.parse(clip.value?.createdAt) > Date.parse(result.createdAt)) return
   clearClip()
   clip.value = { ...result, file, url: URL.createObjectURL(file), expiresAt: sourceExpiry }
+  void props.state.saveChatVideoForJob(result, file)
   clipExpiryTimer = setTimeout(clearClip, playbackExpiry - Date.now())
 }
 

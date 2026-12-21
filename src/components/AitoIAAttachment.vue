@@ -20,7 +20,8 @@ onBeforeUnmount(() => { if (url) URL.revokeObjectURL(url) })
 </script>
 
 <template>
-  <div class="aito-attachment" :class="{ 'aito-attachment--preview': image && preview }">
+  <div class="aito-attachment" :class="{ 'aito-attachment--preview': (image || video) && preview }">
+    <video v-if="video && preview" class="aito-attachment__player" :src="href" controls playsinline preload="metadata" :aria-label="attachment.name" />
     <a class="aito-attachment__link" :href="href" :download="attachment.name" :aria-label="'Baixar ' + attachment.name">
       <img v-if="image" :src="href" alt="" loading="lazy" />
       <q-icon v-else :name="type" size="21px" />
@@ -43,4 +44,6 @@ onBeforeUnmount(() => { if (url) URL.revokeObjectURL(url) })
 .aito-attachment--preview { width: min(430px, 100%); max-width: 100%; }
 .aito-attachment--preview .aito-attachment__link { display: grid; width: 100%; }
 .aito-attachment--preview .aito-attachment__link img { width: 100%; height: auto; max-height: 440px; object-fit: contain; }
+.aito-attachment--preview:has(.aito-attachment__player) { display: grid; }
+.aito-attachment__player { width: 100%; max-height: 52vh; border-radius: 6px; background: #111; }
 </style>

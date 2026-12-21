@@ -64,7 +64,7 @@ const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || 
     <small v-if="activeProject" role="status">
       <template v-if="cloudState === 'saving'">Sincronizando · </template>{{ expirationLabel ? `Expira em ${expirationLabel}` : 'Prazo indisponível' }}
     </small>
-    <q-btn v-if="canRenew" outline no-caps color="teal-3" icon="mdi-calendar-plus" label="Prorrogar por 7 dias" :disable="disabled || loading" @click="emit('renew', activeId)" />
+    <q-btn v-if="canRenew" outline no-caps color="teal-3" icon="mdi-calendar-plus" label="Renovar por 30 dias" :disable="disabled || loading" @click="emit('renew', activeId)" />
     <small v-if="storageError" class="aito-projects__error" role="status">{{ storageError }}</small>
     <q-dialog v-model="deleting">
       <q-card class="aito-ai-theme aito-projects__dialog">
