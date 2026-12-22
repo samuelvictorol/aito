@@ -189,7 +189,7 @@ onMounted(loadData)
     </section>
 
     <q-card flat class="glass-card section-card">
-      <q-tabs v-model="tab" no-caps inline-label active-color="primary" indicator-color="transparent" class="q-mb-lg">
+      <q-tabs v-grab-scroll v-model="tab" no-caps inline-label active-color="primary" indicator-color="transparent" class="q-mb-lg">
         <q-tab name="documents" icon="gavel" label="Documentos e versões" />
         <q-tab v-if="canArea(getStoredUser(), 'contacts')" name="subjects" icon="manage_accounts" label="Direitos dos titulares" />
       </q-tabs>

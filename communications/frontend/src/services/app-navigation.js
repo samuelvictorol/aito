@@ -20,12 +20,12 @@ export function createAppNavigation({invitesAvailable=true,inviteAccessExplanati
     {separator:true,label: 'Canais'},
     ...(centralized ? [
       {label: 'WhatsApp Web', caption: 'Estúdio de chatbot · QR Code', icon: 'mdi-whatsapp', to: CHATBOT_STUDIO + '?tab=conversations', available: true},
-      {label: 'WhatsApp Cloud', caption: 'Estúdio de notificações · API oficial', icon: 'cloud', to: NOTIFICATION_STUDIO + '?tab=conversations', available: true},
+      {label: 'WhatsApp Cloud', channelColor: 'cloud', caption: 'Estúdio de notificações · API oficial', icon: 'cloud', to: NOTIFICATION_STUDIO + '?tab=conversations', available: true},
     ] : aitozapPreview ? [
       { key: 'whatsapp', label: 'WhatsApp Web', icon: 'mdi-whatsapp', children: whatsappWebRoutes.map(item => ({ ...item, to: `/whatsapp-web${item.path}`, available: true })) },
-      { label: 'WhatsApp Cloud', caption: 'API oficial da Meta', icon: 'cloud', to: '/whatsapp-cloud', available: true },
+      { label: 'WhatsApp Cloud', channelColor: 'cloud', caption: 'API oficial da Meta', icon: 'cloud', to: '/whatsapp-cloud', available: true },
     ] : [{key: 'whatsapp',label: 'WhatsApp',icon: 'mdi-whatsapp',children:[
-      {label: 'WhatsApp Cloud',caption: 'API oficial da Meta',icon: 'cloud',to: '/whatsapp-cloud',available:true},
+      {label: 'WhatsApp Cloud', channelColor: 'cloud',caption: 'API oficial da Meta',icon: 'cloud',to: '/whatsapp-cloud',available:true},
       {label: 'WhatsApp Web',caption: 'Aparelho conectado e atendimento',icon: 'qr_code_2',to: '/whatsapp-web',available:true},
     ]}]),
     {label: 'Telegram',icon: 'bi-telegram',to: '/telegram',available:channelEnabled('telegram'),channelColor:'telegram'},

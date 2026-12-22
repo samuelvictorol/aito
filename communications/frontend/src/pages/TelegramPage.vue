@@ -66,14 +66,14 @@ export function normalizeTelegramWebhookActivity(logs = [], events = []) {
 </script>
 
 <script setup>
-import { inPrototype } from '../services/prototype-runtime.js'
 import ChatFocusToggle from "../components/ChatFocusToggle.vue"
 import { useChatFocus } from "../services/chat-focus.js"
 const { chatListCollapsed, toggleChatList } = useChatFocus("telegram")
 import { vChatBottom } from "../services/chat-bottom.js"
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
-import PageHeader from '../components/PageHeader.vue'
+import { useRoute } from 'vue-router'
+import ChannelWebhookCard from '../components/ChannelWebhookCard.vue'
 import EmptyState from '../components/EmptyState.vue'
 import ContactDialog from '../components/ContactDialog.vue'
 import LinkedSitesPreview from '../components/LinkedSitesPreview.vue'
@@ -114,7 +114,7 @@ const $q = useQuasar()
 const maySendChannel = computed(() => canAction(getStoredUser(), 'telegram', 'send'))
 const mayDeleteChannel = computed(() => canAction(getStoredUser(), 'telegram', 'delete'))
 const mayEditChannel = computed(() => canAction(getStoredUser(), 'telegram', 'edit'))
-const canBuildBot = getStoredUser()?.role === 'admin' && !inPrototype()
+const canBuildBot = getStoredUser()?.role === 'admin'
 const mayConfigureChannel = computed(() => canAction(getStoredUser(), 'telegram', 'configure'))
 const mayImportChannel = computed(() => canAction(getStoredUser(), 'telegram', 'import'))
 const mayBroadcast = computed(() => canAction(getStoredUser(), 'notifications', 'send') && canArea(getStoredUser(), 'contacts'))
@@ -126,7 +126,23 @@ async function onBulkChatsRemoved(ids) {
   if (ids.includes(recordId(selected.value))) await selectChat(null)
   await loadChats()
 }
-const tab = ref('chats')
+const TelegramBuilderPage = defineAsyncComponent(() => import('./TelegramBuilderPage.vue'))
+const route = useRoute()
+const builderActive = inject('aito-telegram-builder:active', ref(false))
+const builderVisited = ref(false)
+function initialTab() {
+  if (canBuildBot && (route.name === 'ai-telegram' || route.query.tab === 'builder')) return 'builder'
+  if (route.query.tab === 'webhook' && mayConfigureChannel.value) return 'webhook'
+  if (route.query.tab === 'broadcast' && mayBroadcast.value) return 'broadcast'
+  return route.query.tab === 'groups' ? 'groups' : 'chats'
+}
+const tab = ref(initialTab())
+watch(() => [route.name, route.query.tab], () => { tab.value = initialTab() })
+watch(tab, value => {
+  builderActive.value = value === 'builder'
+  if (builderActive.value) builderVisited.value = true
+}, { immediate: true })
+onBeforeUnmount(() => { builderActive.value = false })
 const loading = ref(false)
 const loadingMessages = ref(false)
 const loadingOlderMessages = ref(false)
@@ -1015,25 +1031,11 @@ onBeforeUnmount(() => {
 
 <template>
   <q-page class="page-container telegram-channel-page">
-    <PageHeader
-      eyebrow="Canal conectado"
-      title="Telegram"
-      description="Acompanhe todas as pessoas que iniciaram o bot, gerencie grupos e envie notificações para chat IDs autorizados."
-      icon="send_to_mobile"
-    >
-      <template #actions>
-        <q-btn v-if="canBuildBot" to="/agent-ai/telegram" color="info" unelevated no-caps icon="account_tree" label="Telegram Bot Builder" />
-        <q-btn outline color="info" no-caps icon="sync" label="Sincronizar" :loading="syncing" @click="sync" :disable="!mayImportChannel" />
-        <q-btn v-can-action="'telegram.create'" color="info" unelevated no-caps icon="add_link" label="Vincular grupo" @click="openGroup()" />
-      </template>
-    </PageHeader>
-
-    <div class="bot-identity q-mb-lg">
-      <q-avatar color="info" text-color="white" icon="smart_toy" size="46px" />
+    <header class="bot-identity">
+      <q-avatar color="blue-8" text-color="white" icon="bi-telegram" size="42px" />
       <div class="bot-identity__copy">
-        <span>Bot conectado</span>
-        <strong>{{ bot?.displayName || 'Telegram Bot' }}</strong>
-        <small v-if="botUsername">{{ botUsername }}</small>
+        <h1>Telegram</h1>
+        <small>{{ bot?.displayName || 'Bot e atendimento' }} {{ botUsername }}</small>
       </div>
       <q-space />
       <q-badge
@@ -1046,16 +1048,23 @@ onBeforeUnmount(() => {
         tooltip="Entenda quem pode receber mensagens do bot"
         text="O bot só envia mensagens privadas depois que a pessoa inicia ou autoriza a conversa. Participar do mesmo grupo não autoriza uma mensagem privada."
       />
-    </div>
+      <div class="bot-identity__actions">
+        <q-btn outline color="blue-9" no-caps icon="sync" label="Sincronizar" :loading="syncing" @click="sync" :disable="!mayImportChannel" />
+        <q-btn v-can-action="'telegram.create'" color="blue-8" unelevated no-caps icon="add_link" label="Vincular grupo" @click="openGroup()" />
+      </div>
+    </header>
 
-    <q-card flat class="glass-card section-card">
-      <q-tabs v-model="tab" no-caps inline-label active-color="info" indicator-color="transparent" class="q-mb-lg">
-        <q-tab name="broadcast" icon="campaign" v-if="mayBroadcast" label="Disparos em massa" />
-        <q-tab name="chats" icon="forum" label="Conversas" />
-        <q-tab name="groups" icon="groups" label="Grupos vinculados" />
-        <q-tab name="webhook" icon="webhook" v-if="mayConfigureChannel" label="Webhook" />
-      </q-tabs>
+    <q-tabs v-grab-scroll v-model="tab" align="left" no-caps inline-label active-color="blue-10" indicator-color="blue-8" class="studio-tabs" mobile-arrows>
+      <q-tab v-if="canBuildBot" name="builder" icon="account_tree" label="Bot Builder e simulador" />
+      <q-tab name="broadcast" icon="campaign" v-if="mayBroadcast" label="Disparos em massa" />
+      <q-tab name="chats" icon="forum" label="Conversas" />
+      <q-tab name="groups" icon="groups" label="Grupos vinculados" />
+      <q-tab name="webhook" icon="webhook" v-if="mayConfigureChannel" label="Webhook" />
+    </q-tabs>
 
+    <!-- Keep the graph, simulator and undo stack alive across channel tabs. -->
+    <TelegramBuilderPage v-if="canBuildBot && builderVisited" v-show="tab === 'builder'" :active="tab === 'builder'" @webhook="tab = 'webhook'" />
+    <q-card v-if="tab !== 'builder'" flat class="glass-card section-card">
       <q-tab-panels v-model="tab" animated class="transparent">
         <q-tab-panel name="broadcast" class="q-pa-none">
           <div class="bulk-workspace">
@@ -1168,7 +1177,7 @@ onBeforeUnmount(() => {
               <q-input v-model="search" debounce="300" dense outlined clearable placeholder="Buscar conversa" class="q-mb-md">
                 <template #prepend><q-icon name="search" /></template>
               </q-input>
-              <div v-if="loading" class="q-pa-md"><q-skeleton v-for="n in 5" :key="n" type="QItem" /></div>
+              <div v-if="loading" class="q-pa-md"><q-skeleton v-for="n in 5" :key="n" class="q-mb-sm" height="52px" /></div>
               <EmptyState v-else-if="!chats.length" icon="mark_chat_unread" title="Nenhuma conversa iniciada" description="Quando uma pessoa iniciar o bot, a conversa aparecerá aqui mesmo antes da autorização de notificações." />
               <BulkRemoveBar v-if="mayDeleteChannel" target="telegram" :selected="selectedChats" @removed="onBulkChatsRemoved" />
               <q-list v-if="!loading && chats.length" separator class="chat-list">
@@ -1276,6 +1285,7 @@ onBeforeUnmount(() => {
         </q-tab-panel>
 
         <q-tab-panel name="webhook" class="q-pa-none">
+          <ChannelWebhookCard v-if="canBuildBot && mayConfigureChannel" channel="telegram" />
           <section class="telegram-webhook-panel">
             <div class="telegram-webhook-header">
               <div class="telegram-webhook-heading">
@@ -1471,26 +1481,23 @@ onBeforeUnmount(() => {
 .bot-identity {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 13px 16px;
-  border: 1px solid rgba(36, 123, 160, 0.16);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.62);
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 18px;
+  border: 1px solid #c0deef;
+  border-radius: 18px;
+  background: linear-gradient(115deg, #e5f6ff, #f5faff);
 }
-
-.bot-identity__copy {
-  display: grid;
-}
-
-.bot-identity__copy span,
-.bot-identity__copy small {
-  color: #657976;
-  font-size: 0.72rem;
-}
-
-.bot-identity__copy strong {
-  color: #203f3b;
-  line-height: 1.25;
+.bot-identity__copy { min-width: 0; overflow-wrap: anywhere; }
+.bot-identity__copy h1 { margin: 0; font-size: 1.28rem; line-height: 1.2; color: #103c64; font-weight: 800; }
+.bot-identity__copy small { color: #386485; font-size: .8rem; }
+.bot-identity__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.studio-tabs { min-width: 0; margin: 12px 0; border-radius: 15px; background: #f4fbff; border: 1px solid #beddf2; color: #194e72; }
+.studio-tabs :deep(.q-tab--active) { background: #d7eeff; }
+@media (max-width: 640px) {
+  .bot-identity { gap: 8px; padding: 11px; }
+  .bot-identity__actions { width: 100%; }
+  .bot-identity__actions .q-btn { flex: 1 0 auto; font-size: 12px; padding: 5px 8px; }
 }
 
 .telegram-workspace {

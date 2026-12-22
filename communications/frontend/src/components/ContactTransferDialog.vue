@@ -121,7 +121,7 @@ async function download() {
         <div><div class="text-h6 text-weight-bold">Contatos por planilha</div><p>Importe sua lista ou baixe os contatos organizados por grupo.</p></div>
         <q-btn flat round icon="close" aria-label="Fechar importação e exportação" :disable="busy" @click="emit('update:modelValue', false)" />
       </q-card-section>
-      <q-tabs v-model="tab" no-caps align="left" active-color="primary" :disable="busy" class="q-px-md">
+      <q-tabs v-grab-scroll v-model="tab" no-caps align="left" active-color="primary" :disable="busy" class="q-px-md">
         <q-tab v-if="canAction(getStoredUser(),'contacts','import')" name="import" label="Importar contatos" icon="upload_file" :disable="busy" />
         <q-tab v-if="canAction(getStoredUser(),'contacts','export')" name="export" label="Exportar contatos" icon="download" :disable="busy" />
       </q-tabs>

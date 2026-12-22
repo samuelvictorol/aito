@@ -8,6 +8,7 @@ import 'quasar/src/css/index.sass'
 import './css/app.css'
 import './css/screen-privacy.css'
 
+import { vGrabScroll } from './services/grab-scroll.js'
 import { initializeInstallPrompt } from './services/install-app.js'
 import { initializeEmbeddedSession } from './services/embedded-session.js'
 import { communicationHostTarget } from './services/embedded-host.js'
@@ -28,6 +29,7 @@ await initializeLocale()
 const app = createApp(App)
 const pinia = createPinia()
 
+app.directive('grab-scroll', vGrabScroll)
 app.use(pinia)
 app.use(Quasar, {
   plugins: { Dialog, Loading, Notify },

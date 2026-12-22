@@ -11,33 +11,38 @@
       <div class="info">
         <strong>Vincular ao Telegram</strong>
         <p>Configure o bot e registre o webhook no canal. Você pode testar o rascunho sem conectar uma conta.</p>
-        <q-btn flat no-caps icon="open_in_new" label="Abrir canal Telegram" target="_blank" rel="noopener" :to="{ name: 'telegram' }" />
+        <q-btn flat no-caps icon="webhook" label="Abrir Webhook" @click="emit('webhook')" />
       </div>
-      <strong>Credenciais opcionais</strong>
-      <small>Salvas com o rascunho, separadas do fluxo enviado à IA. Para manter uma chave, deixe o campo vazio. Ao publicar, as novas credenciais passam a valer no bot.</small>
-      <q-input v-if="!removeProvider" v-model.trim="provider" outlined dense type="password" autocomplete="new-password"
-        maxlength="2048" label="Token do provedor para cobranças em reais" :placeholder="status.hasProviderToken ? 'Já configurado' : 'Obtido no BotFather'" />
-      <q-checkbox v-if="status.hasProviderToken" v-model="removeProvider" dense label="Remover token de pagamento" />
-      <template v-if="!removeApi">
-        <q-input v-model.trim="origin" outlined dense maxlength="2048" label="Origem permitida da API" placeholder="https://api.exemplo.com" />
-        <q-input v-model.trim="api" outlined dense type="password" autocomplete="new-password" maxlength="2048" label="Token Bearer da API" :placeholder="status.hasApiToken ? 'Já configurado' : 'Somente o token'" />
-        <small v-if="missing">Informe o token e a origem juntos, sem caminhos após o domínio.</small>
+      <template v-if="!demo">
+        <strong>Credenciais opcionais</strong>
+        <small>Salvas com o rascunho, separadas do fluxo enviado à IA. Para manter uma chave, deixe o campo vazio. Ao publicar, as novas credenciais passam a valer no bot.</small>
+        <q-input v-if="!removeProvider" v-model.trim="provider" outlined dense type="password" autocomplete="new-password"
+          maxlength="2048" label="Token do provedor para cobranças em reais" :placeholder="status.hasProviderToken ? 'Já configurado' : 'Obtido no BotFather'" />
+        <q-checkbox v-if="status.hasProviderToken" v-model="removeProvider" dense label="Remover token de pagamento" />
+        <template v-if="!removeApi">
+          <q-input v-model.trim="origin" outlined dense maxlength="2048" label="Origem permitida da API" placeholder="https://api.exemplo.com" />
+          <q-input v-model.trim="api" outlined dense type="password" autocomplete="new-password" maxlength="2048" label="Token Bearer da API" :placeholder="status.hasApiToken ? 'Já configurado' : 'Somente o token'" />
+          <small v-if="missing">Informe o token e a origem juntos, sem caminhos após o domínio.</small>
+        </template>
+        <q-checkbox v-if="status.hasApiToken" v-model="removeApi" dense label="Remover token de API" />
       </template>
-      <q-checkbox v-if="status.hasApiToken" v-model="removeApi" dense label="Remover token de API" />
     </q-card-section>
     <q-separator />
     <q-card-actions align="right" class="q-pa-md">
       <q-btn v-close-popup flat no-caps label="Cancelar" :disable="busy" />
-      <q-btn unelevated no-caps color="blue-8" icon="save" label="Salvar rascunho" :loading="busy" :disable="missing" @click="save" />
+      <q-btn unelevated no-caps color="blue-8" icon="save" label="Salvar rascunho" :loading="busy" :disable="demo || missing" @click="save" />
     </q-card-actions>
   </q-card>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
+import { inPrototype } from '../../services/prototype-runtime.js'
+
+const demo = inPrototype()
 
 const props = defineProps({ draft: Object, status: Object, busy: Boolean })
-const emit = defineEmits(['save'])
+const emit = defineEmits(['save', 'webhook'])
 const name = ref(props.draft.name)
 const command = ref(props.draft.command)
 const provider = ref('')

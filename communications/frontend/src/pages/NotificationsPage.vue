@@ -1444,7 +1444,7 @@ defineExpose({ applyCampaignDraft, studioContext, refresh: loadData })
     <q-banner v-if="reviewUsesWeb" rounded class="bg-orange-1 text-brown-10 q-mb-lg"><template #avatar><q-icon name="warning_amber"/></template>WhatsApp Web pode sofrer bloqueios ao iniciar conversas com pessoas que não entraram em contato ou ao fazer disparos em massa. Para campanhas, prefira o WhatsApp Cloud pela API oficial, respeitando suas políticas. Você pode continuar pelo Web após confirmar o risco na revisão.</q-banner>
     <section v-if="!isLogs" class="page-grid notification-layout">
       <q-card flat class="glass-card section-card composer-card">
-        <q-tabs v-model="tab" no-caps inline-label active-color="primary" indicator-color="transparent" class="composer-tabs">
+        <q-tabs v-grab-scroll v-model="tab" no-caps inline-label active-color="primary" indicator-color="transparent" class="composer-tabs">
           <q-tab name="global" v-if="canGlobal" icon="hub" label="Template global" />
           <q-tab name="template" icon="description" label="Template" />
           <q-tab name="quick" icon="bolt" label="Rápida" />

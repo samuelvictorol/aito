@@ -2,7 +2,9 @@
 const handles = new WeakMap()
 
 export const vGrabScroll = {
-  mounted(element) {
+  mounted(root) {
+    // Quasar renders the arrow buttons alongside (not inside) the scrollable rail.
+    const element = root.querySelector(':scope > .q-tabs__content') || root
     const document = element.ownerDocument
     let gesture = null
     let suppressClick = false
@@ -13,6 +15,10 @@ export const vGrabScroll = {
       clearTimeout(resetTimer)
       suppressClick = false
       gesture = { id: event.pointerId, x: event.clientX, scrollLeft: element.scrollLeft, moving: false }
+      document.addEventListener('pointermove', move, { passive: false })
+      document.addEventListener('pointerup', stop)
+      document.addEventListener('pointercancel', stop)
+      document.defaultView?.addEventListener('blur', stopOnBlur)
     }
 
     function move(event) {
@@ -29,6 +35,10 @@ export const vGrabScroll = {
 
     function stop(event) {
       if (!gesture || (event && event.pointerId !== gesture.id)) return
+      document.removeEventListener('pointermove', move)
+      document.removeEventListener('pointerup', stop)
+      document.removeEventListener('pointercancel', stop)
+      document.defaultView?.removeEventListener('blur', stopOnBlur)
       suppressClick = gesture.moving
       gesture = null
       element.classList.remove('is-grab-scrolling')
@@ -46,21 +56,14 @@ export const vGrabScroll = {
     element.addEventListener('pointerdown', start)
     element.addEventListener('dragstart', drag)
     element.addEventListener('click', click, true)
-    document.addEventListener('pointermove', move, { passive: false })
-    document.addEventListener('pointerup', stop)
-    document.addEventListener('pointercancel', stop)
-    document.defaultView?.addEventListener('blur', stopOnBlur)
 
     function stopOnBlur() { stop() }
-    handles.set(element, () => {
+    handles.set(root, () => {
+      stop()
       clearTimeout(resetTimer)
       element.removeEventListener('pointerdown', start)
       element.removeEventListener('dragstart', drag)
       element.removeEventListener('click', click, true)
-      document.removeEventListener('pointermove', move)
-      document.removeEventListener('pointerup', stop)
-      document.removeEventListener('pointercancel', stop)
-      document.defaultView?.removeEventListener('blur', stopOnBlur)
     })
   },
   unmounted(element) {

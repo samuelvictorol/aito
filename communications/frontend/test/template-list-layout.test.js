@@ -13,12 +13,15 @@ describe('ícones da lista de templates', () => {
   })
 
   it('usa a identidade oficial e a paleta de cada canal nas abas e linhas', () => {
-    expect(page).toContain("icon: 'mdi-whatsapp', tone: 'whatsapp'")
+    expect(page).toContain("value: 'whatsapp_cloud', icon: 'mdi-whatsapp', tone: 'cloud'")
+    expect(page).toContain("value: 'whatsapp_web', icon: 'qr_code_2', tone: 'whatsapp'")
     expect(page).toContain("icon: 'bi-telegram', tone: 'telegram'")
     expect(page).toContain("icon: 'mdi-gmail', tone: 'gmail'")
     expect(page).toContain('template-channel-tab--${channel.tone}')
     expect(page).toContain('template-channel-badge--${channelTone(props.row.channel || props.row.type)}')
     expect(page).toContain(':table-row-class-fn="templateRowClass"')
+    expect(page).toMatch(/\.template-icon--cloud[^{]*\{[^}]*color:\s*var\(--cloud-accent\)/)
+    expect(page).toMatch(/\.template-library-table\s+:deep\(\.template-list-row--cloud\)\s*\{[^}]*background:\s*var\(--cloud-tint\)/)
     expect(page).toMatch(/\.template-icon--whatsapp\s*\{[\s\S]*?color:\s*#128c6a/)
     expect(page).toMatch(/\.template-icon--telegram\s*\{[\s\S]*?color:\s*#248bd6/)
     expect(page).toMatch(/\.template-icon--gmail\s*\{[\s\S]*?color:\s*#d9514e/)

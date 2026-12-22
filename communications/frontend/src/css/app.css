@@ -8,6 +8,10 @@
   --ink: #031515;
   --muted: #506865;
   --brand: #35bca4;
+  --cloud-accent: #6935b2;
+  --cloud-ink: #472078;
+  --cloud-line: #d9c4f5;
+  --cloud-tint: linear-gradient(110deg, #eee2ff, #faf6ff);
   --brand-dark: #137d6c;
   --mint: #82f8e6;
   --app-background: #f4fbf9;
@@ -80,6 +84,38 @@ a {
   width: min(1540px, 100%);
   margin: 0 auto;
   padding: 28px clamp(16px, 3vw, 40px) 48px;
+}
+
+/* Shared by the real drawer, the simulator and nested channel menus. */
+.nav-list .q-item.nav-item--cloud {
+  background: var(--cloud-tint);
+  color: var(--cloud-ink);
+}
+
+.nav-list .q-item.nav-item--cloud .q-icon {
+  color: var(--cloud-accent);
+}
+
+.nav-list .q-item.nav-item--cloud:is(:hover, .nav-item--active) {
+  background: linear-gradient(105deg, #dbc2ff, #efe4fc);
+  box-shadow: inset 3px 0 var(--cloud-accent);
+}
+
+@media (any-pointer: fine) {
+  .q-tabs--horizontal.q-tabs--scrollable > .q-tabs__content {
+    cursor: grab;
+  }
+
+  .q-tabs--horizontal > .q-tabs__content.is-grab-scrolling {
+    cursor: grabbing;
+  }
+
+  /* Quasar sets cursor-pointer with !important on each enabled tab. */
+  .q-tabs--horizontal.q-tabs--scrollable .q-tab.cursor-pointer,
+  .workspace-tabs a,
+  .whatsapp-shortcuts a {
+    cursor: inherit !important;
+  }
 }
 
 .page-grid {

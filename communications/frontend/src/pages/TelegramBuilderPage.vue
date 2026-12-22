@@ -1,5 +1,5 @@
 <template>
-  <q-page class="tg-builder" :class="{ immersive }" :style-fn="pageStyle">
+  <section class="tg-builder" :class="{ immersive }" aria-label="Telegram Bot Builder">
     <div v-if="!draft" class="empty">
       <template v-if="loadError">
         <q-icon name="cloud_off" size="36px" />
@@ -11,9 +11,7 @@
     <template v-else>
       <header class="mast">
         <div class="identity">
-          <q-btn flat round icon="bi-telegram" class="telegram" :to="{ name: 'telegram' }" aria-label="Ir ao canal Telegram">
-            <q-tooltip>Canal Telegram</q-tooltip>
-          </q-btn>
+          <q-icon name="account_tree" color="blue-8" size="30px" />
           <button type="button" class="name" aria-label="Configurar fluxo" @click="settings = true">
             <span>Telegram Bot Builder</span>
             <strong class="ellipsis">{{ draft.name || 'Nome do fluxo' }}</strong>
@@ -27,10 +25,10 @@
             <span class="dot"></span>{{ status.active ? 'Ativo' : 'Rascunho' }}
             <q-icon name="expand_more" size="16px" />
           </button>
-          <q-btn unelevated no-caps class="save" :disable="!!busy || (!dirty && !!status.revision)" :loading="busy === 'save'" @click="save()">
+          <q-btn unelevated no-caps class="save" :disable="demo || !!busy || (!dirty && !!status.revision)" :loading="busy === 'save'" @click="save()">
             <q-icon name="save" size="18px" /> {{ dirty || !status.revision ? 'Salvar' : 'Salvo' }}
           </q-btn>
-          <q-btn no-caps unelevated class="publish" icon="publish" label="Publicar" :disable="!!busy || (!dirty && !status.pendingChanges)" :loading="busy === 'publish'" @click="publish" />
+          <q-btn no-caps unelevated class="publish" icon="publish" label="Publicar" :disable="demo || !!busy || (!dirty && !status.pendingChanges)" :loading="busy === 'publish'" @click="publish" />
         </div>
       </header>
       <div class="workspace">
@@ -41,7 +39,7 @@
           <q-btn flat dense round icon="account_tree" class="arrange" aria-label="Organizar blocos" @click="organize"><q-tooltip>Organizar blocos</q-tooltip></q-btn>
           <q-btn v-if="issues.length" class="review" flat dense no-caps icon="warning_amber" :label="String(issues.length)" aria-label="Revisar pendências" @click="review = true"><q-tooltip>Ver pendências</q-tooltip></q-btn>
           <q-space />
-          <q-btn no-caps unelevated class="ai" icon="auto_awesome" label="Aito IA" @click="assistant.show()" />
+          <q-btn no-caps unelevated class="ai" icon="auto_awesome" label="Aito IA" @click="openAssistant()" />
           <q-btn no-caps unelevated class="simulate" :class="{ open: panel === 'simulate' }" icon="play_arrow" label="Simular" :aria-pressed="panel === 'simulate'" @click="toggleSimulator" />
           <q-btn flat dense round :icon="immersive ? 'fullscreen_exit' : 'fullscreen'" :aria-label="immersive ? 'Sair da tela cheia' : 'Tela cheia'" @click="immersive = !immersive" />
         </div>
@@ -75,7 +73,7 @@
         </div>
       </div>
       <q-dialog v-model="settings" :persistent="!!busy">
-        <Settings :draft="draft" :status="status" :busy="!!busy" @save="save" />
+        <Settings :draft="draft" :status="status" :busy="!!busy" @save="save" @webhook="settings = false; immersive = false; emit('webhook')" />
       </q-dialog>
       <q-dialog v-model="palette">
         <q-card class="tg-dialog">
@@ -146,13 +144,14 @@
           </q-card-actions>
         </q-card>
       </q-dialog>
-      <TelegramAssistant ref="assistant" :draft="draft" :issues="issues" :selected-id="selectedId" @apply="replaceDraft" />
+      <TelegramAssistant v-if="!demo" ref="assistant" :active="active" :draft="draft" :issues="issues" :selected-id="selectedId" @apply="replaceDraft" />
     </template>
-  </q-page>
+  </section>
 </template>
 
 <script setup>
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue'
+import { inPrototype } from '../services/prototype-runtime.js'
 import { useQuasar } from 'quasar'
 import { MarkerType, VueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -166,6 +165,10 @@ import Simulator from '../components/telegram-builder/Simulator.vue'
 import { arrange, blocks, link, newNode, outputs, removeNode, summary } from '../components/telegram-builder/flow.js'
 import { useBuilderDraft } from '../components/telegram-builder/useBuilderDraft.js'
 
+const props = defineProps({ active: Boolean })
+const emit = defineEmits(['webhook'])
+const demo = inPrototype()
+const openDemoAssistant = inject('aito-prototype-assistant:open', null)
 const $q = useQuasar()
 const { draft, status, issues, busy, loadError, load, dirty, update, confirm, travel, past, future } = useBuilderDraft()
 const assistant = ref(null)
@@ -190,7 +193,6 @@ function blockName(id) {
 }
 const selected = computed(() => selectedId.value && find(selectedId.value))
 const notes = computed(() => issues.value.filter(i => i.nodeId === selectedId.value))
-const pageStyle = offset => ({ height: immersive.value ? '100dvh' : 'calc(100dvh - ' + offset + 'px)', minHeight: '380px' })
 const nodes = computed(() => draft.value.nodes.map(n => ({
   id: n.id, type: 'telegram', position: { x: n.x, y: n.y },
   data: { node: n, command: draft.value.command, active: selectedId.value === n.id,
@@ -302,12 +304,16 @@ function replaceDraft(candidate) {
   initialView()
   $q.notify({ message: 'Proposta aplicada localmente. Simule e confira antes de salvar.' })
 }
+function openAssistant(prompt) {
+  if (demo) openDemoAssistant?.()
+  else assistant.value?.show(prompt)
+}
 function helpBlock() {
-  assistant.value.show('Revise o bloco selecionado e proponha uma melhoria para esta etapa do bot, preservando o restante do atendimento.')
+  openAssistant('Revise o bloco selecionado e proponha uma melhoria para esta etapa do bot, preservando o restante do atendimento.')
 }
 function helpIssues() {
   review.value = false
-  assistant.value.show('Corrija estas pendências no fluxo do Telegram e explique os ajustes. ' + issues.value.map(i => blockName(i.nodeId) + ' — ' + i.message).join(' ').slice(0, 1200))
+  openAssistant('Corrija estas pendências no fluxo do Telegram e explique os ajustes. ' + issues.value.map(i => blockName(i.nodeId) + ' — ' + i.message).join(' ').slice(0, 1200))
 }
 function openIssue(issue) {
   review.value = false
@@ -334,6 +340,9 @@ async function deactivate() {
   if (await confirm('Desativar o bot?', 'O fluxo deixará de responder no Telegram. Seu rascunho será mantido.', 'Desativar')) await update('disable')
 }
 watch(immersive, initialView)
+watch(() => props.active, active => {
+  if (!active) immersive.value = false
+})
 watch(() => draft.value, (after, before) => {
   if (before && panel.value === 'simulate') simulationId.value++
   if (after && panel.value === 'edit' && !selected.value) closePanel()
@@ -346,19 +355,20 @@ watch(() => draft.value, (after, before) => {
   display: flex;
   flex-direction: column;
   gap: 13px;
-  padding: clamp(12px, 2vw, 24px);
+  min-height: 480px;
+  height: calc(100dvh - 265px);
+  border-radius: 20px;
+  padding: clamp(10px, 1.4vw, 18px);
   background: radial-gradient(ellipse at 85% 15%, #d9f4fc, transparent 55%), linear-gradient(130deg, #f2faff, #eaf2ff 70%);
   color: #15334f;
   overflow: hidden;
   container-type: inline-size;
 }
-.tg-builder.immersive { position: fixed; inset: 0; z-index: 2400; }
+.tg-builder.immersive { position: fixed; inset: 0; z-index: 2400; height: 100dvh; min-height: 0; border-radius: 0; }
 .empty { margin: auto; text-align: center; display: grid; gap: 12px; justify-items: center; }
 .mast, .identity, .actions, .toolbar, .zoom, .helper, .state, .counter { display: flex; align-items: center; gap: 8px; }
 .mast { justify-content: space-between; }
 .identity { flex: 1; min-width: 0; }
-.telegram { color: #159de0; }
-.telegram :deep(.q-icon) { font-size: 37px; }
 button:not(.q-btn) { color: inherit; cursor: pointer; border: none; }
 .state, .name { background: transparent; }
 .name { min-width: 0; text-align: left; padding: 0; }

@@ -130,18 +130,9 @@ const telegramBotUsername = computed(() => telegramBot.value?.username ? `@${tel
 
 const visibleLogItems = computed(() => logItems.value)
 
-const whatsappCloudCallbackUrl = computed(() => {
-  const origin = typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : ''
-  const publicOrigin = origin.startsWith('https://') ? origin : 'https://seudominio.com'
-  return `${publicOrigin}/comunicacao/api/webhooks/whatsapp-cloud`
-})
-
-const telegramCallbackUrl = computed(() => {
-  const origin = typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : ''
-  const publicOrigin = origin.startsWith('https://') ? origin : 'https://seudominio.com'
-  return `${publicOrigin}/comunicacao/api/webhooks/telegram`
-})
-
+const channelEndpoint = inPrototype() ? 'https://exemplo.com' : 'https://api.aitosoftwares.com'
+const whatsappCloudCallbackUrl = computed(() => `${channelEndpoint}/comunicacao/api/webhooks/whatsapp-cloud`)
+const telegramCallbackUrl = computed(() => `${channelEndpoint}/comunicacao/api/webhooks/telegram`)
 async function copyTelegramCallbackUrl() {
   try {
     await copyToClipboard(telegramCallbackUrl.value)
@@ -456,7 +447,7 @@ async function saveChannel(channel, { quiet = false } = {}) {
         caption: channel === 'telegram'
           ? (telegramWebhook?.refreshed
               ? 'Webhook configurado automaticamente.'
-              : 'Para registrar o webhook, configure PUBLIC_APP_URL com o domínio HTTPS público da aplicação.')
+              : telegramWebhook?.reason === 'external' ? 'Destino externo mantido.' : 'Confira a conexão na aba Webhook do Telegram.')
           : undefined,
       })
     }
@@ -610,7 +601,7 @@ onBeforeUnmount(() => {
           :caption="app.isChannelEnabled('whatsappCloud') ? 'Configurado e disponível' : undefined"
           :header-class="channelConfigHeaderClass('whatsappCloud')"
          v-if="canChannel(auth.user, 'whatsapp_cloud')">
-          <div class="form-grid q-pa-md">
+          <div class="form-grid q-pa-md cloud-settings">
             <div class="full-span credential-visibility" aria-live="polite">
               <div>
                 <q-icon :name="channelCredentialsVisible.whatsappCloud ? 'visibility' : 'visibility_off'" />
@@ -640,7 +631,7 @@ onBeforeUnmount(() => {
                 <ContextHelp
                   title="Callback do WhatsApp Cloud"
                   tooltip="Saiba onde cadastrar esta URL"
-                  text="Cadastre esta URL em Meta Developers. Em acesso local, substitua seudominio.com pelo seu domínio HTTPS ou ngrok."
+                  text="Cadastre esta URL em Meta Developers. Use o token de verificação e o segredo do aplicativo configurados aqui."
                 />
                 <q-btn flat round dense color="primary" icon="content_copy" aria-label="Copiar URL de callback" @click="copyWhatsappCloudCallbackUrl" />
               </template>
@@ -764,7 +755,7 @@ onBeforeUnmount(() => {
                   tooltip="Entenda a configuração automática"
                   :text="[
                     'Ao salvar um token de bot válido, a API gera um segredo interno e registra este callback automaticamente no Telegram.',
-                    'Em produção, PUBLIC_APP_URL deve apontar para o domínio HTTPS público exibido aqui. O segredo nunca é mostrado ou copiado pelo painel.',
+                    'Na aba Webhook do Telegram, você também pode escolher um serviço externo com um segredo próprio.',
                   ]"
                 />
                 <q-btn flat round dense color="primary" icon="content_copy" aria-label="Copiar URL de callback do Telegram" @click="copyTelegramCallbackUrl" />
@@ -1243,8 +1234,8 @@ onBeforeUnmount(() => {
 }
 
 .channel-card--whatsapp {
-  background: linear-gradient(135deg, rgba(214, 250, 237, 0.95), rgba(245, 255, 251, 0.78));
-  box-shadow: 0 12px 30px rgba(18, 140, 106, 0.08);
+  background: var(--cloud-tint);
+  box-shadow: 0 12px 30px #54259414;
 }
 
 .channel-card--telegram {
@@ -1262,7 +1253,8 @@ onBeforeUnmount(() => {
 }
 
 .channel-card--whatsapp.channel-card--configured {
-  box-shadow: inset 4px 0 0 #128c6a, 0 12px 30px rgba(18, 140, 106, 0.1);
+  border-color: var(--cloud-line);
+  box-shadow: inset 4px 0 0 var(--cloud-accent), 0 12px 30px #5425941a;
 }
 
 .channel-card--telegram.channel-card--configured {
@@ -1317,13 +1309,13 @@ onBeforeUnmount(() => {
   color: #20804f;
 }
 :deep(.channel-config-header--whatsapp) {
-  background: linear-gradient(105deg, rgba(71, 211, 162, 0.15), rgba(18, 140, 106, 0.045));
-  color: #116b59;
+  background: var(--cloud-tint);
+  color: var(--cloud-ink);
 }
 
 :deep(.channel-config-header--whatsapp .q-item__section--avatar > .q-icon) {
-  background: rgba(18, 140, 106, 0.13);
-  color: #128c6a;
+  background: #e5d4fa;
+  color: var(--cloud-accent);
 }
 
 :deep(.channel-config-header--gmail) {
@@ -1341,7 +1333,7 @@ onBeforeUnmount(() => {
 }
 
 :deep(.channel-config-header--whatsapp.channel-config-header--configured) {
-  box-shadow: inset 4px 0 0 #128c6a;
+  box-shadow: inset 4px 0 0 var(--cloud-accent);
 }
 
 :deep(.channel-config-header--gmail.channel-config-header--configured) {
@@ -1365,8 +1357,8 @@ onBeforeUnmount(() => {
 }
 
 .channel-card--whatsapp .channel-icon {
-  background: rgba(18, 140, 106, 0.13);
-  color: #128c6a;
+  background: #e5d4fa;
+  color: var(--cloud-accent);
 }
 
 .channel-card--telegram .channel-icon {
@@ -1666,6 +1658,10 @@ onBeforeUnmount(() => {
   line-height: 1.45;
 }
 
+.cloud-settings {
+  --q-primary: var(--cloud-accent);
+}
+
 .whatsapp-cloud-webhook-hint {
   display: flex;
   align-items: flex-start;
@@ -1673,15 +1669,15 @@ onBeforeUnmount(() => {
   margin-top: -6px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(222, 248, 242, 0.6);
-  color: #426b64;
+  background: var(--cloud-tint);
+  color: var(--cloud-ink);
   font-size: 0.78rem;
   line-height: 1.45;
 }
 
 .whatsapp-cloud-webhook-hint .q-icon {
   margin-top: 2px;
-  color: #16866f;
+  color: var(--cloud-accent);
   font-size: 17px;
 }
 

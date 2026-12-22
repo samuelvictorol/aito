@@ -1056,7 +1056,7 @@ const activeCloudMediaUploads = ref(0)
 const cloudMediaUploadControllers = new Set()
 
 const channelOptions = [
-  { label: 'WhatsApp Cloud', value: 'whatsapp_cloud', icon: 'mdi-whatsapp', tone: 'whatsapp' },
+  { label: 'WhatsApp Cloud', value: 'whatsapp_cloud', icon: 'mdi-whatsapp', tone: 'cloud' },
   { label: 'WhatsApp Web', value: 'whatsapp_web', icon: 'qr_code_2', tone: 'whatsapp' },
   { label: 'Telegram', value: 'telegram', icon: 'bi-telegram', tone: 'telegram' },
   { label: 'Gmail', value: 'email', icon: 'mdi-gmail', tone: 'gmail' },
@@ -2346,7 +2346,7 @@ defineExpose({ refresh: loadPageData })
 
       <div class="toolbar-row">
         <div class="template-tabs-row">
-          <q-tabs v-model="tab" dense no-caps outside-arrows mobile-arrows indicator-color="transparent">
+          <q-tabs v-grab-scroll v-model="tab" dense no-caps outside-arrows mobile-arrows indicator-color="transparent">
             <q-tab name="all" icon="view_list" label="Todos" class="template-channel-tab template-channel-tab--all" />
             <q-tab name="site" icon="public" label="Site" class="template-channel-tab template-channel-tab--site" />
             <q-tab
@@ -3477,6 +3477,36 @@ defineExpose({ refresh: loadPageData })
 
 .template-channel-tab--all {
   color: #425a56;
+}
+
+.template-channel-tab--cloud,
+.template-set-channel-card--cloud,
+.template-set-preview-card--cloud {
+  border-color: var(--cloud-line);
+  background: var(--cloud-tint);
+  color: var(--cloud-ink);
+}
+
+.template-channel-tab--cloud.q-tab--active {
+  border-color: var(--cloud-accent);
+  background: linear-gradient(105deg, #e2ccff, #efe6ff);
+}
+
+.template-set-channel-card--cloud header > span,
+.template-icon--cloud,
+.template-channel-badge--cloud,
+.template-channel-chip--cloud {
+  color: var(--cloud-accent);
+  background: #f0e4ff;
+}
+
+.template-library-table :deep(.template-list-row--cloud) {
+  background: var(--cloud-tint);
+  box-shadow: inset 3px 0 var(--cloud-accent);
+}
+
+.template-library-table :deep(.template-list-row--cloud:hover) {
+  background: #e9d9ff;
 }
 
 .template-channel-tab--whatsapp {

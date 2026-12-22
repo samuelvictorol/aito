@@ -101,7 +101,7 @@ onBeforeUnmount(() => presentationRequest.abort())
         <section v-if="!current" class="help-no-results"><q-icon name="search_off"/><h2>Nenhum guia encontrado</h2><p>Tente outro termo ou remova o filtro de categoria.</p><q-btn flat no-caps label="Mostrar todos os guias" color="primary" @click="search='';group='all'"/></section>
         <q-card v-else flat class="help-guide-card">
           <header class="help-guide-header"><q-avatar :icon="current.icon"/><div><small>{{HELP_GROUPS.find(item=>item.id===current.group)?.label}} · {{progressLabel}}</small><h2>{{current.title}}</h2><p>{{current.summary}}</p></div><q-btn v-if="current.to&&current.id!=='help'" outline no-caps icon-right="north_east" label="Abrir no painel" color="primary" :to="current.to" class="help-open-panel"/></header>
-          <q-tabs v-model="tab" align="left" dense no-caps active-color="primary" indicator-color="primary" class="help-tabs"><q-tab name="overview" icon="explore" label="Visão geral"/><q-tab name="fields" icon="tune" :label="`Configurações (${current.fields.length})`"/><q-tab name="questions" icon="help_outline" label="Dúvidas"/></q-tabs>
+          <q-tabs v-grab-scroll v-model="tab" align="left" dense no-caps active-color="primary" indicator-color="primary" class="help-tabs"><q-tab name="overview" icon="explore" label="Visão geral"/><q-tab name="fields" icon="tune" :label="`Configurações (${current.fields.length})`"/><q-tab name="questions" icon="help_outline" label="Dúvidas"/></q-tabs>
           <q-separator/>
           <q-tab-panels v-model="tab" animated class="help-panels">
             <q-tab-panel name="overview">

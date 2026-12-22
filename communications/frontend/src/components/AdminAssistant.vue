@@ -22,6 +22,7 @@ const props = defineProps({
   scope: { type: String, default: '' },
   workspaceContext: { type: [String, Function], default: '' },
   manualOpen: Boolean,
+  active: { type: Boolean, default: true },
   actionAllowed: { type: Function, default: () => true },
 })
 const emit = defineEmits(['action-applied', 'actions-updated', 'draft-updated', 'files-updated', 'visibility-change'])
@@ -43,7 +44,7 @@ const thread = ref(null), input = ref(null), fileInput = ref(null), draft = ref(
 const attachmentQueue = createAssistantAttachmentQueue({ upload: sessionApi.upload, validate: file => assistantAttachmentError(file, managed.value) })
 const { files: attachments, uploading, error: attachmentError, progress: attachmentProgress } = attachmentQueue
 const loading = ref(false), sending = ref(false), transcribing = ref(false), confirming = ref(false), error = ref(''), configError = ref(''), dragging = ref(false)
-const configured = ref(false), models = ref([])
+const configured = ref(false)
 const managed = ref(false)
 const canImportKey = ref(false)
 const attachmentFormats = '.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.md,.csv,.json,.html,.css'
@@ -55,7 +56,7 @@ const robotIcon = import.meta.env.BASE_URL + 'ia.gif'
 const coinIcon = import.meta.env.BASE_URL + 'aitotokens.svg'
 const profiles = {
   campaign: {
-    name: 'Aito IA', icon: fabMeta, color: '#2087e0',
+    name: 'Aito IA', icon: fabMeta, color: '#6d38ba',
     heading: 'Vamos montar sua campanha?', hint: 'Defina o público, a mensagem e os canais. Revise o resultado antes de enviar.',
     placeholder: 'Descreva sua campanha…',
     shortcuts: ['campaign', 'meta', 'email'],
@@ -94,21 +95,19 @@ const recording = ref(false), recordSeconds = ref(0)
 const recordingSupported = typeof window !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
 const allEfforts = [{value:'low',label:'Baixo'},{value:'medium',label:'Médio'},{value:'high',label:'Alto'},{value:'xhigh',label:'Extra alto'},{value:'max',label:'Máximo'}]
 const effortOptions = computed(() => /^gpt-6/.test(config.model) ? allEfforts : allEfforts.slice(0,3))
-const modelOptions = computed(() => models.value.map(item => typeof item === 'string' ? {label:item,value:item} : {label:item.label||item.id,value:item.id}))
 const effortIndex = computed({get:()=>Math.max(0,effortOptions.value.findIndex(item=>item.value===config.effort)),set:value=>{config.effort=effortOptions.value[value].value}})
 const busy = computed(() => sending.value || uploading.value || transcribing.value || confirming.value || session.running)
 const pending = computed(() => session.pendingActions.filter(action=>['pending','executing','failed'].includes(action.status)))
 const lastEvent = computed(() => session.events.at(-1))
 const progress = computed(() => Math.max(0,Math.min(100,Number(session.progress || lastEvent.value?.progress || 0))))
 const generatedFiles = computed(() => session.files.filter(file=>!session.messages.some(message=>message.attachments?.some(item=>item.id===file.id))))
-const selectedModel = computed(() => modelOptions.value.find(item=>item.value===config.model)?.label || config.model)
 const usesReasoning = computed(() => /^gpt-[5-9]/.test(config.model))
 const currentEffort = computed(() => effortOptions.value.find(item=>item.value===config.effort)?.label || 'Médio')
 const estimatedUsd = computed(() => formatAssistantCost(session.usage.estimatedUsd))
 let timer, pollVersion = 0, destroyed = false, recorder, recorderStream, recordingTimer, recorderCancelled = false
 
 function applyConfig(value) {
-  configured.value=Boolean(value.configured);models.value=value.models||[]
+  configured.value=Boolean(value.configured)
   managed.value = Boolean(value.managed)
   canImportKey.value = !managed.value && value.canImportKey !== false
   creditsBlocked.value = managed.value && value.canUseCredits === false
@@ -302,6 +301,7 @@ async function toggleRecording() {
 }
 function cancelRecording(){recorderCancelled=true;if(recorder?.state==='recording')recorder.stop();releaseRecorder()}
 watch(() => config.model, () => { if (!effortOptions.value.some(item => item.value === config.effort)) config.effort = 'medium' })
+watch(() => props.active, active => { if (!active) minimize() })
 watch(dialog,value=>{
   if (profile.value) emit('visibility-change', value)
   if(!value){clearTimeout(timer);pollVersion++;resetKeys();cancelRecording();if(session.running)timer=setTimeout(poll,5000)}
@@ -326,7 +326,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <AssistantFloat
-      v-if="!manualOpen && !introDialog && !settingsDialog"
+      v-if="active && !(manualOpen && dialog) && !introDialog && !settingsDialog"
       :label="dialog ? 'Minimizar ' + agentName : 'Abrir ' + agentName"
       :kind="scope || 'admin'" :expanded="dialog" :loading="opening" :chat-mode="chatMode" @toggle="toggleChat"
     >
@@ -369,7 +369,7 @@ onBeforeUnmount(() => {
           <p v-if="attachmentError" class="aito-attachment-error" role="alert">{{attachmentError}}</p>
           <div v-if="recording" class="aito-recording"><span/><strong>Gravando {{Math.floor(recordSeconds/60)}}:{{String(recordSeconds%60).padStart(2,'0')}}</strong><q-btn flat dense no-caps label="Descartar" @click="cancelRecording"/><q-btn unelevated dense no-caps class="aito-primary" icon="stop" label="Transcrever" @click="toggleRecording"/></div>
           <q-input v-else ref="input" v-model="draft" type="textarea" autogrow borderless :disable="sending||transcribing" :placeholder="profile?.placeholder || 'Escreva sua mensagem…'" maxlength="30000" :aria-label="'Mensagem para ' + agentName" @keydown="keyDown" @blur="resetKeys"/>
-          <div class="aito-composer-controls"><input ref="fileInput" type="file" hidden multiple :accept="managed ? attachmentFormats : attachmentFormats + ',.docx,.xlsx,.pptx'" @change="attachFiles($event.target.files)"/><q-btn flat round dense icon="add" :loading="uploading" :disable="busy||recording" aria-label="Anexar arquivos ou prints" @click="fileInput?.click()"><q-tooltip>{{ managed ? 'Imagens, texto e PDFs de até 4 MB por arquivo' : 'Selecionar vários arquivos · até 8 por mensagem, 20 MB cada e 40 MB por conversa' }}</q-tooltip></q-btn><q-btn v-if="recordingSupported && !managed" flat round dense :icon="recording?'stop':'mic_none'" :loading="transcribing" :disable="busy" aria-label="Ditar mensagem" @click="toggleRecording"><q-tooltip>Ditar e revisar antes de enviar</q-tooltip></q-btn><q-space/><q-btn v-if="!configured" flat no-caps dense icon="key" label="Conectar chave" @click="openSettings"/><template v-else-if="canConfigure"><q-btn flat dense no-caps icon="bolt" :label="currentEffort" v-if="usesReasoning" class="aito-effort-button" :disable="busy"><q-popup-proxy class="aito-effort-popup" :style="theme"><section><strong>{{currentEffort}}</strong><small>{{selectedModel}}</small><q-slider v-model="effortIndex" :min="0" :max="effortOptions.length-1" :step="1" markers color="primary" @change="savePreference"/><div><span>Mais rápido</span><span>Mais profundo</span></div></section></q-popup-proxy></q-btn><q-btn flat dense round icon="expand_more" aria-label="Escolher modelo" @click="openSettings"/></template><span v-else class="aito-assigned-model">{{selectedModel}}</span><q-btn round unelevated class="aito-primary" icon="arrow_upward" :disable="creditsBlocked||busy||recording||(!draft.trim()&&!attachments.length)" :loading="sending" aria-label="Enviar para Aito I.A" @click="send"/></div>
+          <div class="aito-composer-controls"><input ref="fileInput" type="file" hidden multiple :accept="managed ? attachmentFormats : attachmentFormats + ',.docx,.xlsx,.pptx'" @change="attachFiles($event.target.files)"/><q-btn flat round dense icon="add" :loading="uploading" :disable="busy||recording" aria-label="Anexar arquivos ou prints" @click="fileInput?.click()"><q-tooltip>{{ managed ? 'Imagens, texto e PDFs de até 4 MB por arquivo' : 'Selecionar vários arquivos · até 8 por mensagem, 20 MB cada e 40 MB por conversa' }}</q-tooltip></q-btn><q-btn v-if="recordingSupported && !managed" flat round dense :icon="recording?'stop':'mic_none'" :loading="transcribing" :disable="busy" aria-label="Ditar mensagem" @click="toggleRecording"><q-tooltip>Ditar e revisar antes de enviar</q-tooltip></q-btn><q-space/><q-btn v-if="!configured" flat no-caps dense icon="key" label="Conectar chave" @click="openSettings"/><template v-else-if="canConfigure"><q-btn flat dense no-caps icon="bolt" :label="currentEffort" v-if="usesReasoning" class="aito-effort-button" :disable="busy"><q-popup-proxy class="aito-effort-popup" :style="theme"><section><strong>{{currentEffort}}</strong><q-slider v-model="effortIndex" :min="0" :max="effortOptions.length-1" :step="1" markers color="primary" @change="savePreference"/><div><span>Mais rápido</span><span>Mais profundo</span></div></section></q-popup-proxy></q-btn><q-btn flat dense round icon="expand_more" aria-label="Escolher modelo" @click="openSettings"/></template><q-btn round unelevated class="aito-primary" icon="arrow_upward" :disable="creditsBlocked||busy||recording||(!draft.trim()&&!attachments.length)" :loading="sending" aria-label="Enviar para Aito I.A" @click="send"/></div>
         </div>
         <footer v-if="transcribing || session.usage.totalTokens"><span v-if="transcribing" role="status">Transcrevendo áudio…</span><span v-if="session.usage.totalTokens" class="aito-composer-cost" @click="logsDialog=true">{{formatAssistantTokens(session.usage.totalTokens)}} tokens</span></footer>
       </section>
@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
 .aito-agent-name img { flex: none; }
 .aito-new-conversation-icon,.aito-header-action-icon{display:block;width:22px;height:22px;flex:none;overflow:visible}
 
-.aito-shared-account{background:var(--aito-tint);color:var(--aito-text);font-size:11px;line-height:1.7;margin-bottom:16px}.aito-shared-account .q-icon{color:var(--aito-accent)}.aito-assigned-model{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--aito-muted)}
+.aito-shared-account{background:var(--aito-tint);color:var(--aito-text);font-size:11px;line-height:1.7;margin-bottom:16px}.aito-shared-account .q-icon{color:var(--aito-accent)}
 
 .aito-config-unavailable{width:520px;height:auto;max-height:90dvh}.aito-config-unavailable h2{font-size:21px;font-weight:700;line-height:1.4;margin:16px 0 10px}.aito-config-unavailable p{font-size:13px;line-height:1.7;color:var(--aito-muted)}.aito-config-unavailable>.q-card__section{padding:24px}.aito-config-unavailable>.q-card__actions{padding:16px 24px;border-top:1px solid var(--aito-line)}.aito-config-unavailable>.q-card__section>.q-icon{color:var(--aito-accent)}.aito-model-notice{background:#fff6e6;color:#755323;border:1px solid #e6d6b6;font-size:12px;line-height:1.7}
 .aito-assistant-shell{background:var(--aito-background);color:var(--aito-text);border:1px solid var(--aito-line);border-radius:22px;box-shadow:0 30px 100px #101b2355;display:flex;flex-direction:column;width:1040px;max-width:96vw;height:min(88dvh,1000px);max-height:94dvh;overflow:hidden;font-family:Inter,"Segoe UI",sans-serif}.aito-assistant-header{display:flex;gap:12px;align-items:center;padding:15px 22px;border-bottom:1px solid var(--aito-line);flex:none}.aito-assistant-header>img{width:48px;height:48px;object-fit:contain}.aito-assistant-header>div{flex:1;min-width:0}.aito-assistant-header strong{display:block;font-size:18px;letter-spacing:-.5px}.aito-assistant-header>div>span{display:block;color:var(--aito-muted);font-size:11px;margin-top:4px}.aito-assistant-header nav{display:flex;gap:4px;flex-shrink:0}.aito-assistant-header .q-btn{color:var(--aito-muted);min-width:40px;min-height:40px}.aito-assistant-thread{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:15px clamp(20px,5vw,75px) 30px;scrollbar-width:thin;scrollbar-color:var(--aito-line) transparent}.aito-assistant-welcome{text-align:center;max-width:570px;margin:40px auto 30px}.aito-welcome-mark{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 22px;border-radius:18px;background:linear-gradient(145deg,#6ce7c626,#94b4ff1c);border:1px solid #74d8bf30;color:var(--aito-accent);font-size:28px}.aito-eyebrow{font-size:9px;letter-spacing:3px;color:var(--aito-accent);font-weight:800}.aito-assistant-welcome h2{font-size:clamp(24px,4vw,36px);line-height:1.3;font-weight:600;letter-spacing:-1.3px;margin:15px 0}.aito-assistant-welcome p{font-size:13px;color:var(--aito-muted);line-height:1.8;margin:0}.aito-initial-loading{flex:1;display:flex;align-items:center;justify-content:center;gap:12px;font-size:13px;color:var(--aito-muted)}
@@ -411,8 +411,8 @@ onBeforeUnmount(() => {
 
 .aito-assistant-shell--telegram{background:linear-gradient(155deg,#fcfeff,#e1f6ff)}
 .aito-assistant-shell--telegram .aito-assistant-header{background:linear-gradient(115deg,#edfaff,#bce7fd)}
-.aito-assistant-shell--campaign{background:linear-gradient(150deg,#f9fdff,#eaf5ff)}
-.aito-assistant-shell--campaign .aito-assistant-header{background:linear-gradient(125deg,#eef8ff,#c9e9ff)}
+.aito-assistant-shell--campaign{background:linear-gradient(150deg,#fdfaff,#f2ecff)}
+.aito-assistant-shell--campaign .aito-assistant-header{background:linear-gradient(125deg,#f8f2ff,#e5d5ff)}
 .aito-assistant-shell--chatbot{background:linear-gradient(150deg,#fbfffd,#e7faf1)}
 .aito-assistant-shell--chatbot .aito-assistant-header{background:linear-gradient(125deg,#edfff5,#c6efdc)}
 .assistant-panel .aito-assistant-shell{width:100%;max-width:none;height:100%;max-height:none;border-radius:18px;border:1px solid var(--aito-line)}

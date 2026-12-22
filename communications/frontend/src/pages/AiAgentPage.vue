@@ -47,20 +47,18 @@ const studioCards = [
     label: 'Abrir estúdio de notificações', path: NOTIFICATION_STUDIO,
   },
 ]
-if (!prefix) {
-  const telegramDescription = 'Crie menus, colete respostas e receba pagamentos. Peça um fluxo à Aito IA e teste cada caminho antes de publicar.'
-  studioCards.push({
-    tone: 'telegram', icon: 'bi-telegram', title: 'Telegram Bot Builder', connection: 'Telegram · Bot API',
-    description: telegramDescription,
-    label: 'Criar bot do Telegram', path: '/agent-ai/telegram',
-  })
-  workspaces.push({
-    name: 'ai-telegram', icon: 'bi-telegram', marker: '03 · Telegram',
-    title: 'Telegram Bot Builder', description: telegramDescription,
-    badges: ['Bot API', 'Menus', 'Pagamentos'],
-    steps: ['Desenhar com a Aito IA', 'Simular a conversa', 'Publicar o bot'],
-  })
-}
+const telegramDescription = 'Crie menus, colete respostas e receba pagamentos. Peça um fluxo à Aito IA e teste cada caminho antes de publicar.'
+studioCards.push({
+  tone: 'telegram', icon: 'bi-telegram', title: 'Telegram Bot Builder', connection: 'Telegram · Bot API',
+  description: telegramDescription,
+  label: 'Abrir estúdio do Telegram', path: prefix ? '/telegram?tab=builder' : '/agent-ai/telegram',
+})
+workspaces.push({
+  name: 'ai-telegram', icon: 'bi-telegram', marker: '03 · Telegram',
+  title: 'Telegram Bot Builder', description: telegramDescription,
+  badges: ['Bot API', 'Menus', 'Pagamentos'],
+  steps: ['Desenhar com a Aito IA', 'Simular a conversa', 'Publicar o bot'],
+})
 </script>
 
 <template>
@@ -119,7 +117,7 @@ if (!prefix) {
   .studio-portal__grid:has(.studio-portal__card--telegram) .studio-portal__card{padding:clamp(22px,2.4vw,38px)}
   .studio-portal__grid:has(.studio-portal__card--telegram) h2{font-size:clamp(1.75rem,2.3vw,2.6rem)}
 }
-.studio-portal__card--notification{--accent:#b9e7ff;--base:#0a2e55;--glow:#1b5b9e}
+.studio-portal__card--notification{--accent:#ebd7ff;--base:#32165b;--glow:#7538b4}
 .studio-portal__motif{position:absolute;z-index:-1;right:-20px;bottom:-24px;font-size:clamp(135px,20vw,305px);transform:rotate(-9deg);color:var(--accent);opacity:.12}
 .studio-portal__connection{display:inline-flex;gap:7px;align-items:center;padding:5px 10px;border:1px solid #ffffff50;border-radius:30px;background:#ffffff14;font-weight:650;font-size:.78rem}
 .studio-portal__card h2{font-weight:800;letter-spacing:-.045em;font-size:clamp(1.7rem,3.5vw,3.15rem);line-height:1.08;margin:0}
@@ -135,7 +133,7 @@ if (!prefix) {
 .agent-intro__settings{display:flex;flex-wrap:wrap;gap:10px;margin-top:15px}
 .agent-intro__graphic{z-index:-1;position:absolute;inset:auto 4% -26% auto;font-size:clamp(130px,32vw,340px);color:#b4ffe729;line-height:1;transform:rotate(-10deg)}
 .agent-workspaces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:20px}
-.agent-workspace{--agent-accent:#145b9c;--agent-tint:#d9eeff;--agent-border:#c1def3;padding:clamp(20px,3vw,32px);border:1px solid var(--agent-border);border-radius:22px;background:linear-gradient(145deg,#faffff,var(--agent-tint));box-shadow:0 12px 30px #1f54440c;display:flex;align-items:flex-start;flex-direction:column}
+.agent-workspace{--agent-accent:#5b259d;--agent-tint:#eadbfc;--agent-border:#d9bff3;padding:clamp(20px,3vw,32px);border:1px solid var(--agent-border);border-radius:22px;background:linear-gradient(145deg,#faffff,var(--agent-tint));box-shadow:0 12px 30px #1f54440c;display:flex;align-items:flex-start;flex-direction:column}
 .agent-workspace:nth-child(2){--agent-accent:#14664e;--agent-tint:#d9f5e7;--agent-border:#bae6d1}
 .agent-workspace__icon{display:grid;place-items:center;width:50px;height:50px;font-size:25px;background:#ffffffaa;color:var(--agent-accent);border-radius:15px;margin-bottom:18px}
 .agent-workspace__marker{color:#526d65}

@@ -388,7 +388,7 @@ watch(() => route.query.contactId || route.query.editContact, openContactFromQue
 
     <q-card flat class="glass-card section-card">
       <div class="toolbar-row">
-        <q-tabs v-model="tab" dense no-caps inline-label active-color="primary" indicator-color="transparent">
+        <q-tabs v-grab-scroll v-model="tab" dense no-caps inline-label active-color="primary" indicator-color="transparent">
           <q-tab name="contacts" icon="person" label="Contatos" />
           <q-tab name="groups" icon="groups" label="Grupos" />
         </q-tabs>

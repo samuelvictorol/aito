@@ -14,6 +14,8 @@
 /comunicacao/socket.io/* https://api.aitosoftwares.com/comunicacao/socket.io/:splat 200!
 /comunicacao/whatsapp-web/socket.io/* https://api.aitosoftwares.com/comunicacao/whatsapp-web/socket.io/:splat 200!
 /desktop-renewals/* https://api.aitosoftwares.com/desktop-renewals/:splat 200!
+/desktop-webhooks/* https://api.aitosoftwares.com/desktop-webhooks/:splat 200!
+/api/desktop-webhooks/* https://api.aitosoftwares.com/desktop-webhooks/:splat 200!
 /product-updates/* https://api.aitosoftwares.com/product-updates/:splat 200!
 /comunicacao/app/* /comunicacao/app/index.html 200
 /* /index.html 200

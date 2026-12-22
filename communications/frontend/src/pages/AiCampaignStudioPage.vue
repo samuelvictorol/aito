@@ -34,7 +34,7 @@ const generatedImages = ref([])
 const channels = [
   { key: 'email', label: 'E-mail', icon: 'mail_outline', tone: 'blue' },
   { key: 'telegram', label: 'Telegram', icon: 'send_to_mobile', tone: 'indigo' },
-  { key: 'whatsapp_cloud', label: 'WhatsApp API oficial', icon: 'cloud_done', tone: 'teal' },
+  { key: 'whatsapp_cloud', label: 'WhatsApp API oficial', icon: 'cloud_done', tone: 'deep-purple' },
 ]
 const proposalTitle = computed(() => {
   if (proposal.value?.kind === 'quick') return 'Mensagem para ' + (channels.find(item => item.key === proposal.value.channel)?.label || 'o canal selecionado')
@@ -124,7 +124,7 @@ onBeforeRouteLeave(() => demo || window.confirm('Sair da tela de campanhas? As a
         </div>
       </div>
       <div class="studio-actions">
-        <q-btn v-if="centralized" unelevated color="blue-9" no-caps icon="auto_awesome" label="Criar com a IA" @click="openAssistant" />
+        <q-btn v-if="centralized" unelevated color="deep-purple-9" no-caps icon="auto_awesome" label="Criar com a IA" @click="openAssistant" />
         <q-btn v-if="centralized" outline no-caps icon="monitor_heart" label="Monitor de disparos" @click="showSection('monitor')" />
         <q-btn v-else outline no-caps icon="monitor_heart" label="Monitor de disparos" to="/agent-ai/campaigns/logs" />
         <q-btn flat no-caps icon="arrow_back" label="Aito IA" :to="demo ? '/prototype' : '/agent-ai'" />
@@ -133,13 +133,13 @@ onBeforeRouteLeave(() => demo || window.confirm('Sair da tela de campanhas? As a
 
     <div class="studio-grid">
       <section class="studio-workspace" aria-label="Área de criação da campanha">
-        <q-chip v-if="reference" removable icon="description" color="blue-1" text-color="blue-10" class="studio-reference" @remove="reference = null">
+        <q-chip v-if="reference" removable icon="description" color="deep-purple-1" text-color="deep-purple-10" class="studio-reference" @remove="reference = null">
           {{ reference.name || 'Template selecionado' }}
         </q-chip>
-        <q-tabs
+        <q-tabs v-grab-scroll mobile-arrows
           :model-value="section"
           align="left" inline-label no-caps
-          class="studio-tabs" active-color="blue-9" indicator-color="blue-8"
+          class="studio-tabs" active-color="deep-purple-9" indicator-color="deep-purple-8"
           @update:model-value="showSection"
         >
           <q-tab name="compose" icon="draw" label="Montar disparo" />
@@ -154,14 +154,14 @@ onBeforeRouteLeave(() => demo || window.confirm('Sair da tela de campanhas? As a
         </q-tabs>
 
         <q-banner v-if="proposal" rounded class="draft-proposal q-my-md" aria-live="polite">
-          <template #avatar><q-icon name="auto_awesome" color="blue-8" /></template>
+          <template #avatar><q-icon name="auto_awesome" color="deep-purple-8" /></template>
           <strong>{{ proposalTitle }}</strong>
           <p v-if="proposal.subject">{{ proposal.subject }}</p>
           <p v-if="proposal.message" class="proposal-message">{{ proposal.message }}</p>
           <p v-else>Veja os canais e templates sugeridos na prévia.</p>
           <template #action>
             <q-btn flat no-caps label="Dispensar" @click="proposal = null" />
-            <q-btn unelevated color="blue-9" no-caps label="Aplicar à prévia" @click="useProposal" />
+            <q-btn unelevated color="deep-purple-9" no-caps label="Aplicar à prévia" @click="useProposal" />
           </template>
         </q-banner>
 
@@ -189,33 +189,34 @@ onBeforeRouteLeave(() => demo || window.confirm('Sair da tela de campanhas? As a
 </template>
 
 <style scoped>
-.campaign-studio { padding-bottom: 90px; background: linear-gradient(155deg,#f7fcff,#e9f5ff); }
+.campaign-studio { --q-primary: var(--cloud-accent); padding-bottom: 90px; background: linear-gradient(155deg,#fdfbff,#f3ebff); }
 .studio-hero {
   display: flex;
   justify-content: space-between;
   gap: 18px;
   padding: clamp(20px, 4vw, 42px);
   border-radius: 26px;
-  color: #12395f;
-  border: 1px solid #bcdcf5;
-  background: radial-gradient(ellipse at top right, #a4d6ff, transparent 65%), linear-gradient(135deg, #f5fcff, #d3ecff);
-  box-shadow: 0 16px 34px #174b7a1c;
+  color: var(--cloud-ink);
+  border: 1px solid var(--cloud-line);
+  background: radial-gradient(ellipse at top right, #d4b3ff, transparent 65%), linear-gradient(135deg, #fbf6ff, #e4cbff);
+  box-shadow: 0 16px 34px #561a9e1c;
 }
 .studio-heading { min-width: 0; }
-.studio-eyebrow { display:flex;align-items:center;gap:8px;color: #1a5a96; text-transform: uppercase; letter-spacing: .14em; font-size: .74rem; font-weight: 800; }
+.studio-eyebrow { display:flex;align-items:center;gap:8px;color: var(--cloud-accent); text-transform: uppercase; letter-spacing: .14em; font-size: .74rem; font-weight: 800; }
 .studio-eyebrow .q-icon { margin-right: 5px; font-size: 1.15rem; }
 .studio-hero h1 { font-size: clamp(1.85rem, 5vw, 3rem); line-height: 1.1; margin: 10px 0; letter-spacing: -.045em; font-weight: 850; }
-.studio-hero p { margin: 0 0 15px; max-width: 560px; color: #385b78; }
+.studio-hero p { margin: 0 0 15px; max-width: 560px; color: #584475; }
 .studio-channels, .studio-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
 .studio-channels .q-badge { color: #fff; border: 1px solid #ffffff70; padding: 6px 10px; gap: 6px; }
 .studio-actions { justify-content: flex-end; flex: 0 0 auto; }
 .studio-grid { margin-top: 20px; }
 .studio-workspace, .studio-panel { min-width: 0; }
-.studio-tabs { background: #e9f5ff; border: 1px solid #c5e0f5; border-radius: 16px; color: #2d5678; }
+.studio-tabs { background: var(--cloud-tint); border: 1px solid var(--cloud-line); border-radius: 16px; color: var(--cloud-ink); }
+.studio-tabs :deep(.q-tab--active) { background: #dfcdff; }
 .studio-panel { padding-top: 14px; }
 .studio-reference { max-width: 100%; margin-bottom: 10px; }
 .studio-reference :deep(.q-chip__content) { overflow: hidden; text-overflow: ellipsis; }
-.draft-proposal { background: #e4f4ff; border: 1px solid #c1dff5; color: #224d70; }
+.draft-proposal { background: var(--cloud-tint); border: 1px solid var(--cloud-line); color: var(--cloud-ink); }
 .draft-proposal p { margin: 4px 0 0; }
 .proposal-message { white-space: pre-wrap; max-height: 180px; overflow: auto; overflow-wrap: anywhere; }
 @media (max-width: 1120px) {

@@ -51,7 +51,7 @@ watch(() => props.modelValue, (open) => {
         </div>
       </q-card-section>
 
-      <q-tabs
+      <q-tabs v-grab-scroll
         v-model="activeType"
         dense
         no-caps

@@ -88,6 +88,7 @@ function eventLabel(event) {
     integration: 'Integração anterior',
     infinitepay: 'Pagamento InfinitePay confirmado',
     meta: 'WhatsApp Cloud',
+    telegram: 'Telegram',
     messages: 'Mensagens',
     message_template_status_update: 'Atualização de template',
   }[kind] || kind || 'Evento de webhook'
@@ -315,6 +316,28 @@ async function createToken() {
   }
 }
 
+function bindChannel(channel) {
+  const slug = selectedSlug.value
+  if (!connected.value || rotating.value || !slug) return
+  const label = channel === 'telegram' ? 'Telegram' : 'WhatsApp Cloud'
+  $q.dialog({
+    title: 'Vincular ' + label + ' a este computador?',
+    message: 'Cada canal tem um endereço por conta. Se ele estiver em outro computador, o endereço anterior será desativado. Depois, atualize o vínculo no provedor.',
+    ok: { label: 'Vincular', noCaps: true }, cancel: { label: 'Cancelar', noCaps: true, flat: true },
+  }).onOk(async () => {
+    if (disposed || slug !== selectedSlug.value || rotating.value) return
+    rotating.value = true
+    try {
+      await api.post(urlFor(slug, '/bind/' + channel), {}, config())
+      if (disposed || slug !== selectedSlug.value) return
+      await loadDetails(slug)
+      $q.notify({ type: 'positive', message: label + ' vinculado a esta instalação.' })
+    } catch (error) {
+      if (!disposed && !handleDenied(slug, error)) $q.notify({ type: 'negative', message: failure(error, 'Não foi possível vincular o canal.') })
+    } finally { rotating.value = false }
+  })
+}
+
 function rotateWebhook() {
   const slug = selectedSlug.value
   if (!detail.value?.canRotate || rotating.value) return
@@ -486,14 +509,24 @@ onBeforeUnmount(() => {
       <div class="webhook-console__columns">
         <section class="webhook-console__panel">
           <header class="webhook-console__panel-header">
-            <q-icon name="mdi-link-variant" size="24px" /><div><h2>Endereço de recebimento</h2><p>Use esta URL no portfólio da Meta. O checkout InfinitePay configura o callback por pedido.</p></div>
+            <q-icon name="mdi-link-variant" size="24px" /><div><h2>Webhooks da conta</h2><p>Dois endereços, um por canal. Mantenha o AitoZap aberto no computador vinculado.</p></div>
           </header>
+          <h3 class="text-subtitle2 q-mb-xs"><q-icon name="mdi-whatsapp" /> WhatsApp Cloud</h3>
+          <p>Copie a URL para o painel da Meta e valide com o token configurado.</p>
           <div v-if="webhookUrl" class="webhook-console__url">
             <code>{{ webhookUrl }}</code>
             <q-btn flat round color="teal-3" icon="mdi-content-copy" aria-label="Copiar endereço do webhook" @click="copy(webhookUrl, 'Endereço')"><q-tooltip>Copiar endereço</q-tooltip></q-btn>
           </div>
-          <div v-else class="webhook-console__placeholder">O endereço fica disponível quando o Desktop registra a instalação.</div>
+          <q-btn v-else-if="connected && detail" class="q-mt-sm" outline no-caps color="teal-3" icon="mdi-link" label="Vincular WhatsApp Cloud" :loading="rotating" @click="bindChannel('meta')" />
           <q-btn v-if="detail?.canRotate" class="q-mt-sm" flat no-caps color="teal-3" icon="mdi-refresh" label="Gerar outro endereço" :loading="rotating" @click="rotateWebhook" />
+          <h3 class="text-subtitle2 q-mb-xs"><q-icon name="mdi-send" /> Telegram</h3>
+          <p>Com o token do bot salvo, abra Telegram → Webhook no AitoZap e clique em “Vincular à Aito” para concluir.</p>
+          <div v-if="selection.active && detail?.telegramUrl" class="webhook-console__url">
+            <code>{{ detail.telegramUrl }}</code>
+            <q-btn flat round color="teal-3" icon="mdi-content-copy" aria-label="Copiar URL do Telegram" @click="copy(detail.telegramUrl, 'Endereço')" />
+          </div>
+          <q-btn v-else-if="connected && detail?.supportsTelegram" class="q-mt-sm" outline no-caps color="teal-3" icon="mdi-link" label="Vincular Telegram" :loading="rotating" @click="bindChannel('telegram')" />
+          <p v-else-if="connected && detail">Atualize o AitoZap para usar o Telegram nesta instalação.</p>
         </section>
 
         <section class="webhook-console__panel">
@@ -516,7 +549,7 @@ onBeforeUnmount(() => {
       <section class="webhook-console__panel webhook-console__activity">
         <header class="webhook-console__panel-header">
           <q-icon name="mdi-chart-timeline-variant" size="24px" />
-          <div><h2>Atividade e logs</h2><p>Consulte as entregas recentes e abra um registro para ver os detalhes e o JSON.</p></div>
+          <div><h2>Atividade e logs</h2><p>Confira o horário e o resultado das entregas. Para consultar o conteúdo, abra o AitoZap no computador vinculado.</p></div>
           <span :class="['webhook-console__pill', 'webhook-console__pill--' + (live && manageable ? 'positive' : 'neutral')]">
             <q-icon :name="live && manageable ? 'mdi-access-point' : 'mdi-clock-outline'" />
             {{ live && manageable ? 'Ao vivo' : 'Atualização periódica' }}
@@ -573,7 +606,7 @@ onBeforeUnmount(() => {
           <q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar detalhes" />
         </q-card-section>
         <q-card-section>
-          <div v-if="loading.event" role="status"><q-spinner color="teal-3" /> Carregando JSON…</div>
+          <div v-if="loading.event" role="status"><q-spinner color="teal-3" /> Carregando detalhes…</div>
           <p v-else-if="errors.event" class="webhook-console__error" role="alert">{{ errors.event }}</p>
           <template v-else-if="eventJson">
             <p v-if="openedEvent?.truncated">O evento excede o limite de visualização no portal. A prévia está abaixo.</p>

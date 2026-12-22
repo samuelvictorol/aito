@@ -386,7 +386,7 @@ onBeforeUnmount(() => { destroyed = true })
       <template #action><q-btn flat no-caps label="Tentar novamente" @click="loadFlows()" /></template>
     </q-banner>
 
-    <q-tabs v-if="centralized" :model-value="section" align="left" inline-label no-caps class="studio-tabs" @update:model-value="selectTab">
+    <q-tabs v-grab-scroll mobile-arrows v-if="centralized" :model-value="section" align="left" inline-label no-caps class="studio-tabs" @update:model-value="selectTab">
       <q-tab v-for="item in visibleTabs" :key="item.key" :name="item.key" :icon="item.icon" :label="item.label" />
     </q-tabs>
     <WhatsAppWebShortcuts v-else :user="user" />

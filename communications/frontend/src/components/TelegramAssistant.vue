@@ -5,6 +5,7 @@ import AdminAssistant from './AdminAssistant.vue'
 import { blocks, actions, media, inputs, operators } from './telegram-builder/flow.js'
 
 const props = defineProps({
+  active: { type: Boolean, default: true },
   draft: { type: Object, required: true },
   selectedId: { type: String, default: '' },
   issues: { type: Array, default: () => [] },
@@ -73,7 +74,7 @@ defineExpose({ show: prompt => chat.value?.show(prompt) })
 </script>
 
 <template>
-  <AdminAssistant ref="chat" scope="telegram" manual-open :workspace-context="workspace">
+  <AdminAssistant ref="chat" scope="telegram" manual-open :active="active" :workspace-context="workspace">
     <template #telegram-review="{ proposal }">
       <section v-if="base?.id === proposal.baseId" class="tg-proposal">
         <strong><q-icon name="account_tree" /> {{ proposal.draft.name }} · {{ proposal.draft.nodes.length }} blocos</strong>

@@ -1,6 +1,6 @@
 const CHANNEL_META = Object.freeze({
   telegram: Object.freeze({ label: 'Telegram', icon: 'send_to_mobile', color: 'info' }),
-  whatsapp_cloud: Object.freeze({ label: 'WhatsApp Cloud', icon: 'cloud_sync', color: 'positive' }),
+  whatsapp_cloud: Object.freeze({ label: 'WhatsApp Cloud', icon: 'cloud_sync', color: 'deep-purple-8' }),
   whatsapp_web: Object.freeze({ label: 'WhatsApp Web', icon: 'qr_code_2', color: 'teal' }),
   email: Object.freeze({ label: 'Email', icon: 'mail', color: 'grey-7' }),
 })

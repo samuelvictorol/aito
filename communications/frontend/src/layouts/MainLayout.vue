@@ -39,6 +39,8 @@ const $q = useQuasar()
 const AdminAssistant = defineAsyncComponent(() => import('../components/AdminAssistant.vue'))
 const router = useRouter()
 const route = useRoute()
+const telegramBuilderActive = ref(false)
+provide('aito-telegram-builder:active', telegramBuilderActive)
 const aitozapPreview = isAitoZapAdminPreview()
 const assistant = ref(null)
 provide('aito-assistant:open', () => assistant.value?.show())
@@ -178,7 +180,7 @@ function goTo(item) {
 function notificationChannelMeta(channel) {
   return {
     telegram: { label: 'Telegram', icon: 'send_to_mobile', color: 'info' },
-    whatsapp_cloud: { label: 'WhatsApp oficial', icon: 'cloud_sync', color: 'positive' },
+    whatsapp_cloud: { label: 'WhatsApp oficial', icon: 'cloud_sync', color: 'deep-purple-8' },
     whatsapp_web: { label: 'WhatsApp Web', icon: 'qr_code_2', color: 'teal' },
     email: { label: 'Email', icon: 'mail', color: 'negative' },
   }[channel] || { label: 'Sistema', icon: 'notifications', color: 'grey-7' }
@@ -793,7 +795,7 @@ onBeforeUnmount(() => {
           <template v-for="(item, index) in navigation" :key="item.key || item.label || index">
             <div v-if="item.separator" class="nav-section-label">{{ item.label }}</div>
             <q-expansion-item v-else-if="item.children" :label="item.label" :icon="item.icon" v-model="expandedNavigation[item.key]" :class="{ 'whatsapp-channel-menu': item.key === 'whatsapp', 'home-navigation-menu': item.key === 'home', 'governance-navigation-menu': item.key === 'governance' }" :header-class="item.key === 'whatsapp' ? 'whatsapp-channel-heading' : item.key === 'governance' ? 'governance-navigation-heading' : 'home-navigation-heading'">
-              <q-item v-for="child in item.children" :key="child.to" clickable :active="isNavigationActive(child)" active-class="nav-item--active" class="nav-item" @click="goTo(child)"><q-item-section avatar><q-icon :name="child.icon" /></q-item-section><q-item-section><q-item-label>{{ child.label }}</q-item-label></q-item-section><q-item-section v-if="!child.available" side><q-icon name="lock" size="16px"/></q-item-section><q-tooltip v-if="child.tooltip">{{ child.tooltip }}</q-tooltip></q-item>
+              <q-item v-for="child in item.children" :key="child.to" clickable :active="isNavigationActive(child)" active-class="nav-item--active" :class="['nav-item', child.channelColor && 'nav-item--' + child.channelColor]" @click="goTo(child)"><q-item-section avatar><q-icon :name="child.icon" /></q-item-section><q-item-section><q-item-label>{{ child.label }}</q-item-label></q-item-section><q-item-section v-if="!child.available" side><q-icon name="lock" size="16px"/></q-item-section><q-tooltip v-if="child.tooltip">{{ child.tooltip }}</q-tooltip></q-item>
             </q-expansion-item>
             <q-item
               v-else-if="item.external"
@@ -859,7 +861,7 @@ onBeforeUnmount(() => {
     <q-footer v-if="!isMobileApp && !hideWebChatFooter" class="app-footer" :style="{ bottom: '0px' }">
       <WhiteLabelFooter />
     </q-footer>
-    <AdminAssistant v-if="auth.isAuthenticated && !(aitozapPreview && ['home', 'ai-agent'].includes(route.name)) && !['ai-campaigns', 'ai-campaign-logs', 'ai-chatbot', 'ai-telegram'].includes(route.name) && (auth.user?.role === 'admin' || canArea(auth.user, 'assistant'))" ref="assistant" :chat-mode="isWhatsappWebChat || ['/app-mobile/cloud','/telegram','/email'].includes(route.path)" />
+    <AdminAssistant v-if="auth.isAuthenticated && !telegramBuilderActive && !(aitozapPreview && ['home', 'ai-agent'].includes(route.name)) && !['ai-campaigns', 'ai-campaign-logs', 'ai-chatbot'].includes(route.name) && (auth.user?.role === 'admin' || canArea(auth.user, 'assistant'))" ref="assistant" :chat-mode="isWhatsappWebChat || ['/app-mobile/cloud','/telegram','/email'].includes(route.path)" />
   </q-layout>
 </template>
 

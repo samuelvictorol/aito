@@ -637,6 +637,7 @@ import ContextHelp from '../components/ContextHelp.vue'
 import ChatsPage from './ChatsPage.vue'
 import LinkedSitesPreview from '../components/LinkedSitesPreview.vue'
 import { errorMessage, http, unwrap } from '../services/http.js'
+import ChannelWebhookCard from '../components/ChannelWebhookCard.vue'
 import RemoteSelect from '../components/RemoteSelect.vue'
 import { countOptions, groupLabel, groupParams, pageContacts, recipientParams, useAudience, useChannelPage } from '../services/channel-pages.js'
 import { canArea, canAction, isCollaborator } from '../services/access.js'
@@ -1191,7 +1192,7 @@ defineExpose({ refresh: loadData })
 </script>
 
 <template>
-  <q-page class="page-container" :class="{ 'cloud-studio-panel': props.studio }">
+  <q-page class="page-container cloud-page" :class="{ 'cloud-studio-panel': props.studio }">
     <PageHeader
       v-if="!props.toolsMode"
       eyebrow="Meta Cloud API"
@@ -1205,13 +1206,13 @@ defineExpose({ refresh: loadData })
     >
       <template #actions>
         <template v-if="activeTab === 'broadcast'">
-          <q-btn v-can-action="'contacts.create'" outline color="positive" no-caps icon="person_add" label="Cadastrar contato" @click="openCreateContact" />
-          <q-btn outline color="positive" no-caps icon="refresh" label="Atualizar" :loading="loading" @click="loadData" />
+          <q-btn v-can-action="'contacts.create'" outline color="deep-purple-8" no-caps icon="person_add" label="Cadastrar contato" @click="openCreateContact" />
+          <q-btn outline color="deep-purple-8" no-caps icon="refresh" label="Atualizar" :loading="loading" @click="loadData" />
         </template>
         <q-btn
           v-else-if="activeTab === 'webhook'"
           outline
-          color="positive"
+          color="deep-purple-8"
           no-caps
           icon="refresh"
           label="Atualizar webhook"
@@ -1227,7 +1228,7 @@ defineExpose({ refresh: loadData })
       aria-label="Identificação do número oficial do WhatsApp"
       data-testid="whatsapp-cloud-identity"
     >
-      <q-avatar rounded color="positive" text-color="white" icon="chat" size="46px" class="cloud-identity__avatar" />
+      <q-avatar rounded color="deep-purple-8" text-color="white" icon="chat" size="46px" class="cloud-identity__avatar" />
       <div class="cloud-identity__main">
         <span>Número oficial conectado</span>
         <strong>{{ cloudConnection.formattedPhoneNumber }}</strong>
@@ -1257,12 +1258,12 @@ defineExpose({ refresh: loadData })
     </section>
 
     <q-card v-if="!props.studio" flat class="glass-card cloud-tabs-card q-mb-lg">
-      <q-tabs
+      <q-tabs v-grab-scroll mobile-arrows
         :model-value="activeTab"
         no-caps
         inline-label
-        active-color="positive"
-        indicator-color="positive"
+        active-color="deep-purple-9"
+        indicator-color="deep-purple-8"
         align="left"
         @update:model-value="selectCloudTab"
       >
@@ -1467,6 +1468,7 @@ defineExpose({ refresh: loadData })
     </div>
 
     <div v-show="activeTab === 'webhook'" class="cloud-webhook-content">
+      <ChannelWebhookCard v-if="activeTab === 'webhook' && mayConfigureChannel" channel="meta" />
 
     <q-card flat class="glass-card section-card webhook-events-panel">
       <div class="toolbar-row webhook-events-heading">
@@ -1482,7 +1484,7 @@ defineExpose({ refresh: loadData })
       </div>
 
       <q-banner rounded class="webhook-history-banner q-mt-md">
-        <template #avatar><q-icon name="history" color="positive" /></template>
+        <template #avatar><q-icon name="history" color="deep-purple-8" /></template>
         <strong>Histórico persistente da Meta.</strong>
         Mensagens, status, alertas e tipos não compatíveis permanecem registrados para consulta e auditoria.
       </q-banner>
@@ -1570,7 +1572,7 @@ defineExpose({ refresh: loadData })
         <template #body-cell-field="props">
           <q-td :props="props">
             <div class="webhook-event-kind">
-              <q-avatar rounded size="38px" color="teal-1" :text-color="webhookEventPresentation(props.row).fieldColor" :icon="webhookEventPresentation(props.row).fieldIcon" class="table-row-icon" />
+              <q-avatar rounded size="38px" color="deep-purple-1" :text-color="webhookEventPresentation(props.row).fieldColor" :icon="webhookEventPresentation(props.row).fieldIcon" class="table-row-icon" />
               <div>
                 <strong>{{ webhookEventPresentation(props.row).fieldLabel }}</strong>
                 <code>{{ props.row.field || 'desconhecido' }}</code>
@@ -1610,7 +1612,7 @@ defineExpose({ refresh: loadData })
             <div class="webhook-event-counts">
               <q-badge v-if="props.row.summary?.messageCount" outline color="primary" :label="`${props.row.summary.messageCount} mensagem(ns)`" />
               <q-badge v-if="props.row.summary?.statusCount" outline color="info" :label="`${props.row.summary.statusCount} status`" />
-              <q-badge v-if="props.row.summary?.contactCount" outline color="teal" :label="`${props.row.summary.contactCount} contato(s)`" />
+              <q-badge v-if="props.row.summary?.contactCount" outline color="deep-purple-8" :label="`${props.row.summary.contactCount} contato(s)`" />
               <q-badge v-if="props.row.duplicateCount" outline color="grey-7" :label="`${props.row.duplicateCount} duplicado(s)`" />
             </div>
           </q-td>
@@ -1658,7 +1660,7 @@ defineExpose({ refresh: loadData })
         :loading="webhookContactLoading"
         :rows-per-page-options="[10, 25, 50]"
       >
-        <template #body-cell-contact="props"><q-td :props="props"><div class="contact-name"><q-avatar rounded size="38px" color="teal-1" text-color="primary" icon="person" class="table-row-icon" /><div><strong>{{ props.row.displayName || 'Sem nome' }}</strong><q-badge outline color="positive" icon="auto_awesome" :label="`Cadastro automático: ${cloudRegistration(props.row).label}`" /></div></div></q-td></template>
+        <template #body-cell-contact="props"><q-td :props="props"><div class="contact-name"><q-avatar rounded size="38px" color="deep-purple-1" text-color="primary" icon="person" class="table-row-icon" /><div><strong>{{ props.row.displayName || 'Sem nome' }}</strong><q-badge outline color="positive" icon="auto_awesome" :label="`Cadastro automático: ${cloudRegistration(props.row).label}`" /></div></div></q-td></template>
         <template #body-cell-ids="props">
           <q-td :props="props">
             <div class="cloud-contact-identifiers">
@@ -1779,7 +1781,7 @@ defineExpose({ refresh: loadData })
       <q-card class="webhook-event-dialog">
         <q-card-section class="webhook-event-dialog__header">
           <div class="webhook-event-dialog__title">
-            <q-avatar rounded size="40px" color="teal-1" :text-color="selectedWebhookPresentation.fieldColor" :icon="selectedWebhookPresentation.fieldIcon" class="table-row-icon" />
+            <q-avatar rounded size="40px" color="deep-purple-1" :text-color="selectedWebhookPresentation.fieldColor" :icon="selectedWebhookPresentation.fieldIcon" class="table-row-icon" />
             <div>
               <div class="text-h6 text-weight-bold">{{ selectedWebhookPresentation.fieldLabel }}</div>
               <div class="text-caption text-muted">Evento persistido recebido da Meta</div>
@@ -1850,7 +1852,7 @@ defineExpose({ refresh: loadData })
                   v-for="type in selectedWebhookEvent.eventTypes || []"
                   :key="type"
                   dense
-                  color="teal-1"
+                  color="deep-purple-1"
                   text-color="primary"
                   icon="label"
                   :label="humanizeWebhookKey(type)"
@@ -1901,6 +1903,8 @@ defineExpose({ refresh: loadData })
 </template>
 
 <style scoped>
+.cloud-page { --q-primary: var(--cloud-accent); }
+.cloud-page :deep(.page-header__eyebrow) { color: var(--cloud-accent); }
 .cloud-studio-panel{padding:0;min-height:0!important;max-width:none}
 .cloud-identity {
   display: flex;
@@ -1908,9 +1912,9 @@ defineExpose({ refresh: loadData })
   gap: 13px;
   min-width: 0;
   padding: 13px 16px;
-  border: 1px solid rgba(18, 140, 106, 0.16);
+  border: 1px solid var(--cloud-line);
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.62);
+  background: var(--cloud-tint);
 }
 
 .cloud-identity__avatar,
@@ -1927,12 +1931,12 @@ defineExpose({ refresh: loadData })
 
 .cloud-identity__main span,
 .cloud-identity__metadata span {
-  color: #657976;
+  color: #655376;
   font-size: 0.7rem;
 }
 
 .cloud-identity__main strong {
-  color: #203f3b;
+  color: var(--cloud-ink);
   line-height: 1.25;
 }
 
@@ -1952,7 +1956,7 @@ defineExpose({ refresh: loadData })
 .cloud-identity__metadata code {
   max-width: 310px;
   overflow: hidden;
-  color: #315f56;
+  color: var(--cloud-ink);
   font-size: 0.74rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1974,8 +1978,8 @@ defineExpose({ refresh: loadData })
 
 .cloud-tabs-card {
   padding: 5px;
-  border: 1px solid rgba(18, 140, 106, 0.13);
-  background: rgba(250, 255, 253, 0.8);
+  border: 1px solid var(--cloud-line);
+  background: var(--cloud-tint);
 }
 
 .cloud-tabs-card :deep(.q-tab) {
@@ -1984,7 +1988,7 @@ defineExpose({ refresh: loadData })
 }
 
 .cloud-tabs-card :deep(.q-tab--active) {
-  background: rgba(71, 211, 162, 0.14);
+  background: #dfcdff;
 }
 
 .cloud-broadcast-panel {
@@ -1998,10 +2002,10 @@ defineExpose({ refresh: loadData })
   align-items: center;
   gap: 4px;
   padding: 6px 8px 6px 13px;
-  border: 1px solid rgba(22, 134, 111, 0.2);
+  border: 1px solid var(--cloud-line);
   border-radius: 16px;
-  background: rgba(222, 248, 242, 0.68);
-  color: #315f56;
+  background: var(--cloud-tint);
+  color: var(--cloud-ink);
 }
 
 .stat-card strong,
@@ -2088,10 +2092,11 @@ defineExpose({ refresh: loadData })
 
 .official-template-summary,
 .ready-template-banner,
-.webhook-contact-banner {
-  border: 1px solid rgba(22, 134, 111, 0.2);
-  background: rgba(222, 248, 242, 0.58);
-  color: #315f56;
+.webhook-contact-banner,
+.webhook-history-banner {
+  border: 1px solid var(--cloud-line);
+  background: var(--cloud-tint);
+  color: var(--cloud-ink);
 }
 
 .official-template-summary {
@@ -2104,7 +2109,7 @@ defineExpose({ refresh: loadData })
 
 .official-template-summary .q-icon {
   margin-top: 1px;
-  color: #16866f;
+  color: var(--cloud-accent);
   font-size: 21px;
 }
 
@@ -2414,12 +2419,6 @@ defineExpose({ refresh: loadData })
   border: 1px solid rgba(194, 45, 64, 0.18);
   background: rgba(255, 238, 240, 0.76);
   color: #7c2834;
-}
-
-.webhook-history-banner {
-  border: 1px solid rgba(22, 134, 111, 0.16);
-  background: rgba(222, 248, 242, 0.48);
-  color: #315f56;
 }
 
 .webhook-history-banner strong {

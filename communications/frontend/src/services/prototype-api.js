@@ -1,5 +1,6 @@
 // The real views consume these contracts without ever reaching a network adapter.
 import { DEMO_CONTACTS, DEMO_TEMPLATES, DEMO_EVENTS, DEMO_COMMANDS } from './prototype-data.js'
+import { demoTelegram, simulateTelegram } from './prototype-telegram.js'
 import { DEMO_BRANDING, DEMO_SETTINGS, DEMO_STATUS, DEMO_PERMISSIONS, prototypeAuth, prototypeBlocked } from './prototype-runtime.js'
 import { AREAS, ACTIONS } from './access.js'
 import { simulatePrototypeFlow, PROTOTYPE_FLOW } from './prototype-flow.js'
@@ -127,6 +128,7 @@ export function prototypeRead(config){
   if(path.startsWith('/whatsapp-cloud/webhook-events/')) {
     return cloudWebhookEvents.find(event => event._id === path.split('/').at(-1)) || {}
   }
+  if(!web&&path==='/telegram-builder')return demoTelegram
   if(path==='/telegram/status')return {...DEMO_STATUS.telegram,botUsername:'atendimento_exemplo_bot',connected:true,webhook:{configured:true,healthy:true}}
   if(path==='/telegram/groups')return list([{_id:'demo-telegram-group',chatId:'-1000100',title:'Comunidade de exemplo',name:'Comunidade de exemplo',isGroup:true,active:true}],'groups',params)
   if(path==='/logs')return list(logs,'logs',params)
@@ -150,6 +152,7 @@ export function prototypeRequest(config){
   const method=String(config.method||'get').toLowerCase(),web=String(config.baseURL||'').includes('/whatsapp-web'),path=config.url||''
   let data
   if(method==='get')data=prototypeRead(config)
+  else if(!web&&method==='post'&&path==='/telegram-builder/simulate')data=simulateTelegram(typeof config.data==='string'?JSON.parse(config.data):config.data)
   else if(!web&&method==='post'&&path==='/privacy/contacts/eligibility')data=prototypeAudience(typeof config.data==='string'?JSON.parse(config.data):config.data)
   else if(web&&method==='post'&&path==='/flows/simulate')data=simulatePrototypeFlow(typeof config.data==='string'?JSON.parse(config.data):config.data)
   else if(method==='post'&&path==='/site-templates/preview'){const input=typeof config.data==='string'?JSON.parse(config.data):config.data,escape=value=>String(value||'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));data={document:'<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;padding:24px;color:#183d32;background:#f4fbf9}main{max-width:760px;margin:auto;background:white;border-radius:20px;padding:28px}p{white-space:pre-wrap;line-height:1.8}small{color:#568373}</style><main><small>PRÉVIA FICTÍCIA</small><h1>'+escape(input.title||input.name)+'</h1>'+(input.sections||[]).map(section=>'<section><h2>'+escape(section.title)+'</h2><p>'+escape(section.text)+'</p></section>').join('')+'</main></html>',media:[]}}
