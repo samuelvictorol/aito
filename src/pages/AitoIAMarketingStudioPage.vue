@@ -1013,7 +1013,7 @@ onBeforeUnmount(() => {
                 <strong>Especialidade</strong><span>{{ chosenModelOption.description }}</span>
               </div>
               <label v-if="selectedModel?.resolutions.length">Resolução<select v-model="modelResolution" :disabled="locked"><option v-for="resolution in selectedModel.resolutions" :key="resolution">{{ resolution }}</option></select></label>
-              <label v-if="selectedModel?.quantityOptions.length > 1">Imagens<select v-model="imageQuantity" :disabled="locked"><option v-for="amount in selectedModel.quantityOptions" :key="amount" :value="amount">{{ amount }}</option></select></label>
+              <label v-if="selectedModel?.quantityOptions.length > 1">Quantidade<select v-model="imageQuantity" :disabled="locked"><option v-for="amount in selectedModel.quantityOptions" :key="amount" :value="amount">{{ amount }}</option></select></label>
             </div>
             <AitoComponentPrompt ref="imagePromptInput" v-model="prompt" :component-ids="selectedKit" :components="availableKit" label="Descreva a imagem" placeholder="Ex. anúncio de lançamento com fundo claro, destaque para o produto e espaço para o título." :maxlength="promptEditingLimit" long-prompt-attachment :disabled="locked" @update:component-ids="selectMentionedComponents">
               <template v-if="prompt.trim().length >= 10" #prompt-actions>

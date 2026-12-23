@@ -70,7 +70,7 @@ import { clearVideoDraft, readVideoDraft } from 'src/services/aitoiaVideoDraft'
 import { fetchReelFile, takeStagedReel } from 'src/services/instagramReel'
 import { createVideoReleaseMonitor, mergeVideoGeneration, releasedVideoMessage, releasePendingMessage, videoReleasePending } from 'src/services/aitoiaVideoRelease'
 import { removedGeneration } from 'src/services/aitoiaGenerationActivity'
-import { canRetryVideoSubmission, listVideoGenerations, sameVideoGeneration, updateTrackedVideoJob, videoGenerationActive, videoGenerationExpiry } from 'src/services/aitoiaVideoJobs'
+import { canRetryVideoSubmission, listVideoGenerations, masterGenerationPlan, sameVideoGeneration, updateTrackedVideoJob, videoGenerationActive, videoGenerationExpiry } from 'src/services/aitoiaVideoJobs'
 import { closeStudioMedia, cutDuration, cutStudioScene, drawStudioFrame, maxStudioScenes, openStudioMedia,
   recordStudioVideo, sceneSeconds, splitStudioClip, studioFrame, studioNarration, studioRenderSize, studioSubtitles, studioTimeline, studioVideoExports, videoFormats } from 'src/services/aitoiaVideo'
 import { cleanSceneScript, normalizeVoiceReference, parseVideoPlan, sceneScriptSeconds, studioAiSeconds, voiceComponentType } from 'src/services/aitoiaVideoPlan'
@@ -365,6 +365,7 @@ const generationIndicator = ref(null)
 const promotionDismissed = ref(false)
 const masterOverviewOpen = ref(true)
 const masterAddOpen = ref(false)
+const appendToMaster = ref(false)
 const masterSettings = ref(null)
 const projectScenesPanel = ref(null)
 const exportResult = ref(null)
@@ -389,7 +390,7 @@ function showMasterSettings() {
   settings.scrollIntoView({ block: 'start' })
 }
 watch(composerOpen, open => { if (open && tab.value === 'scenes') pause() })
-watch(tab, () => { masterAddOpen.value = false })
+watch(tab, () => { masterAddOpen.value = false; appendToMaster.value = false })
 const generateAudio = ref(true)
 watch(tab, value => { if (!['ai', 'code'].includes(value)) { composerFullscreen.value = false; composerOpen.value = false } })
 watch(composerFullscreen, full => {
@@ -1079,6 +1080,7 @@ function openGenerationComposer() {
 function openMasterGeneration(mode) {
   if (!mayEdit.value || tab.value !== 'scenes' || !['text', 'transition'].includes(mode)) return
   changeGenerationMode(mode)
+  appendToMaster.value = true
   scriptTarget.value = null
   insertionAfter.value = null
   composerFullscreen.value = false
@@ -1849,6 +1851,7 @@ function keepJob(job, finished = false) {
       id: job.id, requestId: job.requestId, submittedAt: job.submittedAt, status: job.status,
       projectId: activeId.value, finished, expiresAt: Date.now() + jobLifetime,
       afterSceneId: job.afterSceneId, kind: job.kind, scriptTarget: job.scriptTarget, timelineTransition: job.timelineTransition,
+      appendToMaster: job.appendToMaster,
       billingPending: job.billingPending, refundPending: job.refundPending,
     }
   })
@@ -2601,7 +2604,7 @@ function storeClip(asset, { reveal = false } = {}) {
   const previous = clipLibrary.value.find(item => item.id === asset.id)
   const number = previous?.number || ((clipLibrary.value[0]?.number || 0) + 1)
   const clip = localClip({ ...asset, expiresAt: asset.file ? retainedClipExpiry(asset) : asset.expiresAt,
-    title: previous?.title || asset.title || `Cena ${number}`, number })
+    title: previous?.title || asset.title || `${asset.kind === 'transition' ? 'Transição' : 'Cena'} ${number}`, number })
   if (previous) disposeClip(previous)
   if (removedGeneratedIds.value.includes(clip.id)) removedGeneratedIds.value = removedGeneratedIds.value.filter(id => id !== clip.id)
   clipLibrary.value = [clip, ...clipLibrary.value.filter(item => item.id !== clip.id)]
@@ -2780,7 +2783,7 @@ async function saveRemakeResult(asset) {
 }
 function addClipComponent(asset, direction = '') {
   if (!asset?.file && !linkedGiphyScene(asset)) return false
-  if (projectComponents.value.some(item => item.sourceClipId === asset.id)) {
+  if (projectComponents.value.some(item => item.sourceClipId === asset.id && item.type === 'Cenas')) {
     notice.value = 'O clipe já está em Componentes › Cenas.'
     return false
   }
@@ -2911,19 +2914,31 @@ async function readJob(job, signal, { get, post, current: stillOwner } = wallet.
     throw new Error('O clipe ainda está indisponível para download. Verifique a geração novamente.')
   }
   if (!stillOwner() || projectId !== activeId.value || wasRemovedGeneration(current)) return
+  signal.throwIfAborted()
+  const plan = masterGenerationPlan(current, scenes.value, projectComponents.value)
   if (job.timelineTransition) asset.title = job.timelineTransition.title
-  asset.expiresAt = storeClip(asset, { reveal: true }).expiresAt
+  const clip = storeClip(asset, { reveal: !plan })
+  asset.expiresAt = clip.expiresAt
   let applied = false
-  if (job.timelineTransition && asset.file) {
-    const { beforeSceneId, prompt: direction } = job.timelineTransition
-    await saveClipComponent(asset, direction)
-    signal.throwIfAborted()
-    const index = scenes.value.findIndex(scene => scene.id === job.afterSceneId)
-    if (scenes.value.some(scene => scene.clipId === asset.id)) applied = true
-    else if (index >= 0 && scenes.value[index + 1]?.id === beforeSceneId && scenes.value.length < maxStudioScenes) {
-      try { await insertClip(asset.file, signal, asset); applied = true }
-      catch { signal.throwIfAborted() }
+  let masterMessage = ''
+  if (plan && clip.file) {
+    const saved = plan.saved || addClipComponent(clip, plan.prompt)
+    let reason = plan.moved ? 'O corte original mudou.' : ''
+    applied = plan.placed
+    if (!applied && !plan.moved) {
+      try { applied = Boolean(await insertClip(clip.file, signal, clip, { automatic: true })) }
+      catch (cause) {
+        signal.throwIfAborted()
+        reason = cause.message || 'Não foi possível abrir a mídia.'
+      }
     }
+    signal.throwIfAborted()
+    if (!stillOwner() || projectId !== activeId.value) return
+    const kind = clip.kind === 'transition' ? 'Transição' : 'Cena'
+    const destination = saved ? 'Componentes › Cenas' : 'Cenas do projeto'
+    masterMessage = applied ? `${kind} adicionada à esteira e salva em ${destination}.` :
+      `${kind} salva em ${destination}, fora da esteira. ${reason}`
+    if (!saved) masterMessage += ' O limite de componentes foi atingido.'
   }
   if (job.scriptTarget && asset.file) {
     if (job.scriptTarget.factory) addClipComponent(asset, sceneScripts.value.find(item => item.id === job.scriptTarget.id)?.prompt || '')
@@ -2936,9 +2951,8 @@ async function readJob(job, signal, { get, post, current: stillOwner } = wallet.
   if (storageError.value) throw new Error('O clipe está disponível. Confira o armazenamento para salvar o projeto ou baixe uma cópia.')
   removeJob(current)
   keepJob(current, true)
-  notice.value = job.timelineTransition && asset.file ? (applied ? 'Transição adicionada ao vídeo master e salva em Componentes › Cenas.' :
-    'Transição salva em Componentes › Cenas. A posição original mudou ou a linha do tempo está cheia.') : applied ? 'Clipe aplicado à cena do roteiro.' :
-    asset.file && !storageError.value ? 'Clipe salvo no projeto.' : 'Clipe pronto. Baixe o original para guardar uma cópia.'
+  notice.value = masterMessage || (applied ? 'Clipe aplicado à cena do roteiro.' :
+    asset.file ? 'Clipe salvo no projeto.' : 'Clipe pronto. Baixe o original para guardar uma cópia.')
 }
 async function applyGeneratedScriptScene(target, asset, signal) {
   const scriptIndex = sceneScripts.value.findIndex(item => item.id === target.id)
@@ -3176,6 +3190,7 @@ function clearSourceFrames() {
 function changeGenerationMode(mode) {
   mode = studioGenerationMode(mode)
   if (mode === selectedGenerationMode.value) return
+  appendToMaster.value = false
   clearSourceFrames()
   insertionAfter.value = null
   scriptTarget.value = null
@@ -3609,15 +3624,33 @@ async function quoteVideo() {
 }
 async function makeVideo() {
   if (busy.value || scriptInQueue(scriptTarget.value?.id) || !canQuoteVideo.value || !useCredits()) return
+  if (appendToMaster.value) {
+    const queued = trackedJobs.value.filter(job => (job.appendToMaster || job.timelineTransition) && videoGenerationActive(job.status)).length
+    if (projectComponents.value.length + queued >= 200 || clipLibrary.value.length + queued >= 200) {
+      error.value = 'Libere espaço em Cenas do projeto ou em Componentes antes de gerar.'
+      return
+    }
+    const slots = splitStudioClip(Number(offer.value.seconds)).length || 1
+    if (scenes.value.length + queued + slots > maxStudioScenes) {
+      error.value = 'Libere espaço na esteira do Vídeo Master antes de gerar.'
+      return
+    }
+  }
   if (!videoQuote.value) return quoteVideo()
   const access = wallet.access()
   await run('video', async signal => {
     try {
-      const placement = { afterSceneId: insertionAfter.value, kind: transitionMode.value ? 'transition' : 'scene', scriptTarget: scriptTarget.value }
+      const placement = { afterSceneId: insertionAfter.value, kind: transitionMode.value ? 'transition' : 'scene', scriptTarget: scriptTarget.value,
+        ...(appendToMaster.value && { appendToMaster: true, componentPrompt: videoQuote.value.body.prompt }) }
       await submitStudioJob(videoQuote.value, placement, access, signal)
+      if (placement.appendToMaster && appendToMaster.value) {
+        appendToMaster.value = false
+        composerFullscreen.value = false
+        composerOpen.value = false
+      }
       videoQuote.value = null
       scriptTarget.value = null
-      notice.value = 'Clipe enviado para a fila de geração.'
+      notice.value = placement.appendToMaster ? 'Geração iniciada. O resultado entrará na esteira e em Componentes › Cenas.' : 'Clipe enviado para a fila de geração.'
     } catch (cause) {
       if (cause.response?.status === 409) videoQuote.value = null
       throw cause
@@ -3670,12 +3703,17 @@ function addGeneratedSequence(clip = generated.value) {
     await insertClip(file, signal, clip)
   })
 }
-async function insertClip(file, signal, clip) {
-  const first = scenes.value[0]
-  const emptyTimeline = scenes.value.length === 1 && !first.heading && !first.caption && !first.media && !first.missingMedia
-  const base = emptyTimeline ? [] : scenes.value
+async function insertClip(file, signal, clip, { automatic = false } = {}) {
+  const original = scenes.value
+  const first = original[0]
+  const emptyTimeline = original.length === 1 && !first.heading && !first.caption && !first.media && !first.missingMedia
+  const base = emptyTimeline ? [] : original
   const media = await openStudioMedia(file, projectMediaBytes(base), signal)
-  if (signal.aborted || !mounted) { closeStudioMedia(media); return }
+  if (signal.aborted || !mounted || (automatic && wasRemovedGeneration(clip))) { closeStudioMedia(media); return }
+  if (original !== scenes.value) {
+    closeStudioMedia(media)
+    throw new Error('A montagem mudou enquanto o clipe era carregado.')
+  }
   const segments = media.isVideo ? splitStudioClip(media.element.duration) : [{ duration: 5, offset: 0 }]
   if (!segments.length || base.length + segments.length > maxStudioScenes) {
     closeStudioMedia(media)
@@ -3686,10 +3724,14 @@ async function insertClip(file, signal, clip) {
     ...(clip?.attribution && { attribution: giphyAttribution(clip.attribution) }) }))
   const index = clip?.afterSceneId ? base.findIndex(scene => scene.id === clip.afterSceneId) + 1 : 0
   replaceScenes(index ? [...base.slice(0, index), ...appended, ...base.slice(index)] : [...base, ...appended])
-  tab.value = 'scenes'
-  inventoryOpen.value = false
-  selectScene(appended[0].id)
-  notice.value = appended.length > 1 ? `Clipe dividido em ${appended.length} cenas no vídeo master.` : 'Mídia adicionada ao vídeo master.'
+  if (!automatic) {
+    tab.value = 'scenes'
+    inventoryOpen.value = false
+    notice.value = appended.length > 1 ? `Clipe dividido em ${appended.length} cenas no vídeo master.` : 'Mídia adicionada ao vídeo master.'
+  }
+  if (!automatic || !selectedScene.value || (tab.value === 'scenes' && !playing.value && !sceneEditorOpen.value && !composerOpen.value)) {
+    selectScene(appended[0].id)
+  }
   return { duration: media.isVideo ? media.element.duration : 5 }
 }
 async function archiveProject() {
@@ -3751,6 +3793,7 @@ async function archiveProject() {
   })
 }
 function resetProject() {
+  appendToMaster.value = false
   promptComponentIds.value = []; masterComponentIds.value = []; componentRoles.value = {}
   projectScenesOpen.value = false
   masterAddOpen.value = false
@@ -4043,6 +4086,7 @@ function expireCurrentMedia() {
 }
 
 function createForScene(keepScriptTarget = false) {
+  appendToMaster.value = false
   if (remakeMode.value || galleryMode.value || upscaleMode.value || factoryMode.value) changeGenerationMode('text')
   if (keepScriptTarget !== true) scriptTarget.value = null
   if (!prompt.value.trim()) prompt.value = [selectedScene.value?.heading, selectedScene.value?.caption].filter(Boolean).join('. ')
@@ -4575,7 +4619,8 @@ onBeforeUnmount(() => {
               </div>
             </AitoMasterTimeline>
           </div>
-          <details ref="masterSettings" class="video-studio__composition"><summary>Composição, áudio e exportação</summary>
+          <details ref="masterSettings" class="video-studio__composition">
+          <summary>Composição, áudio e exportação <q-icon name="mdi-chevron-down" size="20px" aria-hidden="true" /></summary>
           <div class="video-studio__fields video-studio__fields--equal">
             <label>Formato Composição Vídeo Master<select v-model="formatId" :disabled="!mayEdit"><option v-for="item in videoFormats" :key="item.id" :value="item.id">{{ item.title }} {{ item.label }}</option></select></label>
             <label>Formato Composição Cena<select :value="selectedScene?.formatId || ''" :disabled="!mayEdit || !selectedScene" @change="editScene({ formatId: $event.target.value || null })"><option value="">Herdar do Vídeo Master</option><option v-for="item in videoFormats" :key="item.id" :value="item.id">{{ item.title }} {{ item.label }}</option></select></label>
@@ -4718,6 +4763,10 @@ onBeforeUnmount(() => {
           :disable="Boolean(busy)" @click="checkGptVideo" />
       </template>
       <template v-else>
+      <p v-if="appendToMaster" class="video-studio__hint">
+        <q-icon name="mdi-movie-open-plus-outline" size="17px" />
+        Ao concluir, o clipe entrará na esteira e ficará salvo em <strong>Componentes › Cenas</strong>.
+      </p>
       <template v-if="ugcMode">
         <AitoComponentPrompt ref="clipPrompt" v-model="ugcDescription" :component-ids="promptComponentIds" :components="projectComponents"
           rows="3" :maxlength="maxUgcDescription" long-prompt-attachment label="Descreva seu vídeo UGC" placeholder="Conte quem aparece, o que está demonstrando e como a cena começa." :disabled="!mayEdit || Boolean(busy)" @update:component-ids="updateComposerMentions" />
@@ -5362,7 +5411,6 @@ onBeforeUnmount(() => {
 .video-studio__quote-compact-label small { font-size: .68em; }
 .video-studio__catalog-refresh { position: absolute; inset: 5px 5px auto auto; width: 44px; height: 44px; color: var(--aito-ai-accent); }
 .video-studio__catalog-refresh:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
-.video-studio__composition summary { padding:12px; cursor:pointer; font-weight:700; }
 .video-studio__catalog-models { overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 11px; background: var(--aito-ai-surface); }
 .video-studio__catalog-models :deep(.q-expansion-item__container > .q-item) { min-height: 54px; padding: 8px 57px 8px 12px; }
 .video-studio__catalog-models :deep(.q-item__section--avatar) { min-width: 36px; color: var(--aito-ai-accent); }
@@ -5429,9 +5477,23 @@ onBeforeUnmount(() => {
 .master-edits button { font-size:.8rem; min-height:38px; color:#e7ecf2; }
 .master-edits button:enabled:hover, .master-play:enabled:hover { background:#ffffff14; }
 .master-edits.is-grabbing { cursor:grabbing; user-select:none; }
-.video-studio__composition { scroll-margin-top:calc(var(--master-top) + 58px); background:var(--aito-ai-panel); border-radius:14px; padding:0 10px; min-width:0; }
-.video-studio__composition[open] > div { margin-bottom:14px; }
-.video-studio__composition[open] { padding:0 16px 4px; }
+.video-studio__composition {
+  container: composition / inline-size;
+  scroll-margin-top:calc(var(--master-top) + 58px);
+  background:var(--aito-ai-panel); border-radius:14px; padding-inline:clamp(12px,2vw,20px); min-width:0;
+}
+.video-studio__composition summary { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-block:14px; cursor:pointer; font-weight:700; }
+.video-studio__composition[open] summary .q-icon { transform:rotate(180deg); }
+.video-studio__composition > :is(div,section) { margin-bottom:16px; }
+.video-studio__composition .video-studio__fields { grid-template-columns:minmax(0,1fr); align-items:start; gap:14px 16px; }
+.video-studio__composition label { grid-template-columns:minmax(0,1fr); }
+.video-studio__composition select { box-sizing:border-box; min-width:0; min-height:44px; }
+@container composition (min-width:600px) {
+  .video-studio__composition .video-studio__fields { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
+}
+@container composition (max-width:480px) {
+  .video-studio__composition .video-studio__actions button { width:100%; }
+}
 .master-add { width:min(420px,100%); padding:4px 6px 12px; color:var(--aito-ai-text); }
 .master-add h2 { margin:0; font-size:1.2rem; line-height:1.3; font-weight:740; letter-spacing:-.02em; }
 .master-add .q-item { margin:2px 6px; padding:14px 10px; border-radius:15px; font-weight:660; }

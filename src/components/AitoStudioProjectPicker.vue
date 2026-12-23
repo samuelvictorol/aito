@@ -62,7 +62,8 @@ const projectColor = project => /^#[0-9a-f]{6}$/i.test(project?.projectColor || 
     </div>
     <small v-if="atLimit">Exclua um projeto para criar ou importar outro.</small>
     <small v-if="activeProject" role="status">
-      <template v-if="cloudState === 'saving'">Sincronizando · </template>
+      <template v-if="cloudState === 'pending'">Alterações pendentes · </template>
+      <template v-else-if="cloudState === 'saving'">Sincronizando · </template>
       <template v-else-if="cloudState === 'saved'"><q-icon name="mdi-cloud-check-outline" /> Salvo na nuvem · </template>
       <template v-else-if="cloudState === 'local'"><q-icon name="mdi-cloud-off-outline" /> Apenas neste aparelho · </template>
       {{ expirationLabel ? `Expira em ${expirationLabel}` : 'Prazo indisponível' }}

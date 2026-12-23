@@ -2,7 +2,43 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canRemoveGeneration, followGeneration, forgetLocalGeneration, generationIdentity, localGenerationActivity } from '../src/services/aitoiaGenerationActivity.js'
 import { revealGeneratedVideo } from '../src/services/aitoiaGeneratedFocus.js'
-import { canRetryVideoSubmission, generationFileAvailable, generationFileDeadline, updateTrackedVideoJob } from '../src/services/aitoiaVideoJobs.js'
+import { canRetryVideoSubmission, generationFileAvailable, generationFileDeadline, masterGenerationPlan, updateTrackedVideoJob } from '../src/services/aitoiaVideoJobs.js'
+import { mergeVideoGeneration } from '../src/services/aitoiaVideoRelease.js'
+
+test('only Master requests append scenes and transitions after polling and restoring the project', () => {
+  const jobs = ['scene', 'transition'].map(kind => ({
+    kind, appendToMaster: true, requestId: kind, componentPrompt: 'Gerar ' + kind, status: 'submitting',
+  }))
+  const restored = JSON.parse(JSON.stringify(jobs))
+  for (const job of restored) {
+    const completed = mergeVideoGeneration(job, { id: job.requestId, status: 'completed' })
+    assert.deepEqual(masterGenerationPlan(completed, [], []), {
+      saved: false, placed: false, moved: false, prompt: job.componentPrompt,
+    })
+    assert.equal(masterGenerationPlan({ ...completed, appendToMaster: false }, [], []), null)
+    assert.equal(masterGenerationPlan({ ...completed, scriptTarget: { id: 'story' } }, [], []), null)
+  }
+})
+
+test('a replay detects a previously saved component and clip independently', () => {
+  const job = { id: 'render', appendToMaster: true }
+  const components = [{ type: 'Cenas', sourceClipId: job.id }]
+  const segments = [{ id: 'first', clipId: job.id }, { id: 'second', clipId: job.id }]
+  assert.equal(masterGenerationPlan(job, [], components).saved, true)
+  assert.equal(masterGenerationPlan(job, [], components).placed, false)
+  assert.equal(masterGenerationPlan(job, segments, []).placed, true)
+  assert.equal(masterGenerationPlan(job, segments, []).saved, false)
+  assert.deepEqual(masterGenerationPlan(job, segments, components), { saved: true, placed: true, moved: false, prompt: '' })
+})
+
+test('a transition requested at a cut can only be inserted between the original adjacent scenes', () => {
+  const job = { id: 'bridge', afterSceneId: 'a', timelineTransition: { beforeSceneId: 'b', prompt: 'Dissolver' } }
+  const a = { id: 'a' }, b = { id: 'b' }
+  assert.equal(masterGenerationPlan(job, [a, b], []).moved, false)
+  assert.equal(masterGenerationPlan(job, [a, { id: 'c' }, b], []).moved, true)
+  assert.equal(masterGenerationPlan(job, [b], []).moved, true)
+  assert.equal(masterGenerationPlan(job, [b, a], []).moved, true)
+})
 
 test('project imports use the earliest actual file deadline even when the clip is linked on another device', () => {
   const now = Date.now()

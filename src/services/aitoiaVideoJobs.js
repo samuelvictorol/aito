@@ -9,6 +9,18 @@ export function updateTrackedVideoJob(jobs, job) {
   return index < 0 ? [...jobs, job] : jobs.map((item, position) => position === index ? job : item)
 }
 
+// A generation can finish after a reload, a manual import or an edit to the
+// original cut. Resolve its destination against the current project, once.
+export function masterGenerationPlan(job, scenes, components) {
+  if (!job?.id || job.scriptTarget || (!job.appendToMaster && !job.timelineTransition)) return null
+  const cut = job.timelineTransition
+  const saved = components.some(item => item.sourceClipId === job.id && item.type === 'Cenas')
+  const placed = scenes.some(scene => scene.clipId === job.id)
+  const index = cut ? scenes.findIndex(scene => scene.id === job.afterSceneId) : -1
+  const moved = Boolean(cut && (index < 0 || scenes[index + 1]?.id !== cut.beforeSceneId))
+  return { saved, placed, moved, prompt: cut?.prompt || job.componentPrompt || '' }
+}
+
 export const videoGenerationExpiry = (value, fallback) => {
   const time = typeof value === 'number' ? value : Date.parse(value)
   return Number.isFinite(time) ? time : fallback
