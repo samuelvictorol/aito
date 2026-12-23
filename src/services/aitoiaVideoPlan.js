@@ -1,6 +1,6 @@
 import { maxStudioScenes } from './aitoiaVideo.js'
 
-export const studioAiSeconds = [1, 2, 3, 4, 5]
+export const studioAiSeconds = Array.from({ length: 30 }, (_, i) => i + 1)
 export const voiceComponentType = 'Vozes'
 
 const audioSampleRate = 24000

@@ -22,10 +22,10 @@ test('studio timeline switches at boundaries and ends on the final frame', () =>
   const first = { id: 'first', duration: 3 }
   const second = { id: 'second', duration: 99 }
   const timeline = studioTimeline([first, second])
-  assert.equal(timeline.duration, 18)
+  assert.equal(timeline.duration, 33)
   assert.deepEqual(studioFrame(timeline, 2.5), { scene: first, time: 2.5 })
   assert.deepEqual(studioFrame(timeline, 3), { scene: second, time: 0 })
-  assert.deepEqual(studioFrame(timeline, 32), { scene: second, time: 15 })
+  assert.deepEqual(studioFrame(timeline, 34), { scene: second, time: 30 })
 })
 
 test('studio imports only bounded, typed model-generated scenes and narration', () => {
@@ -35,10 +35,17 @@ test('studio imports only bounded, typed model-generated scenes and narration', 
   assert.throws(() => parseStudioScript('roteiro sem JSON'), /roteiro legível/)
 })
 
+test('long generated scenes retain their duration in scripts and video master', () => {
+  for (const duration of [10, 15, 20, 30]) {
+    assert.equal(cleanSceneScript({ duration }).duration, duration)
+    assert.equal(studioTimeline(splitStudioClip(duration)).duration, duration)
+  }
+})
+
 test('studio splits long video clips into contiguous scene offsets', () => {
-  assert.deepEqual(splitStudioClip(30), [{ offset: 0, duration: 15 }, { offset: 15, duration: 15 }])
-  const precise = splitStudioClip(16.1)
-  assert.equal(precise[1].offset, 15)
+  assert.deepEqual(splitStudioClip(30), [{ offset: 0, duration: 30 }])
+  const precise = splitStudioClip(31.1)
+  assert.equal(precise[1].offset, 30)
   assert.ok(Math.abs(precise[1].duration - 1.1) < 1e-9)
   assert.deepEqual(splitStudioClip(Infinity), [])
 })

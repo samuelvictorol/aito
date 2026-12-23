@@ -1,4 +1,5 @@
 <script setup>
+import PagedResults from 'src/components/PagedResults.vue'
 import { computed, ref } from 'vue'
 import { vGrabScroll } from 'src/directives/grabScroll'
 import { filesForComponent } from 'src/services/aitoiaComponentReferences'
@@ -45,23 +46,25 @@ function showAll() { query.value = ''; open.value = true }
       <q-card class="reference-cards__dialog aito-ai-theme">
         <header><h3>Componentes do projeto</h3><q-btn v-close-popup flat dense round icon="mdi-close" aria-label="Fechar componentes" /></header>
         <q-input v-model="query" outlined dense :dark="dark" label="Buscar componente"><template #prepend><q-icon name="mdi-magnify" /></template></q-input>
-        <div class="reference-cards__grid">
-          <article v-for="component in visible" :key="component.id" class="reference-cards__card">
-            <div class="reference-cards__identity">
-              <div class="reference-cards__thumb">
-                <img v-if="image(component)" :src="image(component)" alt="" loading="lazy" />
-                <video v-else-if="video(component)" :src="video(component)" muted playsinline preload="metadata" aria-hidden="true" />
-                <q-icon v-else :name="icons[component.type] || 'mdi-shape-outline'" size="21px" />
+        <PagedResults :items="visible" :filter-key="query" v-slot="{ items: pageItems }">
+          <div class="reference-cards__grid">
+            <article v-for="component in pageItems" :key="component.id" class="reference-cards__card">
+              <div class="reference-cards__identity">
+                <div class="reference-cards__thumb">
+                  <img v-if="image(component)" :src="image(component)" alt="" loading="lazy" />
+                  <video v-else-if="video(component)" :src="video(component)" muted playsinline preload="metadata" aria-hidden="true" />
+                  <q-icon v-else :name="icons[component.type] || 'mdi-shape-outline'" size="21px" />
+                </div>
+                <div class="reference-cards__label"><strong :title="component.title">{{ component.title }}</strong><small>{{ component.type }}</small></div>
               </div>
-              <div class="reference-cards__label"><strong :title="component.title">{{ component.title }}</strong><small>{{ component.type }}</small></div>
-            </div>
-            <q-select v-if="byId.has(component.id)" :model-value="byId.get(component.id).role" :options="byId.get(component.id).options"
-              emit-value map-options dense outlined :dark="dark" :disable="disabled" :readonly="byId.get(component.id).options.length === 1" :aria-label="`Usar ${component.title} como`"
-              @update:model-value="emit('role', component.id, $event)" />
-            <q-btn v-if="byId.has(component.id)" flat dense no-caps icon="mdi-close" label="Remover" :disable="disabled" @click="emit('remove', component.id)" />
-            <q-btn v-else outline dense no-caps icon="mdi-plus" label="Usar componente" :disable="disabled" @click="emit('add', component.id)" />
-          </article>
-        </div>
+              <q-select v-if="byId.has(component.id)" :model-value="byId.get(component.id).role" :options="byId.get(component.id).options"
+                emit-value map-options dense outlined :dark="dark" :disable="disabled" :readonly="byId.get(component.id).options.length === 1" :aria-label="`Usar ${component.title} como`"
+                @update:model-value="emit('role', component.id, $event)" />
+              <q-btn v-if="byId.has(component.id)" flat dense no-caps icon="mdi-close" label="Remover" :disable="disabled" @click="emit('remove', component.id)" />
+              <q-btn v-else outline dense no-caps icon="mdi-plus" label="Usar componente" :disable="disabled" @click="emit('add', component.id)" />
+            </article>
+          </div>
+        </PagedResults>
         <p v-if="!visible.length">{{ query ? 'Nenhum componente encontrado.' : 'Este projeto ainda não tem componentes.' }}</p>
       </q-card>
     </q-dialog>

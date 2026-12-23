@@ -236,7 +236,7 @@ async function useAI() {
     error.value = ''
     try {
       const instructions = action === 'script'
-        ? `Crie um roteiro audiovisual em português brasileiro com até ${storyboardLimits.scenes} cenas. Use planos claros, continuidade de personagens e cenário, início, desenvolvimento e conclusão. Retorne somente JSON {"scenes":[{"title":"", "prompt":"descrição visual, ação, câmera e iluminação","duration":5,"componentIds":[]}]}. Use componentes somente pelos IDs fornecidos. Duração de cada cena 1–15 segundos.`
+        ? `Crie um roteiro audiovisual em português brasileiro com até ${storyboardLimits.scenes} cenas. Use planos claros, continuidade de personagens e cenário, início, desenvolvimento e conclusão. Retorne somente JSON {"scenes":[{"title":"", "prompt":"descrição visual, ação, câmera e iluminação","duration":5,"componentIds":[]}]}. Use componentes somente pelos IDs fornecidos. Duração de cada cena 1–30 segundos.`
         : 'Otimize esta descrição para geração visual. Preserve o objetivo e os nomes de componentes citados. Descreva ação, composição, consistência visual, luz, enquadramento e detalhes relevantes. Retorne só a descrição, sem explicações.'
       const context = props.components.slice(0, 30).map(item => ({ id: item.id, title: item.title, type: item.type, prompt: (item.prompt || '').slice(0, 220) }))
       const { data } = await access.post('/aitoia/responses', { model: model.id, walletId: props.walletId,
@@ -441,8 +441,8 @@ onBeforeUnmount(() => {
               <div class="storyboard__toolbar storyboard__scene-fields">
                 <q-input outlined dense :dark="isDark" :model-value="scene.title" maxlength="80" label="Título da cena" class="storyboard__grow"
                   :disable="locked" @update:model-value="value => editScene({ title: value })" />
-                <q-input outlined dense :dark="isDark" type="number" :model-value="scene.duration" label="Duração (s)" min="1" max="15"
-                  style="width:98px" :disable="locked" @update:model-value="value => editScene({ duration: Math.max(1, Math.min(15, Math.round(Number(value) || 5))) })" />
+                <q-input outlined dense :dark="isDark" type="number" :model-value="scene.duration" label="Duração (s)" min="1" max="30"
+                  style="width:98px" :disable="locked" @update:model-value="value => editScene({ duration: Math.max(1, Math.min(30, Math.round(Number(value) || 5))) })" />
               </div>
               <AitoComponentPrompt :model-value="scene.prompt" :component-ids="scene.componentIds" :components="components" label="Descrição visual da cena"
                 :maxlength="maxStoryboardPromptLength" :rows="3" long-prompt-attachment placeholder="Ação, câmera, elementos e cenário…" :disabled="locked"

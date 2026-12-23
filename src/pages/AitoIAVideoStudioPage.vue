@@ -1,4 +1,6 @@
 <script setup>
+import AitoVideoModelGallery from 'components/AitoVideoModelGallery.vue'
+import PagedResults from 'src/components/PagedResults.vue'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { QDialog, useMeta, useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
@@ -81,7 +83,6 @@ import 'src/css/aitoia-theme.css'
 
 const AuthDialog = defineAsyncComponent(() => import('components/AuthDialog.vue'))
 const AitoIAWallet = defineAsyncComponent(() => import('components/AitoIAWallet.vue'))
-const AitoVideoModelGallery = defineAsyncComponent(() => import('components/AitoVideoModelGallery.vue'))
 const AitoStudioTools = defineAsyncComponent(() => import('components/AitoStudioTools.vue'))
 const AitoStudioComponentsPanel = defineAsyncComponent(() => import('components/AitoStudioComponentsPanel.vue'))
 const AitoReelCutter = defineAsyncComponent(() => import('components/AitoReelCutter.vue'))
@@ -569,8 +570,8 @@ function restoreFactoryDraft(value) {
   factoryQuotes.value = []
 }
 const remakeBusy = ref(false)
-const studioOffers = model => (model?.options || []).filter(item => model.sourceDuration || studioAiSeconds.includes(item.seconds))
-const maxClipSeconds = computed(() => options.value?.maxStudioSeconds || studioAiSeconds.at(-1))
+const studioOffers = model => model?.options || []
+const maxClipSeconds = computed(() => options.value?.maxStudioSeconds || Infinity)
 const textModels = computed(() => studioVideoModels(options.value, { mode: 'text', maxSeconds: maxClipSeconds.value }))
 const explorationModelCaption = computed(() => {
   const model = textModels.value.find(item => item.id === videoModel.value)
@@ -587,10 +588,10 @@ const factoryChoice = computed(() => factoryChoices.value[0])
 watch([factoryChoice, factoryAudio, walletId], () => { factoryQuotes.value = [] })
 const transitionModels = computed(() => options.value?.transitionModels || (options.value?.transitionModel ? [options.value.transitionModel] : []))
 const transitionDialogModels = computed(() => transitionModels.value.filter(model =>
-  studioOffers(model).some(item => item.format === format.value.label && item.seconds === 3)))
+  studioOffers(model).some(item => item.format === format.value.label)))
 const transitionDialogModel = computed(() => transitionDialogModels.value.find(model => model.id === timelineTransition.value?.modelId) || transitionDialogModels.value[0])
-const transitionDialogOffer = computed(() => studioOffers(transitionDialogModel.value).find(item =>
-  item.format === format.value.label && item.seconds === 3))
+const transitionOffers = computed(() => studioOffers(transitionDialogModel.value).filter(item => item.format === format.value.label))
+const transitionDialogOffer = computed(() => transitionOffers.value.find(item => item.id === timelineTransition.value?.optionId) || transitionOffers.value[0])
 const maxTimelineTransitionFiles = computed(() => Math.min(5, Math.max(0, (transitionDialogModel.value?.maxImageReferences ?? 10) - 2)))
 const needsFrames = computed(() => transitionMode.value || continuationMode.value)
 const referenceCapabilities = computed(() => {
@@ -676,7 +677,7 @@ function compatibleModels(mode) {
     hasVideo: !frames && Boolean(base),
     imageCount: frames + componentVisuals.value.length + (mode === 'text' ? 0 : referenceImages.value.length),
     hasAudio: !frames && Boolean(voice),
-    maxSeconds: frames || scriptTarget.value ? studioAiSeconds.at(-1) : maxClipSeconds.value }
+    maxSeconds: maxClipSeconds.value }
   return mode === 'ugc-creator'
     ? ugcVideoModels(options.value, { ...filters, requiresVoice: ugcWantsSpeech.value || filters.hasAudio })
     : studioVideoModels(options.value, filters)
@@ -793,7 +794,7 @@ async function useDurationSuggestion(choice) {
 function galleryModeModels(mode) {
   if (mode === 'gpt-video') return []
   const catalog = options.value
-  const maxSeconds = mode === 'transition' || mode === 'continuation' ? studioAiSeconds.at(-1) : maxClipSeconds.value
+  const maxSeconds = maxClipSeconds.value
   if (mode === 'upscale') return catalog?.upscaleModels || []
   if (mode === 'remake') {
     return modelGalleryScene.value == null ? remakeCatalogModels.value
@@ -824,8 +825,10 @@ const galleryCards = computed(() => {
   const variants = new Map()
   const choices = new Map()
   for (const mode of activeModes) {
-    const models = galleryModeModels(mode)
-    const compatible = mode === 'remake' || mode === 'upscale' || mode === 'content-factory' ? models : compatibleModels(mode)
+    const fixed = mode === 'remake' || mode === 'upscale' || mode === 'content-factory'
+    const compatible = fixed ? galleryModeModels(mode) : compatibleModels(mode)
+    // The full price catalog already supplies the modes for each published family.
+    const models = selectedGeneration && !fixed ? galleryModeModels(mode) : compatible
     for (const model of compatible) {
       const familyId = familyIdFor(model)
       if (!choices.has(familyId) || selectedGeneration === generationMode.value && model.id === selectedConfig.value?.id) {
@@ -834,6 +837,7 @@ const galleryCards = computed(() => {
     }
     for (const model of models) {
       const familyId = familyIdFor(model)
+      if (!selectedGeneration && families.get(familyId)?.modes.length) continue
       const entries = variants.get(familyId) || new Map()
       if (entries.has(model.id)) continue
       entries.set(model.id, { id: model.id, label: model.label, unit: 'second', estimatedAitoTokens: model.estimatedAitoTokensPerSecond,
@@ -891,6 +895,13 @@ const videoAspectOptions = computed(() => videoAspects.value.map(videoAspectPrev
 const videoResolutions = computed(() => [...new Set(modelOptions.value.filter(item => item.format === offer.value?.format).map(optionResolution))])
 const videoDurations = computed(() => modelOptions.value.filter(item =>
   item.format === offer.value?.format && optionResolution(item) === optionResolution(offer.value)))
+const durationEstimate = computed(() => {
+  const preset = offer.value
+  if (!preset?.seconds || referenceModel.value?.sourceDuration || audioChangesDefault.value || videoQuote.value) return ''
+  if (!hasReference.value && Number.isFinite(preset.priceUsdCents)) return tokenCost(preset.priceUsdCents)
+  const rate = selectedConfig.value?.estimatedAitoTokensPerSecond
+  return Number.isFinite(rate) ? '≈ ' + aitoTokens(rate * preset.seconds) + ' AitoTokens' : ''
+})
 const maxNarration = computed(() => options.value?.voice?.maxCharacters || 4096)
 function speechPrice(text) {
   const rate = options.value?.voice?.priceUsdCentsPerCharacter || 0
@@ -1838,8 +1849,12 @@ async function loadOptions() {
   } finally { if (optionsRequest === controller) optionsLoading.value = false }
 }
 watch(modelOptions, list => { if (!list.some(item => item.id === videoOption.value)) videoOption.value = list[0]?.id || '' })
+let quoteRevision = 0
 watch([generationMode, videoModel, referenceModel, videoOption, generateAudio, prompt, reference, referenceImages, voiceReference, transitionClips, sourceFrames, walletId, componentRoles,
-  projectComponents, promptComponentIds, masterComponentIds, ugcDraft], () => { videoQuote.value = null })
+  projectComponents, promptComponentIds, masterComponentIds, ugcDraft], () => {
+  quoteRevision++
+  videoQuote.value = null
+})
 function jobStorage(change) {
   try {
     const saved = JSON.parse(localStorage.getItem(jobStorageKey) || '{}')
@@ -2481,7 +2496,7 @@ async function writeProjectScript(mode, item) {
       const { data } = await wallet.access().post('/aitoia/responses', {
         model: model.id, walletId: walletId.value,
         reasoning: { effort: model.efforts.includes('low') ? 'low' : model.efforts[0] },
-        input: [{ role: 'user', content: `${directions[mode]} Formato ${format.value.label}. Cada cena deve ter duração inteira de 1 a 5 segundos, uma ação principal, movimento de câmera simples e fala curta quando houver diálogo. Reutilize personagens e cenários entre tomadas. Em componentIds use apenas IDs dos componentes cadastrados abaixo que fazem parte da cena. Não invente IDs.\nBriefing: ${scriptPrompt.value.trim()}\nRoteiro master: ${masterScript.value.trim()}\nComponentes: ${JSON.stringify(components)}${item ? '\nCena atual: ' + JSON.stringify(item) : ''}` }],
+        input: [{ role: 'user', content: `${directions[mode]} Formato ${format.value.label}. Cada cena deve ter duração inteira de 1 a 30 segundos, uma ação principal, movimento de câmera simples e fala curta quando houver diálogo. Reutilize personagens e cenários entre tomadas. Em componentIds use apenas IDs dos componentes cadastrados abaixo que fazem parte da cena. Não invente IDs.\nBriefing: ${scriptPrompt.value.trim()}\nRoteiro master: ${masterScript.value.trim()}\nComponentes: ${JSON.stringify(components)}${item ? '\nCena atual: ' + JSON.stringify(item) : ''}` }],
       }, { headers: { 'X-Aito-Request-Id': crypto.randomUUID() }, signal })
       signal.throwIfAborted()
       const answer = readAnswer(data)
@@ -3311,6 +3326,7 @@ async function createTimelineTransition() {
   const access = wallet.access()
   const selectedWallet = walletId.value
   updateTimelineTransition({ error: '' })
+  const snapshot = timelineTransition.value
   const request = { model: model.id, option: preset.id, walletId: selectedWallet, prompt: draft.prompt.trim(),
     ...(model.generateAudio && { generateAudio: draft.generateAudio }) }
   function validateCut() {
@@ -3340,7 +3356,7 @@ async function createTimelineTransition() {
       const body = { ...request, componentContext: componentGenerationContext(components, bindings), imageReferenceTokens: tokens }
       const { data } = await access.post('/aitoia/video/studio/generations/quote', studioPromptRequest(body), { signal })
       signal.throwIfAborted()
-      if (walletId.value === selectedWallet) updateTimelineTransition({ quote: { ...data.data, body, requestId: crypto.randomUUID() } })
+      if (walletId.value === selectedWallet && timelineTransition.value === snapshot) updateTimelineTransition({ quote: { ...data.data, body, requestId: crypto.randomUUID() } })
     })
     if (error.value) updateTimelineTransition({ error: error.value })
     return
@@ -3560,6 +3576,7 @@ async function quoteVideo() {
   const access = wallet.access()
   const selectedWallet = walletId.value
   await run('quote', async signal => {
+    const revision = quoteRevision
     videoQuote.value = null
     sourceDurationIssue.value = null
     const choice = selectedConfig.value
@@ -3631,7 +3648,7 @@ async function quoteVideo() {
       componentContext: componentGenerationContext(components, bindings), walletId: selectedWallet, ...tokens }
     const quote = await access.post('/aitoia/video/studio/generations/quote', studioPromptRequest(body), { signal })
     signal.throwIfAborted()
-    if (walletId.value === selectedWallet) videoQuote.value = { ...quote.data.data, body, requestId: crypto.randomUUID() }
+    if (revision === quoteRevision && walletId.value === selectedWallet) videoQuote.value = { ...quote.data.data, body, requestId: crypto.randomUUID() }
   })
 }
 async function makeVideo() {
@@ -3697,8 +3714,7 @@ function addGenerated() {
     await setSceneMedia(file, signal)
     signal.throwIfAborted()
     const duration = selectedScene.value?.media?.element.duration
-    editScene({ duration: Math.min(15, duration), cut: true, clipId: clip.id, expiresAt: clip.expiresAt, kind: clip.kind, attribution: giphyAttribution(clip.attribution) })
-    if (duration > 15) notice.value = 'A cena usa os primeiros 15 segundos. O clipe completo continua disponível para download.'
+    editScene({ duration, cut: true, clipId: clip.id, expiresAt: clip.expiresAt, kind: clip.kind, attribution: giphyAttribution(clip.attribution) })
     tab.value = 'scenes'
   })
 }
@@ -4449,7 +4465,7 @@ onBeforeUnmount(() => {
               </div>
               <div class="video-studio__fields">
                 <label>Título na cena<input :value="selectedScene.heading" maxlength="110" placeholder="Ex. Tudo em um só lugar" :disabled="!mayEdit" @input="editScene({ heading: $event.target.value })" /></label>
-                <label v-if="!selectedScene.media?.isVideo">Duração (s)<input :value="selectedScene.duration" type="number" min="1" max="15" :disabled="!mayEdit" @change="editScene({ cut: false, duration: sceneSeconds($event.target.value) }); $event.target.value = sceneSeconds($event.target.value)" /></label>
+                <label v-if="!selectedScene.media?.isVideo">Duração (s)<input :value="selectedScene.duration" type="number" min="1" max="30" :disabled="!mayEdit" @change="editScene({ cut: false, duration: sceneSeconds($event.target.value) }); $event.target.value = sceneSeconds($event.target.value)" /></label>
               </div>
               <div v-if="selectedScene.media?.isVideo" class="video-studio__fields video-studio__fields--equal">
                 <label>Corte inicial (s)<input :value="(selectedScene.offset || 0).toFixed(2)" type="number" min="0" :max="selectedScene.media.element.duration" step=".1" :disabled="!mayEdit" @change="updateCut('start', $event.target.value)" /></label>
@@ -4900,7 +4916,9 @@ onBeforeUnmount(() => {
           </q-select>
         </div>
         <label>Resolução<select :value="optionResolution(offer)" :disabled="!mayEdit" @change="changeVideoConfiguration('resolution', $event.target.value)"><option v-for="resolution in videoResolutions" :key="resolution" :value="resolution">{{ resolution }}</option></select></label>
-        <label>Duração<select v-model="videoOption" :disabled="!mayEdit"><option v-for="item in videoDurations" :key="item.id" :value="item.id">{{ item.seconds }} s</option></select></label>
+        <label>Duração<select v-model="videoOption" :disabled="!mayEdit"><option v-for="item in videoDurations" :key="item.id" :value="item.id">{{ item.seconds }} s</option></select>
+          <small v-if="durationEstimate">A partir de {{ durationEstimate }} por cena</small>
+        </label>
       </div>
       <div v-if="error" role="alert" class="video-studio__notice video-studio__notice--error">
         <div class="video-studio__duration-issue">
@@ -4994,7 +5012,12 @@ onBeforeUnmount(() => {
           </div>
           <AitoVideoModelSelect v-if="transitionDialogModels.length" :model-value="transitionDialogModel?.id" :models="transitionDialogModels"
             :disable="Boolean(busy)"
-            @update:model-value="value => updateTimelineTransition({ modelId: value, quote: null, error: '' })" />
+            @update:model-value="value => updateTimelineTransition({ modelId: value, optionId: null, quote: null, error: '' })" />
+          <label v-if="transitionDialogOffer">Duração e resolução
+            <select :value="transitionDialogOffer.id" :disabled="Boolean(busy)" @change="updateTimelineTransition({ optionId: $event.target.value, quote: null, error: '' })">
+              <option v-for="item in transitionOffers" :key="item.id" :value="item.id">{{ item.seconds }} s · {{ item.resolution }}</option>
+            </select>
+          </label>
           <AitoVideoAudioToggle v-if="transitionDialogModel?.generateAudio" :model-value="timelineTransition.generateAudio" :disabled="Boolean(busy)"
             @update:model-value="value => updateTimelineTransition({ generateAudio: value, quote: null, error: '' })" />
           <AitoComponentPrompt :model-value="timelineTransition.prompt" :component-ids="timelineTransition.componentIds || []" :components="projectComponents" rows="3" maxlength="20000" long-prompt-attachment :disabled="Boolean(busy)"
@@ -5040,10 +5063,12 @@ onBeforeUnmount(() => {
           <p v-if="inventoryLoading" role="status" class="video-studio__hint">Carregando mídias do projeto…</p>
           <p v-else-if="inventoryError" role="alert" class="video-studio__hint">{{ inventoryError }}</p>
           <p v-else-if="!inventory.length" class="video-studio__hint">Nenhum clipe disponível neste projeto.</p>
-          <div v-for="clip in inventory" :key="`${clip.projectId}:${clip.id}`" class="video-studio__inventory-item">
-            <q-icon name="mdi-filmstrip" size="23px" /><span><strong>{{ clip.title || `Clipe ${clip.number}` }}</strong><small>{{ clip.project }} · Até {{ displayDate.format(clip.expiresAt) }}</small></span>
-            <button type="button" class="video-studio__primary" :disabled="Boolean(busy)" @click="addGeneratedSequence(clip)"><q-icon name="mdi-playlist-plus" /> Adicionar</button>
-          </div>
+          <PagedResults :items="inventory" :filter-key="inventoryProject + ':' + inventoryQuery" v-slot="{ items: pageItems }">
+            <div v-for="clip in pageItems" :key="`${clip.projectId}:${clip.id}`" class="video-studio__inventory-item">
+              <q-icon name="mdi-filmstrip" size="23px" /><span><strong>{{ clip.title || `Clipe ${clip.number}` }}</strong><small>{{ clip.project }} · Até {{ displayDate.format(clip.expiresAt) }}</small></span>
+              <button type="button" class="video-studio__primary" :disabled="Boolean(busy)" @click="addGeneratedSequence(clip)"><q-icon name="mdi-playlist-plus" /> Adicionar</button>
+            </div>
+          </PagedResults>
         </q-card-section>
       </q-card>
     </q-dialog>
@@ -5208,21 +5233,23 @@ onBeforeUnmount(() => {
               <small v-if="projectComponents.some(item => item.type === componentType)">Remova os itens para excluir este tipo.</small>
               <q-btn v-else outline no-caps color="negative" icon="mdi-delete-outline" label="Excluir tipo" :disable="!mayEdit || Boolean(busy)" @click="removeCustomType" />
             </div>
-            <div v-for="item in matchingComponents" :key="item.id" class="video-studio__inventory-item">
-              <video v-if="componentVideo(item)" :src="componentPosters.get(item.file)" :poster="item.poster" class="video-studio__component-thumb" muted playsinline preload="metadata" :aria-label="item.title" />
-              <img v-else-if="item.file?.type.startsWith('image/') && componentPosters.has(item.file)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" alt="" loading="lazy" /><q-icon v-else :name="item.file?.type.startsWith('audio/') ? 'mdi-waveform' : 'mdi-image-text'" size="23px" />
-              <span><strong>{{ item.title }}</strong><small>{{ filesForComponent(item).length }} anexo(s)</small><small>{{ item.type === libraryReferenceType && item.prompt?.length > 120 ? item.prompt.slice(0, 120) + '…' : item.prompt }}</small><small v-if="item.voiceId">{{ voiceComponents.find(voice => voice.id === item.voiceId)?.title }}</small></span>
-              <button v-if="tab === 'scenes' && item.type === 'Cenas' && (componentVideo(item) || item.file?.type.startsWith('image/'))" type="button"
-                class="video-studio__primary" :disabled="!mayEdit || Boolean(busy) || scenes.length >= maxStudioScenes" @click="addMasterComponent(item)">
-                <q-icon name="mdi-playlist-plus" size="18px" /> Adicionar à montagem
-              </button>
-              <button type="button" class="video-studio__secondary" @click="useComponent(item)">{{ remakeMode && isRemakeReference(item) ? 'Usar em Refazer vídeos' : tab === 'scenes' && item.type === 'Cenas' ? 'Usar no prompt' : 'Usar' }}</button>
-              <button v-if="item.type !== soundComponentType" type="button" class="video-studio__secondary" @click="useComponent(item, true)">Gerar variação</button>
-              <button type="button" class="video-studio__icon" :aria-label="`Editar ${item.title}`" @click="editComponent(item)"><q-icon name="mdi-pencil-outline" /></button>
-              <button v-if="['Cenas', soundComponentType].includes(item.type) && item.file" type="button" class="video-studio__icon" :aria-label="`Baixar ${item.title}`"
-                @click="saveDeviceMedia(item.file, item.file.name, item.title)"><q-icon name="mdi-download-outline" size="20px" /><q-tooltip>Baixar arquivo</q-tooltip></button>
-              <q-btn flat no-caps color="negative" icon="mdi-delete-outline" label="Excluir" :aria-label="`Excluir componente ${item.title}`" :disable="!mayEdit || Boolean(busy)" @click="removeComponent(item)" />
-            </div>
+            <PagedResults :items="matchingComponents" :filter-key="componentType + ':' + inventoryQuery" v-slot="{ items: pageItems }">
+              <div v-for="item in pageItems" :key="item.id" class="video-studio__inventory-item">
+                <video v-if="componentVideo(item)" :src="componentPosters.get(item.file)" :poster="item.poster" class="video-studio__component-thumb" muted playsinline preload="metadata" :aria-label="item.title" />
+                <img v-else-if="item.file?.type.startsWith('image/') && componentPosters.has(item.file)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" alt="" loading="lazy" /><q-icon v-else :name="item.file?.type.startsWith('audio/') ? 'mdi-waveform' : 'mdi-image-text'" size="23px" />
+                <span><strong>{{ item.title }}</strong><small>{{ filesForComponent(item).length }} anexo(s)</small><small>{{ item.type === libraryReferenceType && item.prompt?.length > 120 ? item.prompt.slice(0, 120) + '…' : item.prompt }}</small><small v-if="item.voiceId">{{ voiceComponents.find(voice => voice.id === item.voiceId)?.title }}</small></span>
+                <button v-if="tab === 'scenes' && item.type === 'Cenas' && (componentVideo(item) || item.file?.type.startsWith('image/'))" type="button"
+                  class="video-studio__primary" :disabled="!mayEdit || Boolean(busy) || scenes.length >= maxStudioScenes" @click="addMasterComponent(item)">
+                  <q-icon name="mdi-playlist-plus" size="18px" /> Adicionar à montagem
+                </button>
+                <button type="button" class="video-studio__secondary" @click="useComponent(item)">{{ remakeMode && isRemakeReference(item) ? 'Usar em Refazer vídeos' : tab === 'scenes' && item.type === 'Cenas' ? 'Usar no prompt' : 'Usar' }}</button>
+                <button v-if="item.type !== soundComponentType" type="button" class="video-studio__secondary" @click="useComponent(item, true)">Gerar variação</button>
+                <button type="button" class="video-studio__icon" :aria-label="`Editar ${item.title}`" @click="editComponent(item)"><q-icon name="mdi-pencil-outline" /></button>
+                <button v-if="['Cenas', soundComponentType].includes(item.type) && item.file" type="button" class="video-studio__icon" :aria-label="`Baixar ${item.title}`"
+                  @click="saveDeviceMedia(item.file, item.file.name, item.title)"><q-icon name="mdi-download-outline" size="20px" /><q-tooltip>Baixar arquivo</q-tooltip></button>
+                <q-btn flat no-caps color="negative" icon="mdi-delete-outline" label="Excluir" :aria-label="`Excluir componente ${item.title}`" :disable="!mayEdit || Boolean(busy)" @click="removeComponent(item)" />
+              </div>
+            </PagedResults>
           </template>
         </q-card-section>
       </q-card>

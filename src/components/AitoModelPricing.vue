@@ -1,4 +1,5 @@
 <script setup>
+import PagedResults from 'src/components/PagedResults.vue'
 import { computed, onMounted, ref } from 'vue'
 import { api } from 'boot/axios'
 
@@ -59,28 +60,30 @@ onMounted(load)
     <p v-if="loading" role="status">Carregando os preços…</p>
     <p v-else-if="failed" role="alert">Não foi possível consultar os preços. <button type="button" @click="load">Tentar novamente</button></p>
     <p v-else-if="!results.length" role="status">Nenhum modelo encontrado para essa busca.</p>
-    <div v-else class="model-pricing__scroll" tabindex="0" aria-label="Tabela de preços dos modelos">
-      <table>
-        <thead><tr><th scope="col">Modelo</th><th scope="col">Resolução</th><th scope="col">Duração</th><th scope="col">A partir de<br />AitoTokens</th></tr></thead>
-        <tbody v-for="family in results" :key="family.id">
-          <tr class="model-pricing__family">
-            <th scope="row">
-              <button type="button" :aria-expanded="expanded.has(family.id)" @click="toggle(family.id)">
-                <q-icon :name="expanded.has(family.id) ? 'mdi-chevron-up' : 'mdi-chevron-down'" />
-                <span>{{ family.label }}<small>{{ family.modes.length }} {{ family.modes.length === 1 ? 'modalidade' : 'modalidades' }}<template v-if="family.availability === 'contact_sales'"> · Acesso sob consulta</template><template v-if="family.availability === 'legacy'"> · Modelo legado</template></small></span>
-              </button>
-            </th>
-            <td>{{ family.type === 'chat' ? '—' : resolutions(family.modes) }}</td><td>{{ family.type === 'video' ? durations(family.modes) : '—' }}</td><td class="model-pricing__price">{{ price(baseMode(family)) }}</td>
-          </tr>
-          <template v-if="expanded.has(family.id)">
-            <tr v-for="mode in family.modes" :key="mode.id" class="model-pricing__mode">
-              <th scope="row">{{ mode.label }}</th><td>{{ family.type === 'chat' ? '—' : resolutions([mode]) }}</td>
-              <td>{{ family.type === 'video' ? durations([mode]) : '—' }}</td><td class="model-pricing__price">{{ price(mode) }}</td>
+    <PagedResults v-else :items="results" :filter-key="type + ':' + query" v-slot="{ items: pageItems }">
+      <div class="model-pricing__scroll" tabindex="0" aria-label="Tabela de preços dos modelos">
+        <table>
+          <thead><tr><th scope="col">Modelo</th><th scope="col">Resolução</th><th scope="col">Duração</th><th scope="col">A partir de<br />AitoTokens</th></tr></thead>
+          <tbody v-for="family in pageItems" :key="family.id">
+            <tr class="model-pricing__family">
+              <th scope="row">
+                <button type="button" :aria-expanded="expanded.has(family.id)" @click="toggle(family.id)">
+                  <q-icon :name="expanded.has(family.id) ? 'mdi-chevron-up' : 'mdi-chevron-down'" />
+                  <span>{{ family.label }}<small>{{ family.modes.length }} {{ family.modes.length === 1 ? 'modalidade' : 'modalidades' }}<template v-if="family.availability === 'contact_sales'"> · Acesso sob consulta</template><template v-if="family.availability === 'legacy'"> · Modelo legado</template></small></span>
+                </button>
+              </th>
+              <td>{{ family.type === 'chat' ? '—' : resolutions(family.modes) }}</td><td>{{ family.type === 'video' ? durations(family.modes) : '—' }}</td><td class="model-pricing__price">{{ price(baseMode(family)) }}</td>
             </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
+            <template v-if="expanded.has(family.id)">
+              <tr v-for="mode in family.modes" :key="mode.id" class="model-pricing__mode">
+                <th scope="row">{{ mode.label }}</th><td>{{ family.type === 'chat' ? '—' : resolutions([mode]) }}</td>
+                <td>{{ family.type === 'video' ? durations([mode]) : '—' }}</td><td class="model-pricing__price">{{ price(mode) }}</td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </PagedResults>
   </section>
 </template>
 

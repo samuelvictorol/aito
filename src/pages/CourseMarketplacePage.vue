@@ -18,13 +18,15 @@
           <div v-if="loading && !courses.length" class="course-store__grid course-store__grid--skeleton" aria-label="Carregando cursos">
             <article v-for="index in 3" :key="index" class="course-card course-card--skeleton"><div class="course-card__skeleton-media"></div><div class="course-card__body"><div class="course-card__skeleton-line is-short"></div><div class="course-card__skeleton-line"></div><div class="course-card__skeleton-line is-muted"></div><div class="course-card__skeleton-button"></div></div></article>
           </div>
-          <div v-else class="course-store__grid">
-            <article v-for="course in courses" :key="course._id" class="course-card">
-              <div class="course-card__media"><RevealImage v-if="course.banner" :src="course.banner.url" :alt="course.title" @error="handleImageError(course)" /><div v-else class="course-card__placeholder"><q-icon name="mdi-school-outline" size="40px" /></div><span>{{ course.hours || 0 }}h</span></div>
-              <div class="course-card__body"><p class="course-store__eyebrow">AITOLEARN</p><h2>{{ course.title }}</h2><p>{{ preview(course.description) }}</p><div class="course-card__meta"><strong>{{ money(course.price) }}</strong><span>{{ course.topicCount || 0 }} aulas</span></div><q-btn unelevated no-caps class="course-store__button full-width" icon="mdi-arrow-right" label="Ver curso" @click="router.push(`/cursos/${course.slug}`)" /></div>
-            </article>
-            <div v-if="!courses.length && !loading" class="course-store__empty"><q-icon name="mdi-book-search-outline" size="42px" /><strong>Nenhum curso encontrado</strong><span>Em breve novos cursos estarao disponiveis.</span></div>
-          </div>
+          <PagedResults v-else :items="courses" :filter-key="search" v-slot="{ items: pageItems }">
+            <div class="course-store__grid">
+              <article v-for="course in pageItems" :key="course._id" class="course-card">
+                <div class="course-card__media"><RevealImage v-if="course.banner" :src="course.banner.url" :alt="course.title" @error="handleImageError(course)" /><div v-else class="course-card__placeholder"><q-icon name="mdi-school-outline" size="40px" /></div><span>{{ course.hours || 0 }}h</span></div>
+                <div class="course-card__body"><p class="course-store__eyebrow">AITOLEARN</p><h2>{{ course.title }}</h2><p>{{ preview(course.description) }}</p><div class="course-card__meta"><strong>{{ money(course.price) }}</strong><span>{{ course.topicCount || 0 }} aulas</span></div><q-btn unelevated no-caps class="course-store__button full-width" icon="mdi-arrow-right" label="Ver curso" @click="router.push(`/cursos/${course.slug}`)" /></div>
+              </article>
+              <div v-if="!courses.length && !loading" class="course-store__empty"><q-icon name="mdi-book-search-outline" size="42px" /><strong>Nenhum curso encontrado</strong><span>Em breve novos cursos estarao disponiveis.</span></div>
+            </div>
+          </PagedResults>
         </div>
       </q-page>
     </q-page-container>
@@ -32,6 +34,7 @@
 </template>
 
 <script setup>
+import PagedResults from 'src/components/PagedResults.vue'
 import RevealImage from 'components/RevealImage.vue'
 import { onMounted, ref } from 'vue'
 import { api } from 'boot/axios'

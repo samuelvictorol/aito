@@ -28,7 +28,7 @@ export const storyboardPanels = [3, 4, 6, 9]
 const text = (value, max) => typeof value === 'string' ? value.slice(0, max) : ''
 const id = value => text(value, 128) || crypto.randomUUID()
 const ids = (value, max) => Array.isArray(value) ? [...new Set(value.filter(value => typeof value === 'string' && value.length <= 128))].slice(0, max) : []
-const duration = value => Math.max(1, Math.min(15, Math.round(Number(value) || 5)))
+const duration = value => Math.max(1, Math.min(30, Math.round(Number(value) || 5)))
 const format = value => storyboardFormats.some(item => item.id === value) ? value : 'banner'
 const choice = (value, values, fallback) => values.includes(value) ? value : fallback
 

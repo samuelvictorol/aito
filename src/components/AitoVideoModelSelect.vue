@@ -1,4 +1,5 @@
 <script setup>
+import PagedResults from 'src/components/PagedResults.vue'
 import { computed, ref } from 'vue'
 import { useAitoIATheme } from 'src/composables/useAitoIATheme'
 import { videoModelDurationLabel, videoModelPreview, videoModelSpecialty, videoModelTags } from 'src/data/aitoiaVideoCatalog'
@@ -52,11 +53,13 @@ const tokenRate = model => Number.isFinite(model?.estimatedAitoTokensPerSecond)
       <q-card class="aito-ai-theme aito-model-picker-dialog" :dark="isDark">
         <q-card-section class="row items-center justify-between no-wrap"><div><div class="text-h6">Todos os modelos</div><div class="text-caption">{{ label }} · {{ cards.length }} opções compatíveis</div></div><q-btn v-close-popup flat round icon="mdi-close" aria-label="Fechar modelos" /></q-card-section>
         <q-card-section class="q-pt-none"><q-input v-model="search" outlined dense clearable label="Buscar modelo" :dark="isDark"><template #prepend><q-icon name="mdi-magnify" /></template></q-input></q-card-section>
-        <q-list separator><q-item v-for="card in visibleCards" :key="card.id" clickable :disable="disable" @click="emit('update:modelValue', card.id); allOpen = false">
-          <q-item-section avatar><q-avatar rounded size="64px"><img v-if="card.preview?.cover" :src="card.preview.cover" alt="" loading="lazy" /><q-icon v-else name="mdi-filmstrip" /></q-avatar></q-item-section>
-          <q-item-section><q-item-label>{{ card.name }}</q-item-label><q-item-label caption>{{ card.summary }}</q-item-label><q-item-label v-if="card.durationLabel" caption>{{ card.durationLabel }}</q-item-label><q-item-label class="aito-model-picker-dialog__rate">{{ card.perSecond ? card.perSecond + '/s' : 'Preço sob consulta' }}</q-item-label></q-item-section>
-          <q-item-section side><q-icon :name="modelValue === card.id ? 'mdi-check-circle' : 'mdi-chevron-right'" color="teal-7" /></q-item-section>
-        </q-item><q-item v-if="!visibleCards.length"><q-item-section>Nenhum modelo encontrado.</q-item-section></q-item></q-list>
+        <PagedResults :items="visibleCards" :filter-key="search" v-slot="{ items: pageItems }">
+          <q-list separator><q-item v-for="card in pageItems" :key="card.id" clickable :disable="disable" @click="emit('update:modelValue', card.id); allOpen = false">
+            <q-item-section avatar><q-avatar rounded size="64px"><img v-if="card.preview?.cover" :src="card.preview.cover" alt="" loading="lazy" /><q-icon v-else name="mdi-filmstrip" /></q-avatar></q-item-section>
+            <q-item-section><q-item-label>{{ card.name }}</q-item-label><q-item-label caption>{{ card.summary }}</q-item-label><q-item-label v-if="card.durationLabel" caption>{{ card.durationLabel }}</q-item-label><q-item-label class="aito-model-picker-dialog__rate">{{ card.perSecond ? card.perSecond + '/s' : 'Preço sob consulta' }}</q-item-label></q-item-section>
+            <q-item-section side><q-icon :name="modelValue === card.id ? 'mdi-check-circle' : 'mdi-chevron-right'" color="teal-7" /></q-item-section>
+          </q-item><q-item v-if="!visibleCards.length"><q-item-section>Nenhum modelo encontrado.</q-item-section></q-item></q-list>
+        </PagedResults>
       </q-card>
     </q-dialog>
   </section>

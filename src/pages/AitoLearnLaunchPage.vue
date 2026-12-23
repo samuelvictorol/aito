@@ -57,6 +57,15 @@
           </div>
           <div class="learn-launch__catalog-search"><q-input v-model="catalogSearch" outlined clearable label="Buscar cursos" @keyup.enter="loadCatalog"><template #prepend><q-icon name="mdi-magnify" /></template></q-input><q-btn unelevated no-caps class="learn-launch__button learn-launch__button--primary" icon="mdi-magnify" label="Buscar" :loading="catalogLoading" @click="loadCatalog" /></div>
           <div v-if="catalogLoading && !catalogCourses.length" class="learn-launch__catalog-loading"><q-spinner color="teal-3" size="32px" /> Carregando trilhas...</div>
+          <PagedResults v-else-if="catalogSearch?.trim()" :items="filteredCatalogCourses" :filter-key="catalogSearch" v-slot="{ items }">
+            <div class="learn-launch__course-carousel" role="list" aria-label="Resultados da busca">
+              <button v-for="course in items" :key="course._id" type="button" class="learn-launch__course-card" role="listitem" @click="openCourse(course)">
+                <div class="learn-launch__course-image"><img v-if="course.banner" :src="course.banner.url" :alt="course.title" loading="lazy" decoding="async" /></div>
+                <div><strong>{{ course.title }}</strong><small>{{ course.topicCount || 0 }} aulas · {{ course.hours || 0 }}h</small><b>{{ currentPrice(course) > 0 ? 'Ver curso' : 'Grátis' }}</b></div>
+              </button>
+              <div v-if="!items.length" class="learn-launch__catalog-empty">Nenhum curso encontrado.</div>
+            </div>
+          </PagedResults>
           <template v-else>
             <div class="learn-launch__catalog-row">
               <div class="learn-launch__catalog-row-head"><p class="learn-launch__eyebrow">TRILHAS GRATUITAS</p></div>
@@ -194,6 +203,7 @@
 </template>
 
 <script setup>
+import PagedResults from 'src/components/PagedResults.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute, useRouter } from 'vue-router'
@@ -255,7 +265,7 @@ const lead = reactive({ name: '', email: '', phone: '', profileType: '', questio
 const requiredRule = (value) => Boolean(String(value || '').trim()) || 'Preencha este campo.'
 const accountPath = usePublicAccount()
 const filteredCatalogCourses = computed(() => {
-  const query = catalogSearch.value.trim().toLowerCase()
+  const query = (catalogSearch.value || '').trim().toLowerCase()
   if (!query) return catalogCourses.value
   return catalogCourses.value.filter((course) => `${course.title || ''} ${course.description || ''} ${(course.tags || []).join(' ')}`.toLowerCase().includes(query))
 })
@@ -299,7 +309,7 @@ function handleAuthenticated() { if (accountPath.value) router.push(accountPath.
 async function loadCatalog() {
   catalogLoading.value = true
   try {
-    const response = await api.get('/courses', { params: { q: catalogSearch.value.trim() } })
+    const response = await api.get('/courses', { params: { q: (catalogSearch.value || '').trim() } })
     catalogCourses.value = response.data.data || []
   } catch (error) {
     $q.notify({ type: 'negative', message: error.response?.data?.message || 'Nao foi possivel carregar os cursos.' })

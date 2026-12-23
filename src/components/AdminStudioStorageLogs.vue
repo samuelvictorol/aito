@@ -1,4 +1,5 @@
 <script setup>
+import PagedResults from 'src/components/PagedResults.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { api } from 'boot/axios'
 import { financeHeaders } from 'src/services/purchase-history'
@@ -187,18 +188,20 @@ onBeforeUnmount(() => {
           </select>
         </div>
       </div>
-      <div v-if="rows.length" class="entries">
-        <table>
-          <thead><tr><th>Data e hora</th><th>Área</th><th>Operação</th><th>HTTP</th><th>Tempo</th><th>Tamanho</th></tr></thead>
-          <tbody>
-            <tr v-for="(row, index) in rows" :key="index">
-              <td>{{ stamp.format(row.at) }}</td><td>{{ studios[row.studio] }}</td><td>{{ operations[row.operation] }}</td>
-              <td><b :class="{ danger: error(row) }">{{ row.status }}</b></td>
-              <td :class="{ warning: slow(row) }">{{ ms(row.ms) }}</td><td>{{ bytes(row.bytes) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <PagedResults v-if="rows.length" :items="rows" :filter-key="studio + ':' + filter" :size="20" v-slot="{ items: pageItems }">
+        <div class="entries">
+          <table>
+            <thead><tr><th>Data e hora</th><th>Área</th><th>Operação</th><th>HTTP</th><th>Tempo</th><th>Tamanho</th></tr></thead>
+            <tbody>
+              <tr v-for="(row, index) in pageItems" :key="index">
+                <td>{{ stamp.format(row.at) }}</td><td>{{ studios[row.studio] }}</td><td>{{ operations[row.operation] }}</td>
+                <td><b :class="{ danger: error(row) }">{{ row.status }}</b></td>
+                <td :class="{ warning: slow(row) }">{{ ms(row.ms) }}</td><td>{{ bytes(row.bytes) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </PagedResults>
       <small v-else>{{ report.events.length ? 'Nenhuma operação corresponde aos filtros.' : 'As próximas operações dos projetos aparecerão aqui.' }}</small>
     </template>
   </section>

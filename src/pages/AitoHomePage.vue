@@ -5,6 +5,7 @@ import { useFloatingShortcut } from 'src/composables/useFloatingShortcut'
 import AitoHomeAccount from 'components/AitoHomeAccount.vue'
 import SiteAssistantFloat from 'components/SiteAssistantFloat.vue'
 
+const cardLink = card => card.id === 'aito-ia' ? { href: 'https://aitoia.app/' } : { to: card.path }
 const helpCard = ref(null)
 const fullscreenCard = ref(null)
 const { trigger, position, dragging, activate, listeners } = useFloatingShortcut()
@@ -56,9 +57,9 @@ function showContact() {
         <ul class="home-card__badges" :aria-label="`Recursos de ${card.title}`">
           <li v-for="badge in card.badges" :key="badge">{{ badge }}</li>
         </ul>
-        <RouterLink class="home-card__go" :to="card.path" :aria-label="`Ir para ${card.title}`">
+        <component :is="card.id === 'aito-ia' ? 'a' : 'RouterLink'" class="home-card__go" v-bind="cardLink(card)" :aria-label="`Ir para ${card.title}`">
           Ir <q-icon name="mdi-arrow-right" aria-hidden="true" />
-        </RouterLink>
+        </component>
       </article>
     </section>
 
@@ -85,7 +86,7 @@ function showContact() {
         </q-card-section>
         <q-card-section><p>{{ helpCard.help }}</p></q-card-section>
         <q-card-actions align="right">
-          <q-btn v-close-popup unelevated no-caps label="Ir" icon-right="mdi-arrow-right" :to="helpCard.path" :aria-label="`Ir para ${helpCard.title}`" />
+          <q-btn v-close-popup unelevated no-caps label="Ir" icon-right="mdi-arrow-right" v-bind="cardLink(helpCard)" :aria-label="`Ir para ${helpCard.title}`" />
         </q-card-actions>
       </q-card>
     </q-dialog>

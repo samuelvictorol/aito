@@ -1,4 +1,5 @@
 <script setup>
+import PagedResults from 'src/components/PagedResults.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api } from 'boot/axios'
 
@@ -200,14 +201,16 @@ onBeforeUnmount(() => { Object.values(requests).forEach(request => request.abort
         <p v-if="errors.list" class="email-audit__error" role="alert">{{ errors.list }}</p>
         <div v-else-if="loading.list && !models.length" class="email-audit__empty" role="status"><q-spinner color="teal-3" /> Carregando catálogo…</div>
         <div v-else-if="!visibleModels.length" class="email-audit__empty">Nenhum modelo encontrado.</div>
-        <ul v-else class="email-audit__model-list">
-          <li v-for="model in visibleModels" :key="model.key">
-            <button type="button" :aria-pressed="selectedKey === model.key" @click="selectedKey = model.key">
-              <div><strong>{{ model.label }}</strong><small>{{ model.group || model.source || 'Sistema' }}</small></div>
-              <q-icon name="mdi-chevron-right" size="18px" />
-            </button>
-          </li>
-        </ul>
+        <PagedResults v-else :items="visibleModels" :filter-key="group + ':' + query" v-slot="{ items: pageItems }">
+          <ul class="email-audit__model-list">
+            <li v-for="model in pageItems" :key="model.key">
+              <button type="button" :aria-pressed="selectedKey === model.key" @click="selectedKey = model.key">
+                <div><strong>{{ model.label }}</strong><small>{{ model.group || model.source || 'Sistema' }}</small></div>
+                <q-icon name="mdi-chevron-right" size="18px" />
+              </button>
+            </li>
+          </ul>
+        </PagedResults>
       </section>
 
       <section class="email-audit__panel email-audit__preview" aria-label="Prévia do modelo">

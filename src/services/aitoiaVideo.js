@@ -33,14 +33,15 @@ export function studioRenderSize(format, quality) {
 }
 
 export function sceneSeconds(value) {
-  return Math.min(15, Math.max(1, Math.round(Number(value) || 1)))
+  return Math.min(30, Math.max(1, Math.round(Number(value) || 1)))
 }
 
 export function splitStudioClip(value) {
   if (!Number.isFinite(value) || value <= 0) return []
-  const duration = Math.min(maxStudioScenes * 15, value)
-  return Array.from({ length: Math.ceil(duration / 15) }, (_, index) => ({
-    offset: index * 15, duration: Math.min(15, duration - index * 15),
+  const segmentSeconds = 30
+  const duration = Math.min(maxStudioScenes * segmentSeconds, value)
+  return Array.from({ length: Math.ceil(duration / segmentSeconds) }, (_, index) => ({
+    offset: index * segmentSeconds, duration: Math.min(segmentSeconds, duration - index * segmentSeconds),
   }))
 }
 

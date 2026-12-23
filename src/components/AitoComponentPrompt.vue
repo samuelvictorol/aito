@@ -1,4 +1,5 @@
 <script setup>
+import PagedResults from 'src/components/PagedResults.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { componentMentionAt, componentMentionDraft, componentMentionLabel, filesForComponent, hasComponentMention } from 'src/services/aitoiaComponentReferences'
 import { studioPromptUsesAttachment } from 'src/services/aitoiaStudioPrompt'
@@ -47,6 +48,8 @@ const searchableComponents = computed(() => props.components.map(component => ({
 })))
 const filterComponents = search => searchableComponents.value.filter(entry => entry.search.includes(search)).map(entry => entry.component)
 const choices = computed(() => filterComponents(cleanQuery.value))
+const mentionPageSize = 8
+const mentionPage = ref(1)
 const inlineChoices = computed(() => mentionDraft.value ? filterComponents(normalizeSearch(inlineFilter.value)) : [])
 const mentionOpen = computed({
   get: () => Boolean(mentionDraft.value) && !props.disabled && Boolean(props.components.length),
@@ -173,8 +176,12 @@ function onMentionKeydown(event, inFilter = false) {
   const step = event.key === 'ArrowDown' ? 1 : -1
   const start = activeIndex.value < 0 && step < 0 ? 0 : activeIndex.value
   activeIndex.value = (start + options.length + step) % options.length
+  mentionPage.value = 1 + Math.floor(activeIndex.value / mentionPageSize)
+  nextTick(scrollActiveMention)
+}
+function scrollActiveMention() {
   const list = mentionList.value
-  const option = list?.children[activeIndex.value]
+  const option = list?.children[activeIndex.value % mentionPageSize]
   if (!option) return
   if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop
   else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) {
@@ -254,7 +261,15 @@ function hoverAt(event) {
 }
 function previewAssets(component) { return assets.value.get(component.id) || [] }
 function firstPreview(component) { return previewAssets(component)[0] }
+const mentionStart = computed(() => (mentionPage.value - 1) * mentionPageSize)
+const mentionItems = computed(() => inlineChoices.value.slice(mentionStart.value, mentionStart.value + mentionPageSize))
+function changeMentionPage(page) {
+  mentionPage.value = page
+  activeIndex.value = mentionStart.value
+  nextTick(scrollActiveMention)
+}
 watch(inlineChoices, () => {
+  mentionPage.value = 1
   activeIndex.value = -1
   if (mentionList.value) mentionList.value.scrollTop = 0
   if (mentionOpen.value) nextTick(() => mentionMenu.value?.updatePosition())
@@ -323,8 +338,8 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
               @keydown="onMentionKeydown($event, true)" />
           </label>
           <div :id="`${id}-mentions`" ref="mentionList" role="listbox" aria-label="Componentes encontrados" class="component-prompt__picker-list">
-            <button v-for="(component, index) in inlineChoices" :id="`${id}-mention-${index}`" :key="component.id"
-              type="button" role="option" tabindex="-1" :aria-selected="activeIndex === index" class="component-prompt__picker-item"
+            <button v-for="(component, index) in mentionItems" :id="`${id}-mention-${mentionStart + index}`" :key="component.id"
+              type="button" role="option" tabindex="-1" :aria-selected="activeIndex === mentionStart + index" class="component-prompt__picker-item"
               @mousedown.prevent @click="selectInline(component)">
               <span class="component-prompt__picker-thumb" aria-hidden="true">
                 <img v-if="component.poster || firstPreview(component)?.type.startsWith('image/')" :src="component.poster || firstPreview(component).url" alt="" loading="lazy" />
@@ -337,6 +352,10 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
               </span>
             </button>
           </div>
+          <q-pagination v-if="inlineChoices.length > mentionPageSize" :model-value="mentionPage"
+            :max="Math.ceil(inlineChoices.length / mentionPageSize)" :max-pages="3" direction-links
+            :boundary-numbers="false" :ellipses="false" color="current" active-color="teal-8"
+            @mousedown.prevent @update:model-value="changeMentionPage" />
           <p v-if="!inlineChoices.length" class="component-prompt__picker-empty" role="status">Nenhum componente encontrado. O texto digitado será preservado.</p>
         </div>
       </q-menu>
@@ -352,13 +371,15 @@ defineExpose({ focus: () => input.value?.focus(), textarea: input })
               <q-icon name="mdi-folder-multiple-outline" size="21px" /><strong>{{ group.type }}</strong><span class="component-prompt__group-count">{{ group.items.length }} {{ group.items.length === 1 ? 'item' : 'itens' }}</span><q-icon :name="expandedGroups.includes(group.type) ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="21px" />
             </button>
             <div :id="`${id}-group-${index}`" v-show="expandedGroups.includes(group.type)">
-              <div v-if="expandedGroups.includes(group.type)" class="component-prompt__choices">
-                <button v-for="component in group.items" :key="component.id" type="button" class="component-prompt__choice" :aria-pressed="selected.includes(component.id)" @click="toggle(component.id)">
-                  <span class="component-prompt__choice-media"><template v-for="(asset, assetIndex) in previewAssets(component).slice(0, 3)" :key="assetIndex"><img v-if="asset.type.startsWith('image/')" :src="asset.url" alt="" /><video v-else-if="asset.type.startsWith('video/')" :src="asset.url" muted playsinline preload="metadata" /><q-icon v-else name="mdi-file-music-outline" size="28px" /></template><q-icon v-if="!previewAssets(component).length" name="mdi-shape-outline" size="30px" /></span>
-                  <span class="component-prompt__choice-text"><small>{{ component.type }}</small><strong>{{ component.title || 'Componente' }}</strong><span>{{ previewAssets(component).length }} referência{{ previewAssets(component).length === 1 ? '' : 's' }}</span></span>
-                  <q-icon :name="selected.includes(component.id) ? 'mdi-checkbox-marked-circle' : 'mdi-checkbox-blank-circle-outline'" size="23px" />
-                </button>
-              </div>
+              <PagedResults v-if="expandedGroups.includes(group.type)" :items="group.items" :filter-key="cleanQuery" v-slot="{ items: pageItems }">
+                <div class="component-prompt__choices">
+                  <button v-for="component in pageItems" :key="component.id" type="button" class="component-prompt__choice" :aria-pressed="selected.includes(component.id)" @click="toggle(component.id)">
+                    <span class="component-prompt__choice-media"><template v-for="(asset, assetIndex) in previewAssets(component).slice(0, 3)" :key="assetIndex"><img v-if="asset.type.startsWith('image/')" :src="asset.url" alt="" /><video v-else-if="asset.type.startsWith('video/')" :src="asset.url" muted playsinline preload="metadata" /><q-icon v-else name="mdi-file-music-outline" size="28px" /></template><q-icon v-if="!previewAssets(component).length" name="mdi-shape-outline" size="30px" /></span>
+                    <span class="component-prompt__choice-text"><small>{{ component.type }}</small><strong>{{ component.title || 'Componente' }}</strong><span>{{ previewAssets(component).length }} referência{{ previewAssets(component).length === 1 ? '' : 's' }}</span></span>
+                    <q-icon :name="selected.includes(component.id) ? 'mdi-checkbox-marked-circle' : 'mdi-checkbox-blank-circle-outline'" size="23px" />
+                  </button>
+                </div>
+              </PagedResults>
             </div>
           </section>
           <p v-if="!choices.length" class="component-prompt__empty">Nenhum componente encontrado.</p>

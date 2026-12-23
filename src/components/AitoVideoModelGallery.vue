@@ -1,4 +1,5 @@
 <script setup>
+import PagedResults from 'src/components/PagedResults.vue'
 import { computed, ref, watch } from 'vue'
 import AitoVideoModelPreview from './AitoVideoModelPreview.vue'
 import { videoModelTagOptions } from 'src/data/aitoiaVideoCatalog'
@@ -26,6 +27,11 @@ function resetFilters() {
 
 function toggleTag(id) {
   selectedTags.value = selectedTags.value.includes(id) ? selectedTags.value.filter(tag => tag !== id) : [...selectedTags.value, id]
+}
+const expanded = ref(new Set())
+function toggleModes(id, event) {
+  if (event.target.open) expanded.value.add(id)
+  else expanded.value.delete(id)
 }
 const results = ref(null)
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -111,41 +117,43 @@ watch(opened, value => {
           </div>
         </div>
       </q-slide-transition>
-      <div ref="results" class="model-gallery__scroll">
-        <p v-if="loading && !cards.length" role="status">Carregando modelos…</p>
-        <div v-else-if="error && !cards.length" role="status">{{ error }} <q-btn flat no-caps label="Tentar novamente" @click="emit('retry')" /></div>
-        <div v-else-if="!visibleCards.length" role="status">Nenhum modelo encontrado. <q-btn no-caps flat label="Limpar filtros" @click="resetFilters" /></div>
-        <div v-else class="model-gallery__grid">
-          <article v-for="card in visibleCards" :key="card.id" class="model-gallery__card">
-            <AitoVideoModelPreview :files="card.preview" :type="card.type" :fallback-position="card.poster" />
-            <div class="model-gallery__info">
-              <small>{{ card.maker }}</small><h3>{{ card.label }}</h3><p>{{ card.summary }}</p>
-              <div v-if="card.tags?.length" class="model-gallery__card-tags"><q-badge v-for="tag in card.tags" :key="tag.id" :color="tag.color" :label="tag.label" /></div>
-              <details v-if="card.modes.length">
-                <summary>{{ card.modes.length }} {{ card.modes.length === 1 ? 'modalidade' : 'modalidades' }}</summary>
-                <dl>
-                  <div v-for="mode in card.modes" :key="mode.id">
-                    <dt>{{ mode.label }}</dt>
-                    <dd v-if="mode.resolutions?.length || mode.durationLabel">{{ [...(mode.resolutions || []), mode.durationLabel].filter(Boolean).join(' · ') }}</dd>
-                    <dd>{{ modePrice(mode) }}</dd>
-                  </div>
-                </dl>
-              </details>
-            </div>
-            <div class="model-gallery__actions">
-              <strong v-if="card.availability === 'coming_soon'">Em breve</strong>
-              <strong v-else-if="Number.isFinite(card.minimum)">A partir de ≈ {{ tokens.format(card.minimum) }} AitoTokens/s</strong>
-              <strong v-else-if="card.modes.some(mode => mode.unit === 'generation')">Preço por geração sob consulta</strong>
-              <strong v-else>Preço por segundo sob consulta</strong>
-              <button v-if="card.choice" type="button" :disabled="disabled" @click="emit('choose', card.choice); opened = false">
-                Usar modelo <q-icon name="mdi-arrow-top-right" size="17px" />
-              </button>
-              <span v-if="card.availability === 'contact_sales'">Disponibilidade sob consulta</span>
-              <span v-else-if="!card.choice && card.availability !== 'coming_soon'">Indisponível para a seleção atual</span>
-            </div>
-          </article>
+      <PagedResults :items="visibleCards" :filter-key="JSON.stringify([search, maxPrice, priceOrder, selectedTags, generation])" :size="6" v-slot="{ items: pageItems }">
+        <div ref="results" class="model-gallery__scroll">
+          <p v-if="loading && !cards.length" role="status">Carregando modelos…</p>
+          <div v-else-if="error && !cards.length" role="status">{{ error }} <q-btn flat no-caps label="Tentar novamente" @click="emit('retry')" /></div>
+          <div v-else-if="!visibleCards.length" role="status">Nenhum modelo encontrado. <q-btn no-caps flat label="Limpar filtros" @click="resetFilters" /></div>
+          <div v-else class="model-gallery__grid">
+            <article v-for="card in pageItems" :key="card.id" class="model-gallery__card">
+              <AitoVideoModelPreview :files="card.preview" :type="card.type" :fallback-position="card.poster" />
+              <div class="model-gallery__info">
+                <small>{{ card.maker }}</small><h3>{{ card.label }}</h3><p>{{ card.summary }}</p>
+                <div v-if="card.tags?.length" class="model-gallery__card-tags"><q-badge v-for="tag in card.tags" :key="tag.id" :color="tag.color" :label="tag.label" /></div>
+                <details v-if="card.modes.length" :open="expanded.has(card.id)" @toggle="toggleModes(card.id, $event)">
+                  <summary>{{ card.modes.length }} {{ card.modes.length === 1 ? 'modalidade' : 'modalidades' }}</summary>
+                  <dl v-if="expanded.has(card.id)">
+                    <div v-for="mode in card.modes" :key="mode.id">
+                      <dt>{{ mode.label }}</dt>
+                      <dd v-if="mode.resolutions?.length || mode.durationLabel">{{ [...(mode.resolutions || []), mode.durationLabel].filter(Boolean).join(' · ') }}</dd>
+                      <dd>{{ modePrice(mode) }}</dd>
+                    </div>
+                  </dl>
+                </details>
+              </div>
+              <div class="model-gallery__actions">
+                <strong v-if="card.availability === 'coming_soon'">Em breve</strong>
+                <strong v-else-if="Number.isFinite(card.minimum)">A partir de ≈ {{ tokens.format(card.minimum) }} AitoTokens/s</strong>
+                <strong v-else-if="card.modes.some(mode => mode.unit === 'generation')">Preço por geração sob consulta</strong>
+                <strong v-else>Preço por segundo sob consulta</strong>
+                <button v-if="card.choice" type="button" :disabled="disabled" @click="emit('choose', card.choice); opened = false">
+                  Usar modelo <q-icon name="mdi-arrow-top-right" size="17px" />
+                </button>
+                <span v-if="card.availability === 'contact_sales'">Disponibilidade sob consulta</span>
+                <span v-else-if="!card.choice && card.availability !== 'coming_soon'">Indisponível para a seleção atual</span>
+              </div>
+            </article>
+          </div>
         </div>
-      </div>
+      </PagedResults>
     </q-card>
   </q-dialog>
 </template>

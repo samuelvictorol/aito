@@ -19,7 +19,7 @@ test('storyboard drafts normalize legacy values and bound references, scripts an
     editor: { mode: 'invalid', panels: 6, references: Array(7).fill(png), lens: 85, componentIds: ['a', 'a', 'b'] } })
   assert.equal(state.scripts.length, storyboardLimits.scripts)
   assert.equal(state.scripts[0].scenes.length, storyboardLimits.scenes)
-  assert.equal(state.scripts[0].scenes[0].duration, 15)
+  assert.equal(state.scripts[0].scenes[0].duration, 30)
   assert.equal(state.editor.references.length, storyboardLimits.references)
   assert.deepEqual(state.editor.componentIds, ['a', 'b'])
   assert.equal(state.editor.lens, 85)

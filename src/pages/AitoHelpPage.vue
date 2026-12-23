@@ -1,4 +1,5 @@
 <script setup>
+import PagedResults from 'src/components/PagedResults.vue'
 import { computed, ref, watch } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { helpFaq, helpIndex, helpModelFamilies, helpTopics } from 'src/data/aitoHelp'
@@ -76,14 +77,18 @@ async function copyExample() {
 
       <section v-if="topic" class="aito-help__guides" aria-labelledby="help-guides">
         <div class="aito-help__section-head"><div><span class="aito-help__eyebrow">02 / Entenda cada recurso</span><h2 id="help-guides">Encontre o que você quer fazer</h2></div><label class="aito-help__search"><q-icon name="mdi-magnify" /><input v-model="search" type="search" placeholder="Buscar neste guia" aria-label="Buscar neste guia" /></label></div>
-        <div class="aito-help__accordion"><details v-for="(item, index) in sections" :key="`${active}:${item.title}`" :open="Boolean(search) || index === 0"><summary><q-icon :name="item.icon" /><span>{{ item.title }}</span><q-icon name="mdi-chevron-down" /></summary><div><p>{{ item.text }}</p><ul><li v-for="tip in item.tips" :key="tip">{{ tip }}</li></ul></div></details><p v-if="!sections.length" class="aito-help__empty">Nenhum tópico encontrado. Tente “cena”, “arquivo”, “formato” ou uma palavra mais simples.</p></div>
+        <PagedResults :items="sections" :filter-key="active + ':' + search" v-slot="{ items: pageItems }">
+          <div class="aito-help__accordion"><details v-for="(item, index) in pageItems" :key="`${active}:${item.title}`" :open="Boolean(search) || index === 0"><summary><q-icon :name="item.icon" /><span>{{ item.title }}</span><q-icon name="mdi-chevron-down" /></summary><div><p>{{ item.text }}</p><ul><li v-for="tip in item.tips" :key="tip">{{ tip }}</li></ul></div></details><p v-if="!sections.length" class="aito-help__empty">Nenhum tópico encontrado. Tente “cena”, “arquivo”, “formato” ou uma palavra mais simples.</p></div>
+        </PagedResults>
       </section>
 
       <section v-if="topic" class="aito-help__models" aria-labelledby="help-models">
         <div class="aito-help__section-head"><div><span class="aito-help__eyebrow">03 / Escolha com intenção</span><h2 id="help-models">Qual modelo combina com sua tarefa?</h2><p>Use a especialidade como ponto de partida. As opções, os formatos e a disponibilidade reais aparecem na ferramenta.</p></div></div>
         <template v-if="active === 'video'">
           <label class="aito-help__search aito-help__model-search"><q-icon name="mdi-magnify" /><input v-model="modelSearch" type="search" placeholder="Busque modelo, marca ou especialidade" aria-label="Buscar modelos de vídeo" /></label>
-          <div class="aito-help__model-grid"><article v-for="model in models" :key="model.id"><img v-if="videoModelPreview(model)" :src="videoModelPreview(model).cover" alt="" width="400" height="224" loading="lazy" /><div><small>{{ model.maker }}</small><h3>{{ model.name }}</h3><p>{{ model.summary }}</p></div></article></div>
+          <PagedResults :items="models" :filter-key="modelSearch" v-slot="{ items: pageItems }">
+            <div class="aito-help__model-grid"><article v-for="model in pageItems" :key="model.id"><img v-if="videoModelPreview(model)" :src="videoModelPreview(model).cover" alt="" width="400" height="224" loading="lazy" /><div><small>{{ model.maker }}</small><h3>{{ model.name }}</h3><p>{{ model.summary }}</p></div></article></div>
+          </PagedResults>
           <p v-if="!models.length" class="aito-help__empty">Nenhum modelo corresponde à busca.</p>
         </template>
         <template v-else-if="active === 'chat'"><div class="aito-help__family-grid"><article v-for="family in helpModelFamilies" :key="family.name"><q-icon name="mdi-creation-outline" /><h3>{{ family.name }}</h3><strong>{{ family.task }}</strong><p>{{ family.tip }}</p></article></div><p class="aito-help__model-note">A família é uma orientação inicial, não um limite de uso. Confira o nome completo, os recursos e o esforço disponíveis no seletor do Chat.</p></template>

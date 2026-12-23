@@ -1,5 +1,6 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import PagedResults from 'src/components/PagedResults.vue'
+import { computed, nextTick, ref } from 'vue'
 import { copyToClipboard, useQuasar } from 'quasar'
 import { marketingReferences, filterMarketingReferences, marketingReferencePrompt, shuffleMarketingReferences } from 'src/data/marketingReferences'
 import RevealImage from './RevealImage.vue'
@@ -11,21 +12,20 @@ const expanded = ref(true)
 const query = ref('')
 const category = ref('')
 const shuffledReferences = ref(shuffleMarketingReferences())
-const limit = ref(12)
+const shuffleVersion = ref(0)
 const preview = ref(null)
 const manualPrompt = ref('')
 const manualInput = ref(null)
 const categories = [...new Set(marketingReferences.map(item => item.category))]
 const filtered = computed(() => filterMarketingReferences(query.value, category.value,
   category.value ? marketingReferences : shuffledReferences.value))
-watch([query, category], () => { limit.value = 12 })
 const source = item => '/marketing-referencias/' + item.id + '.webp'
 
 function selectCategory(option) {
   category.value = option
   if (option === '') {
     shuffledReferences.value = shuffleMarketingReferences()
-    limit.value = 12
+    shuffleVersion.value++
   }
 }
 function searchTag(tag) {
@@ -69,25 +69,26 @@ function useReference(item) {
         <button v-for="option in ['', ...categories]" :key="option" type="button" :aria-pressed="category === option" @click="selectCategory(option)">{{ option || 'Todas' }}</button>
       </div>
       <p class="marketing-refs__results" aria-live="polite">{{ filtered.length }} {{ filtered.length === 1 ? 'referência encontrada' : 'referências encontradas' }}</p>
-      <ul v-if="filtered.length" class="marketing-refs__grid">
-        <li v-for="item in filtered.slice(0, limit)" :key="item.id" class="marketing-refs__card">
-          <button type="button" class="marketing-refs__image" :aria-label="'Ampliar ' + item.label" @click="preview = item">
-            <RevealImage :src="source(item)" :alt="item.label" />
-            <q-icon name="mdi-arrow-expand" size="18px" />
-          </button>
-          <div class="marketing-refs__info">
-            <strong>{{ item.label }}</strong>
-            <p class="marketing-refs__prompt">{{ marketingReferencePrompt(item) }}</p>
-            <div class="marketing-refs__tags"><button v-for="tag in item.tags" :key="tag" type="button" @click="searchTag(tag)">{{ tag }}</button></div>
-            <div class="marketing-refs__actions">
-              <q-btn outline dense no-caps icon="mdi-content-copy" label="Copiar prompt" @click="copyPrompt(item)" />
-              <q-btn outline dense no-caps icon="mdi-image-plus-outline" label="Usar referência" :disable="disabled || saving" @click="useReference(item)" />
+      <PagedResults v-if="filtered.length" :items="filtered" :filter-key="JSON.stringify([category, query, shuffleVersion])" v-slot="{ items: pageItems }">
+        <ul class="marketing-refs__grid">
+          <li v-for="item in pageItems" :key="item.id" class="marketing-refs__card">
+            <button type="button" class="marketing-refs__image" :aria-label="'Ampliar ' + item.label" @click="preview = item">
+              <RevealImage :src="source(item)" :alt="item.label" />
+              <q-icon name="mdi-arrow-expand" size="18px" />
+            </button>
+            <div class="marketing-refs__info">
+              <strong>{{ item.label }}</strong>
+              <p class="marketing-refs__prompt">{{ marketingReferencePrompt(item) }}</p>
+              <div class="marketing-refs__tags"><button v-for="tag in item.tags" :key="tag" type="button" @click="searchTag(tag)">{{ tag }}</button></div>
+              <div class="marketing-refs__actions">
+                <q-btn outline dense no-caps icon="mdi-content-copy" label="Copiar prompt" @click="copyPrompt(item)" />
+                <q-btn outline dense no-caps icon="mdi-image-plus-outline" label="Usar referência" :disable="disabled || saving" @click="useReference(item)" />
+              </div>
             </div>
-          </div>
-        </li>
-      </ul>
+          </li>
+        </ul>
+      </PagedResults>
       <p v-else>Nenhuma referência corresponde à busca. Experimente outras palavras.</p>
-      <q-btn v-if="limit < filtered.length" class="marketing-refs__more" outline no-caps label="Ver mais referências" icon="mdi-chevron-down" @click="limit += 12" />
       <label v-if="manualPrompt" class="marketing-refs__manual">Copie o prompt selecionado para a área de transferência.
         <textarea ref="manualInput" :value="manualPrompt" readonly rows="4" @focus="$event.target.select()" />
       </label>
@@ -140,7 +141,6 @@ function useReference(item) {
 .marketing-refs__actions { display: grid; gap: 6px; margin-top: auto; }
 .marketing-refs__manual { display: grid; gap: .4rem; margin-top: .8rem; }
 .marketing-refs__manual textarea { width: 100%; padding: .65rem; color: var(--aito-ai-text); background: var(--aito-ai-panel); border: 1px solid var(--aito-ai-line); border-radius: 8px; font: inherit; }
-.marketing-refs__more { display: flex; margin: 16px auto 0; color: var(--aito-ai-accent); }
 .marketing-refs__dialog { width: min(650px, 94vw); color: var(--aito-ai-text); background: var(--aito-ai-panel); }
 .marketing-refs__dialog img { display: block; width: 100%; max-height: 65vh; object-fit: contain; }
 @media (max-width: 760px), (pointer: coarse) and (orientation: landscape) and (max-width: 960px) and (max-height: 500px) {
