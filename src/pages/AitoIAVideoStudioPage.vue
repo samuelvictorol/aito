@@ -17,6 +17,8 @@ import AitoFactoryReferences from 'components/AitoFactoryReferences.vue'
 import AitoVideoAudioToggle from 'components/AitoVideoAudioToggle.vue'
 import AitoStudioFrameAdjust from 'components/AitoStudioFrameAdjust.vue'
 import AitoMasterAudioTimeline from 'components/AitoMasterAudioTimeline.vue'
+import AitoMasterTimeline from 'components/AitoMasterTimeline.vue'
+import { masterClock } from 'src/services/aitoiaMasterTimeline'
 import AitoStudioToolRail from 'components/AitoStudioToolRail.vue'
 import AitoProjectScenesPanel from 'components/AitoProjectScenesPanel.vue'
 import AitoComponentPrompt from 'components/AitoComponentPrompt.vue'
@@ -362,8 +364,37 @@ const composerFullscreen = ref(false)
 const generationIndicator = ref(null)
 const promotionDismissed = ref(false)
 const masterOverviewOpen = ref(true)
+const masterAddOpen = ref(false)
+const masterSettings = ref(null)
+const projectScenesPanel = ref(null)
+const exportResult = ref(null)
+const narrationLength = ref(0)
+const masterTracks = computed(() => {
+  const tracks = scheduledMasterAudio(masterAudioTracks.value, timeline.value)
+  if (narration.value && narrationLength.value) tracks.unshift({
+    id: 'narration', title: 'Locução', position: 0, duration: Math.min(narrationLength.value, timeline.value.duration),
+  })
+  return tracks
+})
+watch(narration, () => { narrationLength.value = 0 })
+function chooseMasterAction(mode) {
+  masterAddOpen.value = false
+  if (mode === 'component') openComponents('Cenas')
+  else openMasterGeneration(mode)
+}
+function showMasterSettings() {
+  const settings = masterSettings.value
+  if (!settings) return
+  settings.open = true
+  settings.scrollIntoView({ block: 'start' })
+}
+watch(composerOpen, open => { if (open && tab.value === 'scenes') pause() })
+watch(tab, () => { masterAddOpen.value = false })
 const generateAudio = ref(true)
 watch(tab, value => { if (!['ai', 'code'].includes(value)) { composerFullscreen.value = false; composerOpen.value = false } })
+watch(composerFullscreen, full => {
+  if (full && tab.value === 'scenes' && playing.value) pause()
+})
 const releaseMonitor = createVideoReleaseMonitor()
 const studioHeader = ref(null)
 const workspace = ref(null)
@@ -372,8 +403,6 @@ const editorTabs = ref(null)
 const editorTabsHeight = ref(56)
 let headerObserver
 const draft = shallowRef(null)
-const dragItem = ref(null)
-const dragTarget = ref(null)
 const history = shallowRef([])
 const sourceFrames = shallowRef([])
 const insertionAfter = ref(null)
@@ -384,22 +413,29 @@ const progress = ref(0)
 const busy = ref('')
 const error = ref('')
 const { notify, screen } = useQuasar()
-const mobileSceneEditor = computed(() => screen.width <= 900)
-const sceneEditorOpen = ref(!mobileSceneEditor.value)
-watch([mobileSceneEditor, tab], () => { sceneEditorOpen.value = !mobileSceneEditor.value })
-watch(selectedScene, scene => { if (!scene) sceneEditorOpen.value = !mobileSceneEditor.value })
+const mobileSceneEditor = computed(() => screen.width <= 900 || (projectsOpen.value && screen.width < 1260))
+const sceneEditorOpen = ref(false)
+watch([mobileSceneEditor, tab], () => { sceneEditorOpen.value = false })
+watch(selectedScene, scene => { if (!scene) sceneEditorOpen.value = false })
 async function openSceneEditor() {
   if (!selectedScene.value) return
+  pause()
   sceneEditorOpen.value = true
   if (mobileSceneEditor.value) return
   await nextTick()
-  sceneEditor.value?.scrollIntoView({ block: 'center' })
+  masterPreview.value?.scrollIntoView({ block: 'nearest' })
   sceneEditor.value?.focus({ preventScroll: true })
 }
 watch(error, message => {
   if (message) notify({ type: 'negative', position: 'top', message, timeout: 6000, closeBtn: 'Fechar' })
 }, { flush: 'sync' })
 const notice = ref('')
+// Keep import / save feedback from shifting the playhead under the pointer.
+watch(notice, message => {
+  if (!message || tab.value !== 'scenes') return
+  notify({ message, position: 'top', timeout: 3000, actions: [{ icon: 'mdi-close', color: 'white', 'aria-label': 'Fechar' }] })
+  notice.value = ''
+})
 const options = shallowRef(null)
 const optionsLoading = ref(false)
 const optionsError = ref('')
@@ -407,7 +443,13 @@ const voice = ref('')
 const videoModel = ref('')
 const referenceModelId = ref('')
 const videoOption = ref('')
-const generationMode = ref('text')
+const separateGenerationModes = new Set(['remake', 'gallery', 'upscale', 'content-factory'])
+const selectedGenerationMode = ref('text')
+// Dedicated editors live in Explore. Keep their selection when visiting the master.
+const generationMode = computed({
+  get: () => tab.value === 'scenes' && separateGenerationModes.has(selectedGenerationMode.value) ? 'text' : selectedGenerationMode.value,
+  set: mode => { selectedGenerationMode.value = mode },
+})
 const modelGalleryOpen = ref(false)
 const modelGalleryGeneration = ref('')
 const modelGalleryScene = ref(null)
@@ -416,6 +458,17 @@ const reference = shallowRef(null)
 const referenceImages = shallowRef([])
 const transitionClips = shallowRef([null, null])
 const transitionLabels = ['1. Clipe de saída', '2. Clipe de entrada']
+const transitionProjectClips = computed(() => {
+  const clips = clipLibrary.value.filter(clip => clip.file?.type.startsWith('video/') &&
+    !clip.expired && (!clip.expiresAt || clip.expiresAt > Date.now()))
+  const clipIds = new Set(clips.map(clip => clip.id))
+  const components = projectComponents.value.flatMap(item => {
+    if (item.type !== 'Cenas' || clipIds.has(item.sourceClipId)) return []
+    const file = filesForComponent(item).find(file => file.type.startsWith('video/'))
+    return file ? [{ id: item.id, title: item.title, file }] : []
+  })
+  return [...clips, ...components]
+})
 const referenceAnalysis = ref('')
 const videoQuote = shallowRef(null)
 const sourceDurationIssue = shallowRef(null)
@@ -443,7 +496,8 @@ const studioTools = computed(() => [
   ...productionTools,
 ])
 const galleryGenerationTypes = generationModes.filter(mode => mode.id !== 'gallery')
-const activeTool = computed(() => tab.value === 'ai' ? generationMode.value : tab.value)
+const generationTab = computed(() => primaryTab.value === 'ai' || tab.value === 'scenes')
+const activeTool = computed(() => ['ai', 'scenes'].includes(tab.value) ? generationMode.value : tab.value)
 const gptVideoMode = computed(() => generationMode.value === 'gpt-video')
 const gptVideoPath = '/aitoia/video/studio/gpt-video'
 const gptVideoPrompt = ref('')
@@ -482,7 +536,7 @@ const galleryMode = computed(() => generationMode.value === 'gallery')
 const upscaleMode = computed(() => generationMode.value === 'upscale')
 const cartoonMode = computed(() => generationMode.value === 'cartoon')
 const factoryMode = computed(() => generationMode.value === 'content-factory')
-const composerVisible = computed(() => tab.value === 'ai' && !remakeMode.value && !galleryMode.value && !upscaleMode.value && !factoryMode.value)
+const composerVisible = computed(() => tab.value === 'scenes' || (tab.value === 'ai' && !separateGenerationModes.has(generationMode.value)))
 const auxiliaryComposerVisible = computed(() => primaryTab.value === 'ai' && !composerVisible.value && !(tab.value === 'ai' && remakeMode.value))
 const auxiliaryComposerActive = computed(() => auxiliaryComposerVisible.value && (!testerMode.value || composerOpen.value))
 const auxiliaryTarget = ref(null)
@@ -898,7 +952,7 @@ const { projects, records, activeId, loading: projectLoading, storageError, clou
   studio: 'video', accountId, access: wallet.access, busy, defaultName: defaultProjectName, snapshot: snapshotProject, restore: restoreProject,
   onPersisted: videoProjectLinks.save, onRemoved: videoProjectLinks.remove,
   watch: [title, projectColor, formatId, scenes, sceneId, narrationText, narration, masterAudioTracks, scriptPrompt, masterScript, sceneScripts, scriptTarget,
-    voiceReferenceId, prompt, generationMode, videoModel, referenceModelId, generateAudio,
+    voiceReferenceId, prompt, selectedGenerationMode, videoModel, referenceModelId, generateAudio,
     reference, referenceImages, transitionClips, sourceFrames, insertionAfter, referenceAnalysis, clipLibrary, generated, recording, componentRoles,
     trackedJobs, projectComponents, componentTypes, remakeDraft, storyboards, removedGeneratedIds, codeBackgroundFile, promptComponentIds, masterComponentIds,
     factoryTopic, factoryStyle, factoryReferenceId, factoryAudio, factoryRows, factorySent, ugcDraft,
@@ -1012,9 +1066,23 @@ function closeMobilePanel(panel) {
   if (compactViewport()) panel.value = false
 }
 function openGenerationComposer() {
-  if (primaryTab.value !== 'ai') chooseEditorTab('ai')
+  if (!generationTab.value) chooseEditorTab('ai')
+  if (!generationTab.value) return
+  if (tab.value === 'scenes') {
+    clearTimeout(menuAutoTimer)
+    projectScenesOpen.value = false
+    if (mobileSceneEditor.value) sceneEditorOpen.value = false
+  }
   composerOpen.value = true
   if (!compactViewport()) nextTick(() => (gptVideoMode.value ? gptVideoInput.value : clipPrompt.value)?.focus())
+}
+function openMasterGeneration(mode) {
+  if (!mayEdit.value || tab.value !== 'scenes' || !['text', 'transition'].includes(mode)) return
+  changeGenerationMode(mode)
+  scriptTarget.value = null
+  insertionAfter.value = null
+  composerFullscreen.value = false
+  openGenerationComposer()
 }
 function chooseProject(id) {
   closeMobilePanel(projectsOpen)
@@ -1040,7 +1108,7 @@ function chooseEditorTab(value, section) {
 function chooseTool(id) {
   if (productionTools.some(tool => tool.id === id)) { chooseEditorTab(id); return }
   changeGenerationMode(id)
-  chooseEditorTab('ai')
+  if (tab.value !== 'scenes' || separateGenerationModes.has(id)) chooseEditorTab('ai')
 }
 function selectEditorTab(value) {
   if (!tabs.some(item => item.id === value)) return
@@ -1052,7 +1120,7 @@ async function selectStudioTool(id) {
   if (!mayEdit.value || !studioTools.value.some(item => item.id === id)) return
   chooseTool(id)
   await nextTick()
-  if (activeTool.value !== id || primaryTab.value !== 'ai') return
+  if (activeTool.value !== id || !generationTab.value) return
   composerFullscreen.value = false
   composerOpen.value = true
 }
@@ -1060,16 +1128,15 @@ async function selectFullscreenStudioTool(id) {
   if (!mayEdit.value || id === activeTool.value || !studioTools.value.some(item => item.id === id)) return
   chooseTool(id)
   await nextTick()
-  if (activeTool.value !== id || primaryTab.value !== 'ai') return
+  if (activeTool.value !== id || !generationTab.value) return
   composerOpen.value = true
   composerFullscreen.value = true
 }
 async function openCreateVideo() {
   if (!mayEdit.value) return
-  if (primaryTab.value !== 'ai') chooseEditorTab('ai')
   openGenerationComposer()
   await nextTick()
-  if (primaryTab.value === 'ai') { composerOpen.value = true; composerFullscreen.value = true }
+  if (generationTab.value) { composerOpen.value = true; composerFullscreen.value = true }
 }
 function selectUgcCreator(item) {
   if (!ugcCreator(item?.id) || !mayEdit.value || busy.value) return
@@ -1104,7 +1171,7 @@ function openGenerationHistory() { if (signedIn.value) generationIndicator.value
 async function showMasterPreview() {
   if (!mayEdit.value) return
   previewMode.value = 'all'
-  chooseEditorTab('scenes')
+  selectEditorTab('scenes')
   await nextTick()
   masterPreview.value?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
@@ -1631,7 +1698,7 @@ async function useComponent(item, variation = false) {
   if (!variation) {
     addComposerComponent(item.id)
     componentOpen.value = false
-    chooseEditorTab('ai')
+    if (tab.value !== 'scenes') chooseEditorTab('ai')
     openGenerationComposer()
     return
   }
@@ -1640,7 +1707,6 @@ async function useComponent(item, variation = false) {
   referenceImages.value.forEach(image => URL.revokeObjectURL(image.url))
   referenceImages.value = []
   changeGenerationMode(componentVideo(item) ? 'edit' : 'text')
-  chooseEditorTab('ai')
   const sample = item.type === voiceComponentType ? item : voiceComponents.value.find(voice => voice.id === item.voiceId)
   voiceReferenceId.value = ''
   if (sample && textModels.value.some(model => model.id === 'seedance-2.5')) {
@@ -1873,7 +1939,7 @@ function paint(time, animate = false, target = canvas.value) {
     const source = displayedVideo
     source.onseeked = () => {
       source.onseeked = null
-      if (!playing.value && busy.value !== 'render' && displayedVideo === source) drawStudioFrame(target, studioFrame(timeline.value, playhead.value)?.scene)
+      if (!playing.value && busy.value !== 'render' && displayedVideo === source) drawStudioFrame(target, frame.scene)
     }
   }
 }
@@ -1995,9 +2061,14 @@ function seek(time) {
   playhead.value = Math.min(range.value.end, Math.max(range.value.start, Number(time) || 0))
   paint(Math.min(playhead.value, Math.max(range.value.start, range.value.end - .001)))
 }
+function scrubMaster(time) {
+  if (previewMode.value === 'scene' && (time < range.value.start || time >= range.value.end)) previewMode.value = 'all'
+  sceneId.value = studioFrame(timeline.value, time)?.scene.id || ''
+  seek(time)
+}
 function play() {
   if (playing.value) return pause()
-  if (!mayEdit.value) return
+  if (!mayEdit.value || busy.value === 'render' || !timeline.value.duration) return
   if (playhead.value >= range.value.end) seek(range.value.start)
   const start = performance.now() - playhead.value * 1000
   playing.value = true
@@ -2008,6 +2079,7 @@ function play() {
   const tick = now => {
     if (!playing.value) return
     playhead.value = Math.min((now - start) / 1000, range.value.end)
+    if (previewMode.value === 'all') sceneId.value = studioFrame(timeline.value, playhead.value)?.scene.id || ''
     paint(Math.min(playhead.value, Math.max(range.value.start, range.value.end - .001)), true)
     if (playhead.value >= range.value.end) pause()
     else videoFrame = requestAnimationFrame(tick)
@@ -2052,7 +2124,8 @@ function confirmUndo() {
   }, 'Desfazer').onDismiss(() => { undoPending = false })
 }
 function masterKeydown(event) {
-  if (tab.value !== 'scenes' || event.defaultPrevented || event.isComposing || event.repeat ||
+  if (tab.value !== 'scenes' || composerFullscreen.value || event.target.closest?.('.video-studio__composer') ||
+      event.defaultPrevented || event.isComposing || event.repeat ||
       !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'z') return
   const topDialog = [...document.querySelectorAll('.q-dialog')].at(-1)
   if ((topDialog && !topDialog.classList.contains('video-studio__scene-edit-modal')) || projectScenesOpen.value) return
@@ -2101,8 +2174,6 @@ function moveTo(id, target) {
   replaceScenes(list)
   selectScene(id)
 }
-function cancelDrag() { dragItem.value = null; dragTarget.value = null }
-function finishDrag(id) { moveTo(dragItem.value, id); cancelDrag() }
 function updateCut(field, input) {
   const scene = selectedScene.value
   if (!scene?.media?.isVideo) return
@@ -2139,9 +2210,20 @@ async function setSceneMedia(file, signal, id = sceneId.value) {
     cut: next.isVideo, duration: next.isVideo ? Math.min(next.element.duration, cutDuration(current)) : sceneSeconds(current.duration) }, id)
 }
 function attach(file) { if (file) run('media', signal => setSceneMedia(file, signal)) }
+async function addMasterComponent(item) {
+  if (!item.file || busy.value || !mayEdit.value) return
+  await run('media', async signal => {
+    await insertClip(item.file, signal, item)
+    if (!signal.aborted) componentOpen.value = false
+  })
+}
 function importClip(file) {
-  if (!file) return
-  run('media', signal => insertClip(file, signal))
+  if (!file || !mayEdit.value || busy.value) return
+  // Retain one reusable original, even if the import creates several cuts.
+  if (file.type.startsWith('video/') && clipLibrary.value.length < 200 && projectComponents.value.length < 200) {
+    return run('media', signal => storeImportedScene(file, signal, { kind: 'upload', title: componentTitleFromFilename(file.name) || 'Vídeo importado' }))
+  }
+  return run('media', signal => insertClip(file, signal))
 }
 function fileFrom(event, callback) { callback(event.target.files[0]); event.target.value = '' }
 function pasteMedia(event) {
@@ -2187,7 +2269,11 @@ async function renderVideo() {
   const mimeType = exportFormats.value.find(item => item.extension === exportFormat.value)?.mime
   await renderStudioEdit(edit, segment, { mimeType, narrationFile: narration.value?.file,
     additionalTracks: masterAudioTracks.value,
-    onRendered(result) { updateRecording(result, segment?.scene.fileStem); notice.value = 'Seu vídeo está pronto para baixar.' } })
+    onRendered(result) {
+      updateRecording(result, segment?.scene.fileStem)
+      notice.value = 'Seu vídeo está pronto para baixar.'
+      nextTick(() => exportResult.value?.scrollIntoView({ block: 'start' }))
+    } })
 }
 
 function downloadSelectedScene() {
@@ -3089,7 +3175,7 @@ function clearSourceFrames() {
 }
 function changeGenerationMode(mode) {
   mode = studioGenerationMode(mode)
-  if (mode === generationMode.value) return
+  if (mode === selectedGenerationMode.value) return
   clearSourceFrames()
   insertionAfter.value = null
   scriptTarget.value = null
@@ -3123,7 +3209,6 @@ async function buildContinuity() {
     referenceImages.value.forEach(item => URL.revokeObjectURL(item.url))
     referenceImages.value = []
     prompt.value = [from.heading, from.caption].filter(Boolean).join('. ')
-    tab.value = 'ai'
     const matching = modelOptions.value.find(item => item.format === format.value.label)
     if (matching) videoOption.value = matching.id
     openGenerationComposer()
@@ -3263,12 +3348,14 @@ function clearReference() {
   referenceAnalysis.value = ''
 }
 function setTransitionClip(index, file) {
-  if (!mayEdit.value) return
+  if (!mayEdit.value || busy.value) return
   error.value = ''
   try {
     const mp4 = file ? normalizeVideoReference(file) : null
     const old = transitionClips.value[index]
     const clip = mp4 ? { file: mp4, url: URL.createObjectURL(mp4) } : null
+    const component = index ? componentMedia.value.end : componentMedia.value.start
+    if (clip && component) setReferenceRole(component.componentId, 'context')
     if (old) URL.revokeObjectURL(old.url)
     transitionClips.value = transitionClips.value.map((item, position) => position === index ? clip : item)
   } catch (cause) { error.value = cause.message }
@@ -3301,7 +3388,7 @@ function useSceneReference() {
   chooseReference(file)
   if (reference.value?.file === file) {
     changeGenerationMode('edit')
-    tab.value = 'ai'
+    openGenerationComposer()
   }
 }
 async function analyzeReference() {
@@ -3666,6 +3753,9 @@ async function archiveProject() {
 function resetProject() {
   promptComponentIds.value = []; masterComponentIds.value = []; componentRoles.value = {}
   projectScenesOpen.value = false
+  masterAddOpen.value = false
+  sceneEditorOpen.value = false
+  previewMode.value = 'all'
   gptVideoPrompt.value = ''
   gptVideoFormat.value = 'mp4'
   gptVideoAspect.value = '16:9'
@@ -3748,7 +3838,7 @@ function snapshotProject() {
     gptVideo: { prompt: gptVideoPrompt.value, format: gptVideoFormat.value, aspectRatio: gptVideoAspect.value,
       seconds: gptVideoSeconds.value, attempt: gptVideoAttempt.value },
     scriptTarget: scriptTarget.value, voiceReferenceId: voiceReferenceId.value,
-    generationMode: generationMode.value, videoModel: videoModel.value, referenceModelId: referenceModelId.value, generateAudio: generateAudio.value,
+    generationMode: selectedGenerationMode.value, videoModel: videoModel.value, referenceModelId: referenceModelId.value, generateAudio: generateAudio.value,
     reference: reference.value?.file, referenceImages: referenceImages.value.map(item => item.file), referenceAnalysis: referenceAnalysis.value,
     codeBackground: codeBackgroundFile.value,
     transitionClips: transitionClips.value.map(clip => clip?.file || null), sourceFrames: sourceFrames.value.map(frame => frame.file),
@@ -3956,13 +4046,16 @@ function createForScene(keepScriptTarget = false) {
   if (remakeMode.value || galleryMode.value || upscaleMode.value || factoryMode.value) changeGenerationMode('text')
   if (keepScriptTarget !== true) scriptTarget.value = null
   if (!prompt.value.trim()) prompt.value = [selectedScene.value?.heading, selectedScene.value?.caption].filter(Boolean).join('. ')
-  chooseEditorTab('ai')
+  if (tab.value !== 'scenes') chooseEditorTab('ai')
   openGenerationComposer()
 }
 
 function pasteStudioMedia(event) {
   if (tab.value === 'ferramentas') return
   if (tab.value !== 'ai') return pasteMedia(event)
+  pasteGenerationReference(event)
+}
+function pasteGenerationReference(event) {
   if (generationMode.value === 'text' || remakeMode.value || storyboardMode.value || (transitionMode.value && !sourceFrames.value.length)) return
   const images = Array.from(event.clipboardData?.files || []).filter(item => item.type.startsWith('image/'))
   if (images.length) { event.preventDefault(); chooseReferenceImages(images) }
@@ -3974,7 +4067,7 @@ onMounted(async () => {
   mounted = true
   openUgcFromRoute()
   document.addEventListener('keydown', masterKeydown)
-  menuAutoTimer = setTimeout(() => { if (mounted && !composerFullscreen.value) projectsOpen.value = true }, 1500)
+  menuAutoTimer = setTimeout(() => { if (mounted && tab.value !== 'scenes' && !composerFullscreen.value) projectsOpen.value = true }, 1500)
   if (!signedIn.value) void loadOptions()
   window.addEventListener('online', refreshVideoProjectLinks)
   if (['login', 'register'].includes(route.query.auth) && !signedIn.value) showAuth(route.query.auth)
@@ -4058,7 +4151,7 @@ onBeforeUnmount(() => {
       </aside>
     </q-drawer>
     <q-page-container>
-    <main class="video-studio__main" @paste="pasteStudioMedia">
+    <main class="video-studio__main" :class="{ 'video-studio__main--master': tab === 'scenes' }" @paste="pasteStudioMedia">
       <div class="video-studio__intro">
         <div class="video-studio__project-heading">
           <div class="video-studio__project-name">
@@ -4076,7 +4169,7 @@ onBeforeUnmount(() => {
       <p v-if="videoInMaintenance && tab === 'ai' && !gptVideoMode" class="video-studio__notice" role="status">
         <q-icon name="mdi-information-outline" size="20px" /> A geração de vídeo com IA está em manutenção. Você pode continuar na aba Vídeo por código.
       </p>
-      <p v-if="!signedIn && !testerMode && !promotionDismissed" class="video-studio__notice"><q-icon name="mdi-gift-outline" size="20px" /> Ganhe 25.000 AitoTokens com Google e mais 25.000 na primeira recarga confirmada. <q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="video-studio__notice-close" @click="promotionDismissed = true" /></p>
+      <p v-if="tab !== 'scenes' && !signedIn && !testerMode && !promotionDismissed" class="video-studio__notice"><q-icon name="mdi-gift-outline" size="20px" /> Ganhe 25.000 AitoTokens com Google e mais 25.000 na primeira recarga confirmada. <q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="video-studio__notice-close" @click="promotionDismissed = true" /></p>
       <p v-if="blockedExit" role="status" class="video-studio__notice"><q-icon name="mdi-progress-clock" size="20px" /> Aguarde a conclusão do trabalho antes de sair do estúdio.<q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="video-studio__notice-close" @click="blockedExit = false" /></p>
       <p v-else-if="notice" role="status" class="video-studio__notice"><q-icon name="mdi-check-circle-outline" size="20px" /> <span>{{ notice }}</span><q-btn flat round dense icon="mdi-close" aria-label="Fechar aviso" class="video-studio__notice-close" @click="notice = ''" /></p>
 
@@ -4125,35 +4218,29 @@ onBeforeUnmount(() => {
         </AitoStudioTools>
 
         <section v-if="tab === 'scenes'" class="video-studio__master-overview" aria-label="Montagem do Vídeo Master">
-          <header><button type="button" class="video-studio__master-collapse" :aria-expanded="masterOverviewOpen" aria-controls="video-master-overview-content" @click="masterOverviewOpen = !masterOverviewOpen"><q-icon name="mdi-filmstrip" size="23px" /><h2>Vídeo Master</h2><span>{{ scenes.length }} {{ scenes.length === 1 ? 'cena' : 'cenas' }} · {{ durationLabel(timeline.duration) }}</span><q-icon :name="masterOverviewOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="24px" class="video-studio__master-chevron" /></button></header>
-          <div v-show="masterOverviewOpen" id="video-master-overview-content" class="video-studio__master-content">
-            <div v-grab-scroll class="video-studio__actions video-studio__master-actions" role="toolbar" aria-label="Ações do Vídeo Master">
-              <input ref="importInput" type="file" accept="video/*" hidden @change="fileFrom($event, importClip)" />
-              <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="openInventory"><q-icon name="mdi-folder-multiple-outline" size="18px" /> Adicionar do projeto</button>
-              <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="importInput?.click()"><q-icon name="mdi-upload-outline" size="18px" /> Importar vídeo</button>
-              <button class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="createForScene"><q-icon name="mdi-creation-outline" size="18px" /> Gerar cena</button>
-              <button class="video-studio__primary" type="button" :disabled="!canRecord || !mayEdit || Boolean(busy) || !timeline.duration" @click="exportMaster"><q-icon name="mdi-movie-open-outline" size="18px" /> {{ busy === 'render' ? 'Exportando…' : 'Exportar vídeo final' }}</button>
-              <button class="video-studio__icon" type="button" aria-label="Desfazer edição" aria-keyshortcuts="Control+Z Meta+Z" :disabled="!mayEdit || Boolean(busy) || !history.length" @click="confirmUndo"><q-icon name="mdi-undo" size="20px" /><q-tooltip>Desfazer edição</q-tooltip></button>
-            </div>
-          <div v-if="scenes.length" class="video-studio__scenes" role="group" aria-label="Cenas" @dragover.prevent @drop.prevent="dragItem ? cancelDrag() : importClip($event.dataTransfer.files[0])">
-            <template v-for="({ scene, start, end }, index) in timeline.segments" :key="scene.id">
-            <button type="button" :aria-pressed="sceneId === scene.id" :disabled="!mayEdit"
-              :draggable="mayEdit" :class="{ 'video-studio__scene-drop': dragTarget === scene.id && dragItem !== scene.id }"
-              @dragstart="dragItem = scene.id; $event.dataTransfer.setData('text/plain', scene.id)" @dragend="cancelDrag"
-              @dragover.prevent="dragTarget = scene.id" @drop="dragItem && finishDrag(scene.id)" @click="selectScene(scene.id)">
-              <span class="video-studio__scene-thumb"><img v-if="scene.media?.poster || (scene.media && !scene.media.isVideo)" :src="scene.media.poster || scene.media.url" alt="" loading="lazy" /><q-icon v-else :name="scene.media ? 'mdi-filmstrip' : 'mdi-image-outline'" size="20px" /></span>
-              <span class="video-studio__scene-label"><strong>{{ scene.heading || (scene.kind === 'transition' ? 'Transição' : `Cena ${index + 1}`) }}</strong><small>{{ durationLabel(start) }} · {{ (end - start).toFixed(1) }} s</small><small v-if="scene.attribution">GIPHY · {{ scene.attribution.creator }}</small><small v-if="unavailableScene(scene)">Mídia indisponível</small></span>
+          <button type="button" class="master-bar__toggle" :aria-expanded="masterOverviewOpen" aria-controls="video-master-overview-content"
+            aria-label="Ferramentas de montagem" @click="masterOverviewOpen = !masterOverviewOpen">
+            <q-icon name="mdi-filmstrip" /><span>{{ scenes.length }} {{ scenes.length === 1 ? 'cena' : 'cenas' }}</span>
+            <q-icon :name="masterOverviewOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="16px" />
+          </button>
+          <input ref="importInput" type="file" accept="video/*,image/png,image/jpeg,image/webp,image/avif,image/gif" hidden @change="fileFrom($event, importClip)" />
+          <div v-show="masterOverviewOpen" id="video-master-overview-content" class="master-bar__buttons" role="group" aria-label="Mídia e componentes">
+            <button type="button" :disabled="!mayEdit || Boolean(busy)" @click="pause(); openComponents('Cenas')" aria-label="Componentes de cena">
+              <q-icon name="mdi-folder-multiple-outline" /><span>Componentes</span><q-tooltip>Adicionar cena do projeto</q-tooltip>
             </button>
-            <span v-if="index < scenes.length - 1" class="video-studio__transition-slot">
-              <button type="button" class="video-studio__transition-add" :aria-label="`Adicionar transição entre cenas ${index + 1} e ${index + 2}`"
-                :disabled="!mayEdit || Boolean(busy) || transitionInQueue(scene.id, scenes[index + 1]?.id) || scenes.length >= maxStudioScenes || !transitionReady(scene, scenes[index + 1])"
-                @click="openTimelineTransition(index)"><q-icon name="mdi-plus" size="18px" /></button>
-              <q-tooltip>{{ transitionReady(scene, scenes[index + 1]) ? (scenes.length >= maxStudioScenes ? 'Libere espaço no vídeo master' : 'Gerar transição com IA') : 'Adicione mídia nas duas cenas' }}</q-tooltip>
-            </span>
-            </template>
+            <button type="button" :disabled="!mayEdit || Boolean(busy)" @click="importInput?.click()" aria-label="Importar vídeo ou imagem">
+              <q-icon name="mdi-upload-outline" /><span>Importar</span><q-tooltip>Importar vídeo ou imagem</q-tooltip>
+            </button>
+            <button type="button" @click="pause(); projectScenesOpen = true" aria-label="Cenas do projeto">
+              <q-icon name="mdi-movie-open-play-outline" /><span>Cenas do projeto</span><q-tooltip>Cenas do projeto ({{ clipLibrary.length }})</q-tooltip>
+            </button>
           </div>
-          <p v-else class="video-studio__hint">Adicione a primeira cena para começar a montagem.</p>
-          </div>
+          <button type="button" aria-label="Composição, áudio e exportação" @click="showMasterSettings">
+            <q-icon name="mdi-tune-variant" /><span>{{ previewFormat.label }}</span><q-tooltip>Composição, áudio e exportação</q-tooltip>
+          </button>
+          <button class="master-bar__export" type="button" :disabled="!canRecord || !mayEdit || Boolean(busy) || !timeline.duration" @click="exportMaster">
+            <q-icon name="mdi-export-variant" /> {{ busy === 'render' ? 'Exportando…' : 'Exportar' }}
+          </button>
         </section>
 
         <Teleport :to="auxiliaryTarget || 'body'" :disabled="!auxiliaryComposerActive || !auxiliaryTarget" v-if="tab === 'ai' && galleryMode">
@@ -4429,35 +4516,88 @@ onBeforeUnmount(() => {
             :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy)" @login="showAuth('login')"
             @create="toolCreateComponent" @open="openComponents" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="useVoiceLibraryItem" @download="downloadComponent" />
         </section>
-        <section v-else-if="tab === 'scenes'" ref="masterPreview" class="video-studio__panel video-studio__preview" aria-labelledby="video-studio-preview">
-          <header><h2 id="video-studio-preview"><q-icon name="mdi-filmstrip" size="20px" /> Preview do Vídeo Master</h2><span>{{ previewFormat.label }} · {{ durationLabel(range.end - range.start) }}</span></header>
-          <div class="video-studio__screen" :class="{ 'video-studio__screen--empty': tab === 'scenes' && !scenes.some(scene => scene.media || scene.missingMedia || scene.heading?.trim() || scene.caption?.trim()) }"><canvas ref="canvas" :width="previewFormat.width" :height="previewFormat.height" aria-label="Prévia da composição do vídeo" /></div>
-          <div class="video-studio__actions" role="group" aria-label="Reproduzir">
-            <button type="button" class="video-studio__secondary" :aria-pressed="previewMode === 'all'" @click="previewMode = 'all'">Vídeo master</button>
-            <button type="button" class="video-studio__secondary" :disabled="!selectedScene" :aria-pressed="previewMode === 'scene'" @click="previewMode = 'scene'">Cena selecionada</button>
+        <section v-else-if="tab === 'scenes'" ref="masterPreview" class="master-preview" aria-label="Prévia do Vídeo Master">
+          <div class="master-cut">
+            <div class="master-stage" @dragover.prevent @drop.prevent="importClip($event.dataTransfer.files[0])">
+              <canvas v-show="timeline.duration" ref="canvas" :width="previewFormat.width" :height="previewFormat.height"
+                aria-label="Prévia da composição do vídeo" @click="play" />
+              <div v-if="!timeline.duration" class="master-stage__empty">
+                <span class="master-stage__mark"><q-icon name="mdi-movie-open-plus-outline" size="30px" /></span>
+                <h2>Monte seu vídeo</h2>
+                <p>Use uma cena do projeto, arraste um arquivo ou crie com IA.</p>
+                <div>
+                  <button type="button" :disabled="!mayEdit" @click="openComponents('Cenas')"><q-icon name="mdi-folder-multiple-outline" /> Usar componente</button>
+                  <button type="button" :disabled="!mayEdit" @click="openMasterGeneration('text')"><q-icon name="mdi-creation" /> Gerar cena</button>
+                </div>
+              </div>
+            </div>
+            <AitoMasterTimeline :key="activeId" :timeline="timeline" :tracks="masterTracks" :playhead="playhead" :playing="playing"
+              :selected-id="sceneId" :unavailable="unavailableScene" :disabled="!mayEdit || busy === 'render'"
+              @seek="scrubMaster" @pause="pause" @move="moveTo" @import="importClip" @audio="showMasterSettings" @add="pause(); masterAddOpen = true">
+              <template #transport>
+                <button type="button" class="master-play" :aria-label="playing ? 'Pausar prévia' : 'Reproduzir prévia'"
+                  :disabled="!playing && (!mayEdit || !timeline.duration || busy === 'render')" @click="play">
+                  <q-icon :name="playing ? 'mdi-pause' : 'mdi-play'" size="23px" />
+                </button>
+                <span class="master-time">{{ masterClock(playhead - range.start, 2) }} <span>/ {{ masterClock(range.end - range.start, 2) }}</span></span>
+                <button type="button" class="master-mode" :aria-pressed="previewMode === 'scene'" :disabled="!selectedScene || busy === 'render'"
+                  :aria-label="previewMode === 'all' ? 'Reproduzir apenas cena selecionada' : 'Reproduzir vídeo completo'"
+                  @click="previewMode = previewMode === 'scene' ? 'all' : 'scene'">
+                  <q-icon :name="previewMode === 'all' ? 'mdi-filmstrip' : 'mdi-movie-open-outline'" size="17px" />
+                  <span>{{ previewMode === 'all' ? 'Vídeo completo' : 'Só esta cena' }}</span>
+                </button>
+              </template>
+              <template #transition="{ scene, index }">
+                <button type="button" class="master-join" :aria-label="`Adicionar transição entre cenas ${index + 1} e ${index + 2}`"
+                  :disabled="!mayEdit || Boolean(busy) || transitionInQueue(scene.id, scenes[index + 1]?.id) || scenes.length >= maxStudioScenes || !transitionReady(scene, scenes[index + 1])"
+                  @click="pause(); openTimelineTransition(index)">
+                  <q-icon name="mdi-transition" size="17px" />
+                  <q-tooltip>{{ transitionReady(scene, scenes[index + 1]) ? (scenes.length >= maxStudioScenes ? 'Libere espaço no vídeo master' : 'Gerar transição com IA') : 'Adicione mídia nas duas cenas' }}</q-tooltip>
+                </button>
+              </template>
+              <div v-grab-scroll class="master-edits" role="group" aria-label="Editar montagem">
+                <button type="button" :disabled="!mayEdit || Boolean(busy) || !history.length" aria-keyshortcuts="Control+Z Meta+Z" @click="confirmUndo">
+                  <q-icon name="mdi-undo" />Desfazer
+                </button>
+                <template v-if="selectedScene">
+                  <button type="button" :disabled="!mayEdit || Boolean(busy)" :aria-pressed="sceneEditorOpen" @click="openSceneEditor"><q-icon name="mdi-movie-edit-outline" />Editar cena</button>
+                  <button type="button" :disabled="!mayEdit || !maySplit || Boolean(busy)" @click="splitAtPlayhead"><q-icon name="mdi-content-cut" />Dividir</button>
+                </template>
+                <button type="button" @click="showMasterSettings"><q-icon name="mdi-waveform" />Áudio</button>
+                <button type="button" :disabled="!mayEdit || Boolean(busy)" @click="pause(); projectScenesPanel?.openTools()"><q-icon name="mdi-crop" />Ajustar MP4</button>
+                <template v-if="selectedScene">
+                  <button type="button" :disabled="!mayEdit || Boolean(busy) || scenes.length >= maxStudioScenes" @click="duplicateScene"><q-icon name="mdi-content-copy" />Duplicar</button>
+                  <button type="button" :disabled="!mayEdit || Boolean(busy) || scenes[0].id === sceneId" @click="moveScene(-1)"><q-icon name="mdi-arrow-left" />Mover antes</button>
+                  <button type="button" :disabled="!mayEdit || Boolean(busy) || scenes.at(-1).id === sceneId" @click="moveScene(1)"><q-icon name="mdi-arrow-right" />Mover depois</button>
+                  <button type="button" :disabled="!mayEdit || Boolean(busy)" @click="pause(); deleteScene()"><q-icon name="mdi-delete-outline" />Remover</button>
+                </template>
+                <button type="button" :disabled="!mayEdit || Boolean(busy)" @click="pause(); openInventory()"><q-icon name="mdi-folder-open-outline" />Outros projetos</button>
+              </div>
+            </AitoMasterTimeline>
           </div>
-          <div class="video-studio__transport"><button class="video-studio__icon" type="button" :disabled="!mayEdit || !timeline.duration" :aria-label="playing ? 'Pausar prévia' : 'Reproduzir prévia'" @click="play"><q-icon :name="playing ? 'mdi-pause' : 'mdi-play'" size="23px" /></button><input aria-label="Posição da prévia em segundos" type="range" :min="range.start" :max="range.end" step="0.1" :value="playhead" :disabled="!mayEdit || !timeline.duration" @input="seek($event.target.value)" /><span>{{ durationLabel(playhead - range.start) }} / {{ durationLabel(range.end - range.start) }}</span></div>
-          <details class="video-studio__composition"><summary>Composição, áudio e exportação</summary>
+          <details ref="masterSettings" class="video-studio__composition"><summary>Composição, áudio e exportação</summary>
           <div class="video-studio__fields video-studio__fields--equal">
             <label>Formato Composição Vídeo Master<select v-model="formatId" :disabled="!mayEdit"><option v-for="item in videoFormats" :key="item.id" :value="item.id">{{ item.title }} {{ item.label }}</option></select></label>
             <label>Formato Composição Cena<select :value="selectedScene?.formatId || ''" :disabled="!mayEdit || !selectedScene" @change="editScene({ formatId: $event.target.value || null })"><option value="">Herdar do Vídeo Master</option><option v-for="item in videoFormats" :key="item.id" :value="item.id">{{ item.title }} {{ item.label }}</option></select></label>
           </div>
           <template v-if="tab === 'scenes'">
             <input ref="masterAudioInput" type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac,.flac" hidden @change="fileFrom($event, addMasterAudio)" />
-            <AitoMasterAudioTimeline :timeline="timeline" :tracks="masterAudioTracks" :selected-id="sceneId" :playhead="playhead" :disabled="!mayEdit || Boolean(busy)" @add="chooseMasterAudio" @update="updateMasterAudio" @remove="removeMasterAudio" @seek="seek" />
+            <AitoMasterAudioTimeline :timeline="timeline" :tracks="masterAudioTracks" :selected-id="sceneId" :playhead="playhead" :disabled="!mayEdit || Boolean(busy)" @add="chooseMasterAudio" @update="updateMasterAudio" @remove="removeMasterAudio" @seek="scrubMaster" />
           </template>
-          <audio v-if="narration" v-show="false" ref="audio" :src="narration.url" preload="metadata" aria-hidden="true" />
+          <audio v-if="narration" v-show="false" ref="audio" :src="narration.url" preload="metadata" aria-hidden="true" @loadedmetadata="narrationLength = $event.target.duration" />
           <div v-if="canRecord" class="video-studio__fields video-studio__fields--equal">
             <label>Exportar<select v-model="exportScope" :disabled="Boolean(busy)"><option value="all">Vídeo master</option><option value="scene">Cena selecionada</option></select></label>
             <label>Arquivo<select v-model="exportFormat" :disabled="!mayEdit"><option v-for="item in exportFormats" :key="item.extension" :value="item.extension">{{ item.label }}</option></select></label>
             <label>Qualidade<select v-model="resolution" :disabled="Boolean(busy)"><option value="medium">Resolução média</option><option value="high">Resolução alta</option></select><small>{{ exportSize.width }} × {{ exportSize.height }} px</small></label>
           </div>
-          </details>
           <div class="video-studio__actions">
             <button class="video-studio__primary" type="button" :disabled="!canRecord || !mayEdit || Boolean(busy) || !timeline.duration" @click="renderVideo"><q-icon name="mdi-movie-open-outline" size="19px" /> {{ busy === 'render' ? 'Exportando…' : exportScope === 'scene' ? 'Exportar cena selecionada' : 'Exportar vídeo final' }}</button>
+            <button v-if="subtitles" class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="downloadSubtitles"><q-icon name="mdi-subtitles-outline" size="19px" /> Legendas SRT</button>
+          </div>
+          </details>
+          <div v-if="busy === 'render' || recording" ref="exportResult" class="video-studio__actions master-result">
             <button v-if="busy === 'render'" class="video-studio__secondary" type="button" @click="activeOperation?.abort()">Cancelar</button>
             <button v-if="recording" type="button" class="video-studio__secondary" @click="saveDeviceMedia(recording.blob, recording.filename, 'Vídeo Master')"><q-icon name="mdi-download-outline" size="19px" /> Baixar vídeo</button>
-            <button v-if="subtitles" class="video-studio__secondary" type="button" :disabled="!mayEdit" @click="downloadSubtitles"><q-icon name="mdi-subtitles-outline" size="19px" /> Legendas SRT</button>
           </div>
           <q-linear-progress v-if="busy === 'render'" rounded :value="progress" :color="isDark ? 'grey-4' : 'teal-8'" aria-label="Progresso de exportação" />
           <p v-else-if="!canRecord" class="video-studio__hint">A exportação de vídeo depende do suporte do navegador.</p>
@@ -4498,7 +4638,7 @@ onBeforeUnmount(() => {
       :title="gptVideoMode ? 'GPT Video' : ugcMode ? 'UGC Creator' : transitionMode ? 'Gerar transição' : 'Gerar cena'" :subtitle="selectedModelName"
       :icon="gptVideoMode ? 'mdi-code-tags' : ugcMode ? 'mdi-account-voice' : transitionMode ? 'mdi-transition' : 'mdi-movie-open-plus-outline'"
       :tools="studioTools" :active-tool="activeTool" :tools-disabled="!mayEdit" @select-tool="selectStudioTool"
-      @paste="pasteStudioMedia">
+      @paste="pasteGenerationReference">
       <template #components>
         <AitoStudioComponentMenu v-model="componentTypeName" :types="menuComponentTypes" :icons="componentIcons" :dark="isDark"
           :disabled="!mayEdit" @open="openComponents" @add="addComponentType" />
@@ -4599,6 +4739,28 @@ onBeforeUnmount(() => {
       </template>
       <AitoComponentPrompt v-else ref="clipPrompt" v-model="prompt" :component-ids="promptComponentIds" :components="projectComponents" rows="3" maxlength="20000" long-prompt-attachment
         :label="transitionMode ? 'Como a transição deve acontecer?' : 'Descrição da cena'" :placeholder="transitionMode ? 'Descreva como conectar as cenas…' : 'Descreva o cenário, o movimento, o estilo e as falas…'" :disabled="!mayEdit || Boolean(busy)" @update:component-ids="updateComposerMentions" />
+      <div v-if="transitionMode && !sourceFrames.length" class="video-studio__reference">
+        <h3>Clipes de origem</h3>
+        <div class="video-studio__transition">
+          <div v-for="(label, index) in transitionLabels" :key="label" class="video-studio__transition-clip">
+            <label class="video-studio__drop" @dragover.prevent @drop.prevent="setTransitionClip(index, $event.dataTransfer.files[0])">
+              <q-icon name="mdi-file-video-outline" size="22px" />
+              <span><strong>{{ label }}</strong><small>{{ (index ? endReference : startReference)?.file.name || 'Anexe um vídeo ou escolha um componente como quadro' }}</small></span>
+              <input class="video-studio__transition-input" type="file" :accept="videoReferenceAccept" :aria-label="label"
+                :disabled="!mayEdit || Boolean(busy)" @change="fileFrom($event, file => { if (file) setTransitionClip(index, file) })" />
+            </label>
+            <q-select v-if="transitionProjectClips.length" dense outlined :dark="isDark" :disable="!mayEdit || Boolean(busy)"
+              label="Escolher cena do projeto" :aria-label="`Escolher cena do projeto para ${label}`"
+              :options="transitionProjectClips" option-value="id" option-label="title"
+              :model-value="transitionProjectClips.find(clip => clip.file === (index ? endReference : startReference)?.file) || null"
+              @update:model-value="setTransitionClip(index, $event.file)" />
+            <template v-if="transitionClips[index] && !(index ? componentMedia.end : componentMedia.start)">
+              <video class="video-studio__reference-preview" :src="transitionClips[index].url" controls playsinline preload="metadata" :aria-label="label" />
+              <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" :aria-label="'Remover ' + label" @click="setTransitionClip(index, null)">Remover</button>
+            </template>
+          </div>
+        </div>
+      </div>
       <div v-if="selectedReferenceVariant && !maxImageReferences" class="video-studio__actions">
         <button class="video-studio__secondary" type="button" :disabled="!mayEdit || Boolean(busy)" @click="selectReferenceVariant"><q-icon name="mdi-image-multiple-outline" size="18px" /> Usar referências neste modelo</button>
       </div>
@@ -4633,24 +4795,7 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="referenceImages.length > maxImageReferences" class="video-studio__hint">Remova quadros intermediários para usar este modelo.</p>
       </div>
-      <div v-else-if="transitionMode" class="video-studio__reference">
-        <h3>Clipes de origem</h3>
-        <div class="video-studio__transition">
-          <div v-for="(label, index) in transitionLabels" :key="label" class="video-studio__transition-clip">
-            <label class="video-studio__drop" @dragover.prevent @drop.prevent="setTransitionClip(index, $event.dataTransfer.files[0])">
-              <q-icon name="mdi-file-video-outline" size="22px" />
-              <span><strong>{{ label }}</strong><small>{{ (index ? endReference : startReference)?.file.name || 'Anexe um vídeo ou escolha um componente como quadro' }}</small></span>
-              <input class="video-studio__transition-input" type="file" :accept="videoReferenceAccept" :aria-label="label"
-                :disabled="!mayEdit" @change="fileFrom($event, file => { if (file) setTransitionClip(index, file) })" />
-            </label>
-            <template v-if="transitionClips[index] && !(index ? componentMedia.end : componentMedia.start)">
-              <video class="video-studio__reference-preview" :src="transitionClips[index].url" controls playsinline preload="metadata" :aria-label="label" />
-              <button class="video-studio__secondary" type="button" :disabled="!mayEdit" :aria-label="'Remover ' + label" @click="setTransitionClip(index, null)">Remover</button>
-            </template>
-          </div>
-        </div>
-      </div>
-      <div v-else-if="generationMode !== 'text' && !continuationMode && (ugcMode || referenceCapabilities.base || maxImageReferences || videoBase || referenceImages.length)" class="video-studio__reference">
+      <div v-else-if="generationMode !== 'text' && !needsFrames && (ugcMode || referenceCapabilities.base || maxImageReferences || videoBase || referenceImages.length)" class="video-studio__reference">
         <h3>{{ cartoonMode || ugcMode ? 'Referências opcionais' : 'Referências' }}</h3>
         <input ref="referenceInput" type="file" :accept="videoReferenceAccept" hidden @change="fileFrom($event, chooseReference)" />
         <button v-if="supportsVideoReference || ugcMode || referenceCapabilities.base" class="video-studio__drop" type="button" :disabled="!mayEdit || Boolean(componentMedia.base)" @dragover.prevent @drop.prevent="!componentMedia.base && chooseReference($event.dataTransfer.files[0])" @click="referenceInput?.click()"><q-icon name="mdi-file-video-outline" size="24px" /><span><strong>{{ videoBase?.file.name || 'Anexar vídeo-base' }}</strong><small>{{ referenceModel?.sourceDuration ? `Vídeo de ${referenceModel.sourceSecondsMin ?? 4} a ${Math.min(referenceModel.sourceSecondsMax ?? maxClipSeconds, maxClipSeconds)} segundos, até 60 MB` : 'MP4, MOV, WebM e formatos comuns · até 60 MB' }}</small></span></button>
@@ -4729,8 +4874,32 @@ onBeforeUnmount(() => {
     </AitoStudioGenerationFooter>
     <input ref="savedReelInput" type="file" hidden accept="video/mp4,.mp4" @change="selectSavedReel">
     <AitoDeviceMediaDownload ref="deviceDownload" :prepare-video="prepareDownloadVideo" />
-    <AitoProjectScenesPanel :show-launcher="tab === 'scenes'" :can-edit-scene="Boolean(selectedScene)" v-model="projectScenesOpen" :clips="clipLibrary" :disabled="!mayEdit || Boolean(busy)" :signed-in="signedIn"
-      @edit-scene="openSceneEditor"
+    <q-dialog v-model="masterAddOpen" aria-labelledby="master-add-title">
+      <q-card class="aito-ai-theme master-add">
+        <q-card-section class="row items-center justify-between">
+          <h2 id="master-add-title">Adicionar à montagem</h2>
+          <q-btn v-close-popup flat round dense icon="mdi-close" aria-label="Fechar" />
+        </q-card-section>
+        <q-list>
+          <q-item clickable :disable="!mayEdit" @click="chooseMasterAction('component')">
+            <q-item-section avatar><q-icon name="mdi-folder-multiple-outline" /></q-item-section>
+            <q-item-section><q-item-label>Adicionar cena</q-item-label><q-item-label caption>Escolha ou crie um componente em Cenas.</q-item-label></q-item-section>
+            <q-item-section side><q-icon name="mdi-chevron-right" /></q-item-section>
+          </q-item>
+          <q-item clickable :disable="!mayEdit" @click="chooseMasterAction('text')">
+            <q-item-section avatar><q-icon name="mdi-creation" /></q-item-section>
+            <q-item-section><q-item-label>Gerar cena</q-item-label><q-item-label caption>Descreva a cena e use @ para mencionar componentes.</q-item-label></q-item-section>
+            <q-item-section side><q-icon name="mdi-chevron-right" /></q-item-section>
+          </q-item>
+          <q-item clickable :disable="!mayEdit" @click="chooseMasterAction('transition')">
+            <q-item-section avatar><q-icon name="mdi-transition" /></q-item-section>
+            <q-item-section><q-item-label>Gerar transição</q-item-label><q-item-label caption>Conecte dois vídeos com IA.</q-item-label></q-item-section>
+            <q-item-section side><q-icon name="mdi-chevron-right" /></q-item-section>
+          </q-item>
+        </q-list>
+      </q-card>
+    </q-dialog>
+    <AitoProjectScenesPanel ref="projectScenesPanel" v-model="projectScenesOpen" :clips="clipLibrary" :disabled="!mayEdit || Boolean(busy)" :signed-in="signedIn"
       @cut-mp4="signedIn ? cutSourcesOpen = true : showAuth('login')"
       @adjust-mp4="signedIn ? cropSourcesOpen = true : showAuth('login')"
       @select="selectGenerated" @rename="renameProjectClip" @recover="recoverProjectClip"
@@ -4981,7 +5150,11 @@ onBeforeUnmount(() => {
               <video v-if="componentVideo(item)" :src="componentPosters.get(item.file)" :poster="item.poster" class="video-studio__component-thumb" muted playsinline preload="metadata" :aria-label="item.title" />
               <img v-else-if="item.file?.type.startsWith('image/') && componentPosters.has(item.file)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" alt="" loading="lazy" /><q-icon v-else :name="item.file?.type.startsWith('audio/') ? 'mdi-waveform' : 'mdi-image-text'" size="23px" />
               <span><strong>{{ item.title }}</strong><small>{{ filesForComponent(item).length }} anexo(s)</small><small>{{ item.type === libraryReferenceType && item.prompt?.length > 120 ? item.prompt.slice(0, 120) + '…' : item.prompt }}</small><small v-if="item.voiceId">{{ voiceComponents.find(voice => voice.id === item.voiceId)?.title }}</small></span>
-              <button type="button" class="video-studio__secondary" @click="useComponent(item)">{{ remakeMode && isRemakeReference(item) ? 'Usar em Refazer vídeos' : 'Usar' }}</button>
+              <button v-if="tab === 'scenes' && item.type === 'Cenas' && (componentVideo(item) || item.file?.type.startsWith('image/'))" type="button"
+                class="video-studio__primary" :disabled="!mayEdit || Boolean(busy) || scenes.length >= maxStudioScenes" @click="addMasterComponent(item)">
+                <q-icon name="mdi-playlist-plus" size="18px" /> Adicionar à montagem
+              </button>
+              <button type="button" class="video-studio__secondary" @click="useComponent(item)">{{ remakeMode && isRemakeReference(item) ? 'Usar em Refazer vídeos' : tab === 'scenes' && item.type === 'Cenas' ? 'Usar no prompt' : 'Usar' }}</button>
               <button v-if="item.type !== soundComponentType" type="button" class="video-studio__secondary" @click="useComponent(item, true)">Gerar variação</button>
               <button type="button" class="video-studio__icon" :aria-label="`Editar ${item.title}`" @click="editComponent(item)"><q-icon name="mdi-pencil-outline" /></button>
               <button v-if="['Cenas', soundComponentType].includes(item.type) && item.file" type="button" class="video-studio__icon" :aria-label="`Baixar ${item.title}`"
@@ -5202,15 +5375,77 @@ onBeforeUnmount(() => {
 .video-studio textarea { min-height: 60px; resize: vertical; }
 .video-studio input::placeholder, .video-studio textarea::placeholder { color: var(--aito-ai-muted); opacity: .75; }
 .video-studio__main { padding-bottom: 80px; }
-.video-studio__master-overview { grid-column: 1 / -1; grid-row: 2; position: sticky; top: calc(var(--video-header-height) + var(--video-tabs-height, 56px) + 10px); z-index: 10; display: grid; gap: 12px; max-height: min(42dvh, 360px); overflow: auto; padding: 18px; border: 1px solid var(--aito-ai-purple); border-radius: 16px; background: color-mix(in srgb, var(--aito-ai-panel) 88%, var(--aito-ai-purple) 12%); box-shadow: 0 5px 18px var(--aito-ai-shadow); }
-.video-studio__master-collapse { display: flex; width: 100%; align-items: center; flex-wrap: wrap; gap: 12px; border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; text-align: left; font: inherit; }
-.video-studio__master-collapse > span { color: var(--aito-ai-muted); font-size: .82rem; }
-.video-studio__master-chevron { margin-left: auto; }
-.video-studio__master-content { display: grid; gap: 12px; min-width: 0; }
-.video-studio__master-actions { display:flex !important; flex-wrap:nowrap !important; overflow:auto hidden; min-width:0; max-width:100%; padding:3px 2px 7px; cursor:grab; touch-action:pan-x; scrollbar-width:thin; }
-.video-studio__master-actions > button { flex:0 0 auto; white-space:nowrap; }
-.video-studio__master-actions.is-grabbing { cursor:grabbing; user-select:none; }
+:global(html:has(.video-studio__main--master) .aito-install-button--video) { display:none; }
+.video-studio__main--master { padding-top:8px !important; container: master / inline-size; }
+.video-studio__main--master .video-studio__intro { margin-bottom:6px !important; }
+.video-studio__main--master .video-studio__intro h1 { font-size:clamp(1.15rem, 2vw, 1.75rem); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.video-studio__grid--master {
+  --master-top:calc(var(--video-header-height) + var(--video-tabs-height, 56px) + 12px);
+  --stage-height:clamp(230px, calc(100dvh - var(--master-top) - 410px), 620px);
+  grid-template-columns:minmax(0,1fr); gap:8px;
+}
+.video-studio__master-overview {
+  position: sticky; top:var(--master-top); z-index:10; grid-column:1/-1; grid-row:2;
+  display:flex; align-items:center; gap:6px; min-width:0; padding:5px 8px; backdrop-filter:blur(18px);
+}
+.master-bar__buttons { display:flex; gap:4px; }
+.video-studio__master-overview button, .master-cut button {
+  display:inline-flex; gap:7px; align-items:center; justify-content:center; flex:none; padding:0 12px;
+  border:none; color:inherit; background:transparent; font-size:.83rem; font-weight:650; min-height:36px; border-radius:12px; cursor:pointer;
+}
+.video-studio__master-overview .q-icon,.master-edits .q-icon,.master-stage__empty button .q-icon { font-size:19px; }
+.video-studio__master-overview button:hover:not(:disabled) { background:var(--aito-ai-accent-soft); }
+.video-studio__master-overview .master-bar__toggle { margin-right:auto; padding:0 6px; }
+.video-studio__master-overview .master-bar__export { background:var(--aito-ai-accent); color:var(--aito-ai-bg); border-radius:999px; padding:0 17px; }
+.video-studio__master-overview .master-bar__export:hover:not(:disabled) { background:var(--aito-ai-accent); filter:brightness(1.12); }
+.master-preview { display:grid; gap:10px; min-width:0; grid-column:1; grid-row:3; scroll-margin-top:calc(var(--master-top) + 58px); }
+.master-result { scroll-margin-top:calc(var(--master-top) + 62px); }
+.master-preview .video-studio__rendered { max-height:min(420px,48dvh); }
+.master-cut { min-width:0; border-radius:19px; overflow:hidden; background:#111317; color:#fff; box-shadow:0 6px 22px #05071228; }
+.master-stage { position:relative; display:grid; place-items:center; height:var(--stage-height); background:radial-gradient(ellipse at 50% 28%,#24292f,#0d0f12 80%); }
+.master-stage canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; cursor:pointer; }
+.master-stage__empty { text-align:center; padding:8px; }
+.master-stage__mark {
+  position:relative; display:inline-grid; place-items:center; isolation:isolate; width:66px; height:48px; border-radius:11px;
+  margin-bottom:15px; color:#93f2d5; background:linear-gradient(135deg,#235c55,#162c30); box-shadow:inset 0 0 0 1px #9bfbe14a,0 5px 12px #07090c66;
+}
+.master-stage__mark::before, .master-stage__mark::after {
+  content:''; position:absolute; inset:4px -14px; border:1px solid #c1eee52b; border-radius:9px; transform:rotate(10deg); z-index:-1;
+}
+.master-stage__mark::after { transform:rotate(-10deg); }
+.master-stage__empty h2 { font-size:clamp(1.15rem,2vw,1.65rem); line-height:1.2; font-weight:750; letter-spacing:-.025em; color:white; }
+.master-stage__empty p { margin:6px auto 17px; max-width:34em; color:#c7cdd6; font-size:.9rem; line-height:1.35; }
+.master-stage__empty div { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; }
+.master-stage__empty button { color:white; background:#393f49; }
+.master-stage__empty button:last-child { background:#85efd2; color:#0b2520; }
+.master-cut button:hover:not(:disabled) { filter:brightness(1.13); }
+.master-cut .master-play { border-radius:50%; width:35px; padding:0; color:white; }
+.master-time { font-variant-numeric:tabular-nums; font-size:.8rem; font-weight:620; margin-right:10px; white-space:nowrap; }
+.master-time span { color:#afb8c5; font-weight:450; }
+.master-cut .master-mode { border-radius:8px; min-height:30px; color:#ebeff4; background:#282c34; font-size:.77rem; }
+.master-cut button[aria-pressed=true] { color:#85efd2; background:#21413f; }
+.master-cut .master-join { min-height:30px; width:30px; border-radius:9px; padding:0; color:#15191e; background:#f6f8fc; box-shadow:0 1px 6px #0008; }
+.master-edits { display:flex; justify-content:safe center; align-items:center; overflow:auto hidden; scrollbar-width:thin; padding:4px 8px; background:#20242b; gap:3px; touch-action:pan-x pan-y; }
+.master-edits button { font-size:.8rem; min-height:38px; color:#e7ecf2; }
+.master-edits button:enabled:hover, .master-play:enabled:hover { background:#ffffff14; }
+.master-edits.is-grabbing { cursor:grabbing; user-select:none; }
+.video-studio__composition { scroll-margin-top:calc(var(--master-top) + 58px); background:var(--aito-ai-panel); border-radius:14px; padding:0 10px; min-width:0; }
+.video-studio__composition[open] > div { margin-bottom:14px; }
+.video-studio__composition[open] { padding:0 16px 4px; }
+.master-add { width:min(420px,100%); padding:4px 6px 12px; color:var(--aito-ai-text); }
+.master-add h2 { margin:0; font-size:1.2rem; line-height:1.3; font-weight:740; letter-spacing:-.02em; }
+.master-add .q-item { margin:2px 6px; padding:14px 10px; border-radius:15px; font-weight:660; }
+.master-add .q-item:first-child { background:var(--aito-ai-accent-soft); }
+.master-add .q-item__section--avatar { min-width:42px; padding-right:10px; color:var(--aito-ai-accent); }
+.master-add .q-item__label--caption { color:var(--aito-ai-muted); font-weight:450; }
+@media (min-width:901px) {
+  .video-studio__grid--master:has(> .video-studio__editor:not(.video-studio__editor--portal)) { grid-template-columns:minmax(0,1fr) clamp(345px,30vw,450px); }
+  .video-studio__grid--master > .video-studio__editor { grid-row:3; grid-column:2; max-height:calc(var(--stage-height) + 206px); overflow-y:auto; background:#16171a; }
+  .video-studio__grid--master .video-studio__scene-edit { gap:10px; padding:14px; }
+  .video-studio__scene-edit-heading { position:sticky; top:-14px; z-index:2; background:#222328; padding-block:8px; }
+}
 .video-studio__editor--portal { display:contents; }
+.video-studio__scene-edit .video-studio__fields > label:only-child { grid-column:1/-1; }
 .video-studio__scene-edit {
   --aito-ai-text:#f4f4f5; --aito-ai-muted:#c3c5cb; --aito-ai-line:#505159; --aito-ai-bg:#191a1e;
   --aito-ai-panel:#232429; --aito-ai-raised:#36373d; --aito-ai-accent:#e3e4ea; --aito-ai-accent-strong:#737781;
@@ -5225,19 +5460,6 @@ onBeforeUnmount(() => {
 .video-studio__scene-edit :is(input,textarea)::placeholder { color:var(--aito-ai-muted); opacity:.75; }
 .video-studio__scene-volume { display:flex; align-items:end; gap:.7rem; flex-wrap:wrap; }
 .video-studio__scene-volume label { flex:1 1 180px; min-width:0; }
-.video-studio__grid--master > .video-studio__editor,.video-studio__grid--master > .video-studio__preview { grid-row: 3; }
-.video-studio__grid--master:not(:has(> .video-studio__editor)) > .video-studio__preview { grid-column:1 / -1; }
-.video-studio__scenes { display: flex; overflow-x: auto; gap: 8px; padding: 3px 2px 5px; scroll-snap-type: x proximity; overscroll-behavior-inline: contain; }
-.video-studio__scenes button { display: flex; flex: 0 0 clamp(126px, 18vw, 178px); align-items: center; gap: 7px; min-width: 0; padding: 6px; border: 1px solid var(--aito-ai-line); border-radius: 8px; color: var(--aito-ai-muted); background: var(--aito-ai-panel); cursor: pointer; text-align: left; }
-.video-studio__scene-thumb { display: grid; flex: 0 0 43px; height: 34px; place-items: center; overflow: hidden; border-radius: 5px; background: var(--aito-ai-bg); }
-.video-studio__scene-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.video-studio__scene-label { display: grid; min-width: 0; gap: 1px; }
-.video-studio__scene-label strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; }
-.video-studio__scene-label small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; }
-.video-studio__scenes button[aria-pressed=true] { border-color: var(--aito-ai-accent-strong); background: var(--aito-ai-accent-soft); color: var(--aito-ai-accent); }
-.video-studio__scenes .video-studio__scene-drop { border-color: var(--aito-ai-gold); box-shadow: -3px 0 var(--aito-ai-gold); }
-.video-studio__transition-slot { display: grid; flex: 0 0 auto; align-items: center; }
-.video-studio__scenes .video-studio__transition-add { display: grid; min-width: 32px; min-height: 32px; place-items: center; padding: 3px; border-radius: 50%; border-style: dashed; color: var(--aito-ai-purple); background: var(--aito-ai-purple-soft); }
 .video-studio__transition-boundaries { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; text-align: center; }
 .video-studio__transition-boundaries span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; padding: 8px; border: 1px solid var(--aito-ai-line); border-radius: 8px; color: var(--aito-ai-muted); }
 .video-studio__transition-boundaries strong, .video-studio__transition-boundaries .q-icon { color: var(--aito-ai-accent); }
@@ -5252,13 +5474,6 @@ onBeforeUnmount(() => {
 .video-studio__transition-clip .video-studio__drop { position: relative; }
 .video-studio__transition-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .video-studio__transition-clip .video-studio__drop:focus-within { outline: 2px solid var(--aito-ai-accent); outline-offset: 2px; }
-.video-studio__screen { display: grid; place-items: center; overflow: hidden; border: 1px solid var(--aito-ai-line); border-radius: 12px; background: var(--aito-ai-bg); }
-.video-studio__screen canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: min(53vh, 450px); }
-.video-studio__screen--empty { background: url('/aito-master-empty.webp') center / cover no-repeat; }
-.video-studio__screen--empty canvas { visibility: hidden; }
-.video-studio__transport { display: flex; align-items: center; gap: 9px; color: var(--aito-ai-muted); font-size: .8rem; }
-.video-studio__transport input { flex: 1; min-width: 0; accent-color: var(--aito-ai-accent-strong); }
-.video-studio__transport span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .video-studio__actions, .video-studio__scene-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .video-studio__spacer { flex: 1; }
 .video-studio__primary, .video-studio__secondary { display: inline-flex; min-height: 36px; gap: 5px; align-items: center; justify-content: center; padding: 6px 9px; border: 1px solid transparent; border-radius: 8px; font-weight: 690 !important; cursor: pointer; text-align: center; }
@@ -5351,13 +5566,10 @@ html[data-aito-ia-theme='light'] .video-studio__delete-clip:hover:not(:disabled)
   .video-studio__grid > .video-studio__reference-galleries { order: 6; }
   .video-studio__catalog { order: 3; }
   .video-studio__preview { order: 3; }
-  .video-studio__master-overview { order: 2; padding: 14px; }
-  .video-studio__scenes > button { min-height: 52px; scroll-snap-align: start; }
   .video-studio__editor { order: 5; }
   .video-studio__grid--voice .video-studio__editor { order: 3; }
   .video-studio__grid--code .video-studio__editor { order: 3; }
   .video-studio__preview--code { order: 4; }
-  .video-studio__screen canvas { max-height: min(42dvh, 390px); }
 }
 @media (max-width: 640px) {
   .video-studio__bar { grid-template-columns: minmax(0, 1fr) auto; padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px; gap: 5px; }
@@ -5386,13 +5598,54 @@ html[data-aito-ia-theme='light'] .video-studio__delete-clip:hover:not(:disabled)
 .video-studio__scene-edit-title small { display:block; font-size:.85rem; overflow-wrap:anywhere; }
 .video-studio__transition-boundaries img { display:block; width:100%; height:75px; object-fit:contain; margin-top:.25rem; }
 @media (max-width:900px) {
-  .video-studio__master-overview { top:calc(var(--video-header-height) + var(--video-tabs-height, 56px) + 6px); max-height:min(30dvh,230px); gap:6px; padding:8px 12px; }
-  .video-studio__master-content { gap:4px; }
-  .video-studio__master-collapse { gap:7px; }
-  .video-studio__grid--master :is(.video-studio__preview,.video-studio__scene-edit) { scroll-margin-top:calc(var(--video-header-height) + var(--video-tabs-height, 90px) + 12px); }
-  .video-studio__master-actions > button { min-height:44px; scroll-snap-align:start; }
+  .video-studio__master-overview { order:2; gap:2px; padding:3px; }
+  .video-studio__master-overview button { min-width:40px; min-height:40px; padding:0 5px; gap:3px; }
+  .video-studio__master-overview .master-bar__buttons { gap:0; }
+  .video-studio__master-overview button:not(.master-bar__toggle) span { display:none; }
+  .video-studio__master-overview .master-bar__export { padding:0 12px; font-size:.8rem; }
+  .video-studio__grid--master { --stage-height:clamp(196px,calc(100dvh - var(--master-top) - 407px - env(safe-area-inset-bottom)),525px); gap:6px; }
+  .video-studio__main--master { padding:6px 8px 60px; }
+  .video-studio__main--master .video-studio__intro { margin:0 0 6px; }
+  .master-cut { border-radius:15px; }
+  .master-edits button { flex-direction:column; font-size:.7rem; gap:4px; min-height:48px; padding:0 10px; }
+  .master-stage__empty p { font-size:.82rem; margin:6px auto 12px; max-width:24em; }
+  .master-stage__empty button { font-size:.78rem; padding:0 10px; }
+  .master-stage__mark { margin-bottom:12px; }
+  .master-time { font-size:.75rem; margin-right:4px; }
+  .master-cut .master-mode { padding:0 8px; }
+  .master-cut .master-play { width:30px; }
   .video-studio__scene-edit { width:100%; align-content:start; overflow-y:auto; padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left)); }
   .video-studio__scene-edit-heading { position:sticky; top:0; z-index:1; background:#202126; padding-block:5px; }
   .video-studio__scene-edit :is(.video-studio__icon,.q-btn,.video-studio__secondary) { min-height:44px; }
+}
+@media (max-width:760px) {
+  .video-studio__tabs.video-studio__tabs--scenes { display:flex; gap:4px; padding:3px 5px; }
+  .video-studio__tabs--scenes .video-studio__create-video-tab { display:none; }
+}
+@media (max-width:520px) {
+  .master-cut .master-mode span,.master-bar__toggle span { display:none; }
+  .master-cut .master-mode { min-height:36px; width:36px; }
+}
+@media (max-width:370px) {
+  .video-studio__master-overview button { min-width:35px; }
+  .video-studio__master-overview .master-bar__export { padding:0 7px; }
+  .master-stage__empty button { font-size:.72rem; padding:0 7px; gap:4px; }
+  .master-time { font-size:.68rem; margin-right:0; }
+}
+@container master (max-width:760px) {
+  .video-studio__master-overview .master-bar__buttons span { display:none; }
+}
+@media (max-height:730px) {
+  .video-studio__grid--master { --stage-height:clamp(145px, calc(100dvh - var(--master-top) - 400px), 280px); }
+  .master-stage__empty .master-stage__mark { display:none; }
+  .video-studio__main--master .video-studio__intro { margin-bottom:0 !important; }
+  .video-studio__main--master .video-studio__color-button { height:36px; width:36px; }
+}
+@media (max-width:760px) and (max-height:680px) {
+  .master-stage:not(:has(.master-stage__empty)) { height:clamp(120px, calc(100dvh - var(--master-top) - 418px - env(safe-area-inset-bottom)), 145px); }
+  .master-edits button { min-height:44px; gap:2px; }
+}
+@media (max-height:540px) {
+  .video-studio__master-overview,.video-studio__tabs--scenes { position:static; }
 }
 </style>

@@ -3,17 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 
 const props = defineProps({
   modelValue: Boolean,
-  showLauncher: { type: Boolean, default: true },
-  canEditScene: Boolean,
   clips: { type: Array, default: () => [] },
   disabled: Boolean,
   signedIn: Boolean,
 })
-const emit = defineEmits(['update:modelValue', 'select', 'use', 'add', 'save', 'variation', 'download', 'recover', 'remove', 'rename', 'cut-mp4', 'adjust-mp4', 'edit-scene'])
-const launcher = ref(null)
-const editor = ref(null)
-const adjuster = ref(null)
+const emit = defineEmits(['update:modelValue', 'select', 'use', 'add', 'save', 'variation', 'download', 'recover', 'remove', 'rename', 'cut-mp4', 'adjust-mp4'])
 const mp4ToolsOpen = ref(false)
+defineExpose({ openTools: () => { mp4ToolsOpen.value = true } })
 const panel = ref(null)
 const openRows = shallowRef(new Set())
 const editingId = ref('')
@@ -21,17 +17,13 @@ const editName = ref('')
 const posters = shallowRef(new Map())
 const playbackErrors = shallowRef(new Map())
 const posterLimit = ref(10)
-const launcherPosition = ref(null)
-const editorPosition = ref(null)
-const adjusterPosition = ref(null)
 const panelPosition = ref(null)
-const dragging = ref('')
+const dragging = ref(false)
 const mobile = ref(false)
 const now = ref(Date.now())
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 const panelStyle = computed(() => mobile.value ? undefined : panelPosition.value)
 let pointer
-let ignoreClick = false
 let clock
 let posterEpoch = 0
 let posterAbort
@@ -94,38 +86,23 @@ function withinViewport(element, left, top) {
     bottom: 'auto', right: 'auto',
   }
 }
-function beginDrag(event, target) {
-  if (!event.isPrimary || event.button !== 0 || (target === 'panel' && mobile.value)) return
-  if (target === 'panel' && event.target.closest('button, input, a')) return
-  const element = target === 'panel' ? panel.value : event.currentTarget
-  const rect = element?.getBoundingClientRect()
-  if (!rect) return
-  pointer = { id: event.pointerId, target, element, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top }
-  ignoreClick = false
+function beginDrag(event) {
+  if (!event.isPrimary || event.button !== 0 || mobile.value || event.target.closest('button, input, a')) return
+  const rect = panel.value.getBoundingClientRect()
+  pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top }
   event.currentTarget.setPointerCapture(event.pointerId)
 }
 function moveDrag(event) {
   if (pointer?.id !== event.pointerId) return
   const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y
   if (!dragging.value && Math.hypot(dx, dy) < 6) return
-  dragging.value = pointer.target
-  const position = withinViewport(pointer.element, pointer.left + dx, pointer.top + dy)
-  if (pointer.target === 'panel') panelPosition.value = position
-  else if (pointer.target === 'editor') editorPosition.value = position
-  else if (pointer.target === 'adjuster') adjusterPosition.value = position
-  else launcherPosition.value = position
+  dragging.value = true
+  panelPosition.value = withinViewport(panel.value, pointer.left + dx, pointer.top + dy)
 }
 function finishDrag(event) {
   if (pointer?.id !== event.pointerId) return
-  ignoreClick = Boolean(dragging.value)
   pointer = null
-  dragging.value = ''
-}
-function activateLauncher(event, action) {
-  if (ignoreClick && event.detail > 0) { ignoreClick = false; return }
-  if (action === 'tools') mp4ToolsOpen.value = true
-  else if (action === 'edit') emit('edit-scene')
-  else setOpen(!props.modelValue)
+  dragging.value = false
 }
 function chooseMp4(action) {
   mp4ToolsOpen.value = false
@@ -133,11 +110,6 @@ function chooseMp4(action) {
 }
 function resize() {
   mobile.value = window.innerWidth <= 650
-  for (const [button, position] of [[launcher, launcherPosition], [editor, editorPosition], [adjuster, adjusterPosition]]) {
-    if (!position.value || !button.value) continue
-    const { left, top } = button.value.getBoundingClientRect()
-    position.value = withinViewport(button.value, left, top)
-  }
   if (panelPosition.value && panel.value && !mobile.value) {
     const { left, top } = panel.value.getBoundingClientRect()
     panelPosition.value = withinViewport(panel.value, left, top)
@@ -253,26 +225,9 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <button v-if="showLauncher && !modelValue" ref="adjuster" type="button" class="project-scenes__launcher project-scenes__adjuster aito-ai-theme"
-      :class="{ 'is-dragging': dragging === 'adjuster' }" :style="adjusterPosition" :disabled="disabled" aria-label="Ajustar MP4" aria-haspopup="dialog"
-      @pointerdown="beginDrag($event, 'adjuster')" @pointermove="moveDrag" @pointerup="finishDrag" @pointercancel="finishDrag"
-      @lostpointercapture="finishDrag" @click="activateLauncher($event, 'tools')">
-      <span class="project-scenes__tools-icon"><q-icon name="mdi-crop" size="19px" /><q-icon name="mdi-content-cut" size="12px" /></span><span>Ajustar MP4</span>
-    </button>
-    <button v-if="showLauncher && !modelValue && canEditScene" ref="editor" type="button" class="project-scenes__launcher project-scenes__editor aito-ai-theme"
-      :class="{ 'is-dragging': dragging === 'editor' }" :style="editorPosition" :disabled="disabled"
-      @pointerdown="beginDrag($event, 'editor')" @pointermove="moveDrag" @pointerup="finishDrag" @pointercancel="finishDrag"
-      @lostpointercapture="finishDrag" @click="activateLauncher($event, 'edit')">
-      <q-icon name="mdi-movie-edit-outline" size="20px" /><span>Editar cena</span>
-    </button>
-    <button v-if="showLauncher" ref="launcher" type="button" class="project-scenes__launcher aito-ai-theme" :class="{ 'is-dragging': dragging === 'launcher' }"
-      :style="launcherPosition" :aria-expanded="modelValue" aria-controls="project-scenes-dialog" aria-haspopup="dialog" aria-label="Cenas do projeto. Arraste para mover o botão."
-      @pointerdown="beginDrag($event, 'launcher')" @pointermove="moveDrag" @pointerup="finishDrag" @pointercancel="finishDrag" @lostpointercapture="finishDrag" @click="activateLauncher">
-      <q-icon name="mdi-movie-open-play-outline" size="22px" /><span>Cenas do projeto</span><b>{{ clips.length }}</b>
-    </button>
-    <section v-if="modelValue" id="project-scenes-dialog" ref="panel" class="project-scenes aito-ai-theme" :class="{ 'is-dragging': dragging === 'panel' }"
+    <section v-if="modelValue" id="project-scenes-dialog" ref="panel" class="project-scenes aito-ai-theme" :class="{ 'is-dragging': dragging }"
       :style="panelStyle" role="dialog" :aria-modal="mobile ? 'true' : 'false'" aria-labelledby="project-scenes-heading" tabindex="-1">
-      <header class="project-scenes__header" @pointerdown="beginDrag($event, 'panel')" @pointermove="moveDrag" @pointerup="finishDrag" @pointercancel="finishDrag" @lostpointercapture="finishDrag">
+      <header class="project-scenes__header" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag" @pointercancel="finishDrag" @lostpointercapture="finishDrag">
         <div><span class="project-scenes__eyebrow">BIBLIOTECA DO PROJETO</span><h2 id="project-scenes-heading">Cenas do projeto <small>{{ clips.length }}</small></h2></div>
         <button type="button" class="project-scenes__close" aria-label="Fechar cenas do projeto" @click="close"><q-icon name="mdi-close" size="23px" /></button>
       </header>
@@ -325,13 +280,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.project-scenes__launcher { position: fixed; z-index: 2300; right: 24px; bottom: max(14px, env(safe-area-inset-bottom)); display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; max-width: calc(100vw - 16px); padding: 11px 16px; border: 1px solid var(--aito-ai-line); border-radius: 16px; background: var(--aito-ai-surface); color: var(--aito-ai-text); box-shadow: 0 8px 30px var(--aito-ai-shadow); font: inherit; font-size: .85rem; font-weight: 700; cursor: grab; touch-action: none; user-select: none; }
-.project-scenes__launcher b { display: grid; place-items: center; min-width: 25px; height: 25px; padding: 0 5px; border: 1px solid var(--aito-ai-line); border-radius: 8px; color: var(--aito-ai-accent); background: var(--aito-ai-raised); font-size: .72rem; }
-.project-scenes__launcher.is-dragging,.project-scenes.is-dragging .project-scenes__header { cursor: grabbing; }
-.project-scenes__launcher.project-scenes__adjuster { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 56px); }
-.project-scenes__launcher.project-scenes__editor { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 112px); }
-.project-scenes__tools-icon { position:relative; display:inline-flex; width:25px; align-items:center; }
-.project-scenes__tools-icon .q-icon:last-child { position:absolute; right:0; bottom:-2px; border-radius:3px; background:var(--aito-ai-panel); }
+.project-scenes.is-dragging .project-scenes__header { cursor: grabbing; }
 .project-scenes__tools-dialog { width:min(400px, 100%); padding-bottom:10px; color:var(--aito-ai-text); background:var(--aito-ai-panel); }
 .project-scenes__tools-dialog h2 { margin:0; font:inherit; font-size:1.1rem; font-weight:700; }
 .project-scenes__tools-dialog .q-item__label--caption { color:var(--aito-ai-muted); }
@@ -366,12 +315,11 @@ onBeforeUnmount(() => {
 .project-scenes__actions .project-scenes__primary { color: var(--aito-ai-on-accent); background: var(--aito-ai-gradient); border-color: transparent; }
 .project-scenes button:disabled { opacity: .45; cursor: default; }
 .project-scenes button:hover:not(:disabled) { background: var(--aito-ai-raised); }
-.project-scenes button:focus-visible,.project-scenes input:focus-visible,.project-scenes__launcher:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: 3px; }
+.project-scenes button:focus-visible,.project-scenes input:focus-visible { outline: 2px solid var(--aito-ai-accent); outline-offset: 3px; }
 @media (max-width: 650px) {
   .project-scenes { inset: 0; width: 100%; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
   .project-scenes__header { padding: calc(12px + env(safe-area-inset-top)) 14px 13px; cursor: default; }
   .project-scenes__body { flex: 1; padding: 12px 10px calc(16px + env(safe-area-inset-bottom)); }
-  .project-scenes__launcher { right: 14px; min-height: 44px; padding: 9px 12px; border-radius: 13px; font-size: .77rem; }
   .project-scenes__cover { flex-basis: 62px; height: 51px; }
   .project-scenes__row-toggle { gap: 9px; }
   .project-scenes__row-head { min-height: 71px; padding: 7px; }
@@ -380,5 +328,5 @@ onBeforeUnmount(() => {
   .project-scenes__name-input { left: 79px; top: 17px; width: calc(100% - 204px); font-size: 16px; }
   .project-scenes__actions button { font-size: .71rem; padding: 8px 9px; }
 }
-@media (prefers-reduced-motion: reduce) { .project-scenes, .project-scenes__launcher { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { .project-scenes { scroll-behavior: auto; } }
 </style>
