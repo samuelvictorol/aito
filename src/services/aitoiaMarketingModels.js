@@ -1,4 +1,5 @@
 const familyUse = {
+  'muse-image-2.0': 'Meta · Ilustrações, fotos de produto e variações visuais em 1K ou 2K.',
   'marketing-studio-image': 'Peças publicitárias, campanhas e identidade visual.',
   'ads-studio': 'Criativos para anúncios, vitrines e campanhas.',
   'ai-influencer': 'Personagens e retratos para conteúdo de creators.',

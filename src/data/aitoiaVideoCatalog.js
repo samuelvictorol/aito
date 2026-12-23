@@ -1,4 +1,5 @@
 export const videoCatalog = [
+  { id: 'muse-video-2.0', maker: 'Meta', name: 'Muse Video 2.0', summary: 'Crie cenas em 720p, edite um vídeo ou gere a continuação de uma tomada.' },
   { id: 'seedance-2.5', maker: 'ByteDance', name: 'Seedance 2.5', summary: 'Direção de cena e movimento de câmera com referências multimídia.', poster: '0% 0%' },
   { id: 'genjutsu-light', maker: 'Higgsfield', name: 'Genjutsu Light', summary: 'Transfere movimentos de um vídeo para personagens e cenários de referência.', poster: '100% 0%', mode: 'genjutsu-light' },
   { id: 'genjutsu', maker: 'Higgsfield', name: 'Genjutsu', summary: 'Muda personagens, cenários e estilos preservando o movimento original.', poster: '0% 33.3333%', mode: 'genjutsu', referenceId: 'genjutsu-object-swap' },
@@ -48,6 +49,7 @@ const modelGuidance = {
   'seedance-2.0': ['Boa opção para movimento humano realista e composição de cenas a partir de texto ou imagens. Útil para contar histórias curtas e animar quadros de storyboard, com som quando a modalidade permite.', 'cinema delivery motion reference'],
   'genjutsu-light': ['Transferência de movimento econômica: preserve a ação de um trecho de vídeo e aplique-a a outra referência visual. Use para testar uma substituição de personagem ou cenário antes de escolher a versão completa.', 'test value motion reference'],
   genjutsu: ['Especialista em transformar material existente, substituindo personagens, objetos e cenários ou transferindo uma atuação. Ideal quando a composição temporal já está boa e precisa de uma nova identidade visual.', 'quality creative motion reference'],
+  'muse-video-2.0': ['Descreva a ação e a câmera ou use imagens, áudio e vídeo como referências para criar uma cena em 720p.', 'value motion reference'],
   'kling-4.0': ['Direção cinematográfica com sequências detalhadas, ações complexas, referências visuais e movimento de câmera. Use para cenas aprovadas que precisam de acabamento e continuidade de composição.', 'quality cinema delivery reference'],
   'kling-4.0-flash': ['Versão rápida para ensaiar enquadramento, movimento e interpretação do prompt. Valide a ideia em uma resolução econômica antes de investir na tomada final.', 'test value motion'],
   'minimax-h3': ['Movimento expressivo e detalhamento de personagens. Indicado para ações físicas, gestos e planos nos quais a continuidade do corpo e a nitidez são importantes.', 'delivery motion cinema'],
@@ -82,6 +84,8 @@ export function videoModelTags(model) {
 export function videoModelSpecialty(model) {
   if (model?.id === 'genjutsu' && model.mode === 'genjutsu') return 'Transfere os movimentos do vídeo para os personagens ou objetos de referência.'
   if (model?.id === 'genjutsu-light-object-swap') return 'Troca personagens ou objetos enquanto preserva movimentos do vídeo original.'
+  if (model?.id === 'muse-video-2.0-extend') return 'Descreva o que acontece a seguir. O arquivo gerado contém apenas o novo trecho.'
+  if (model?.id === 'muse-video-2.0-edit') return 'Mude o cenário, a iluminação ou o estilo do vídeo-base com uma descrição e imagens opcionais.'
   if (model?.mode === 'transition') return model.maxImageReferences > 2
     ? 'Conecta o fim de um clipe ao começo do próximo e permite quadros intermediários.'
     : 'Usa os quadros inicial e final para criar a transição em alta definição.'
@@ -105,6 +109,9 @@ export const gptVideoModel = Object.freeze({
 
 export function videoModelPreview(model) {
   const family = model?.familyId || model?.id
+  if (family === 'muse-video-2.0' || family === 'muse-image-2.0') {
+    return { cover: '/aitoia-model-previews/muse-video-2.0.webp', logo: '/brands/meta.svg' }
+  }
   if (!previewFamilies.has(family)) return null
   const asset = `/aitoia-model-previews/${family}`
   const coverId = model?.id === 'genjutsu' && model.mode === 'genjutsu' && !model.referenceId ? 'genjutsu-motion-transfer'
@@ -134,7 +141,7 @@ export const upcomingVideoModels = [
   { id: 'isekai', name: 'Higgsfield Isekai', maker: 'Higgsfield', cover: '/aitoia-model-previews/isekai-illustration.webp', description: 'Personalize animações em estilo anime e cartoon com fotos de personagens, cenários e vídeos de referência de 4 a 30 segundos.' },
   { id: 'gemini-omni-flash-1.2', name: 'Gemini Omni Flash 1.2', maker: 'Google DeepMind', cover: '/marketing-estilos/dark-fantasy.webp', description: 'Vídeos com referências visuais, áudio nativo e continuidade de cenas, com resolução de até 4K conforme o modo.' },
 ]
-const cartoonFamilies = new Set(['seedance-2.5', 'seedance-2.0', 'kling-4.0', 'kling-4.0-flash', 'wan-3.0', 'wan-3.0-prime', 'pixverse-6', 'minimax-h3-highspeed', 'minimax-h3-lite', 'grok-imagine-video-1.5'])
+const cartoonFamilies = new Set(['muse-video-2.0', 'seedance-2.5', 'seedance-2.0', 'kling-4.0', 'kling-4.0-flash', 'wan-3.0', 'wan-3.0-prime', 'pixverse-6', 'minimax-h3-highspeed', 'minimax-h3-lite', 'grok-imagine-video-1.5'])
 
 export function studioVideoModels(catalog, { mode, hasVideo = false, imageCount = 0, hasAudio = false, maxSeconds }) {
   mode = studioGenerationMode(mode)
