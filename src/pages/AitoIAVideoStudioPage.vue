@@ -1589,6 +1589,7 @@ function removeComponent(item) {
     sceneScripts.value = sceneScripts.value.map(scene => ({ ...scene, componentIds: scene.componentIds.filter(id => id !== item.id) }))
     storyboards.value = { ...storyboards.value, boards: storyboards.value.boards.map(board =>
       ({ ...board, draft: unlinkStoryboardComponent(board.draft, item.id) })) }
+    void saveProject()
   }
   confirmStudioRemoval('Remover componente?', `“${item.title}” sairá da biblioteca de componentes do projeto.`, remove)
 }
@@ -1630,6 +1631,17 @@ function addComponentType() {
   componentTypes.value = [...componentTypes.value, type]
   componentTypeName.value = ''
   openComponents(type)
+}
+function removeCustomType() {
+  const type = componentType.value, project = activeId.value, owner = accountId.value
+  if (builtInComponentTypes.includes(type)) return
+  confirmStudioRemoval('Excluir tipo personalizado?', `Excluir “${type}” deste projeto?`, () => {
+    if (!mounted || !mayEdit.value || project !== activeId.value || owner !== accountId.value ||
+        projectComponents.value.some(item => item.type === type)) return
+    componentTypes.value = componentTypes.value.filter(name => name !== type)
+    componentOpen.value = false
+    void saveProject()
+  }, 'Excluir tipo')
 }
 function changeCustomType(delta, rename) {
   const index = componentTypes.value.indexOf(componentType.value)
@@ -5193,7 +5205,8 @@ onBeforeUnmount(() => {
             <div v-if="!builtInComponentTypes.includes(componentType)" class="video-studio__actions">
               <label>Renomear tipo<input v-model.trim="componentTypeName" maxlength="32" /></label>
               <button type="button" class="video-studio__secondary" :disabled="!componentTypeName" @click="changeCustomType(0, true)">Renomear</button>
-              <small>Tipos de componente ordenados alfabeticamente.</small>
+              <small v-if="projectComponents.some(item => item.type === componentType)">Remova os itens para excluir este tipo.</small>
+              <q-btn v-else outline no-caps color="negative" icon="mdi-delete-outline" label="Excluir tipo" :disable="!mayEdit || Boolean(busy)" @click="removeCustomType" />
             </div>
             <div v-for="item in matchingComponents" :key="item.id" class="video-studio__inventory-item">
               <video v-if="componentVideo(item)" :src="componentPosters.get(item.file)" :poster="item.poster" class="video-studio__component-thumb" muted playsinline preload="metadata" :aria-label="item.title" />
@@ -5208,7 +5221,7 @@ onBeforeUnmount(() => {
               <button type="button" class="video-studio__icon" :aria-label="`Editar ${item.title}`" @click="editComponent(item)"><q-icon name="mdi-pencil-outline" /></button>
               <button v-if="['Cenas', soundComponentType].includes(item.type) && item.file" type="button" class="video-studio__icon" :aria-label="`Baixar ${item.title}`"
                 @click="saveDeviceMedia(item.file, item.file.name, item.title)"><q-icon name="mdi-download-outline" size="20px" /><q-tooltip>Baixar arquivo</q-tooltip></button>
-              <button type="button" class="video-studio__icon" :aria-label="`Excluir ${item.title}`" @click="removeComponent(item)"><q-icon name="mdi-delete-outline" /></button>
+              <q-btn flat no-caps color="negative" icon="mdi-delete-outline" label="Excluir" :aria-label="`Excluir componente ${item.title}`" :disable="!mayEdit || Boolean(busy)" @click="removeComponent(item)" />
             </div>
           </template>
         </q-card-section>

@@ -626,15 +626,27 @@ async function addComponent() {
   finally { kitBusy.value = false }
 }
 
+function removeCustomType() {
+  const type = groupName.value, owner = accountId.value, project = projectId.value
+  if (!customTypes.value.includes(type)) return
+  confirmStudioRemoval('Excluir tipo personalizado?', `Excluir “${type}” deste projeto?`, () => {
+    if (owner !== accountId.value || project !== projectId.value || locked.value || kitBusy.value ||
+        projectLoading.value || projectKit.value.some(item => item.type === type)) return
+    groupName.value = ''
+    customTypes.value = customTypes.value.filter(name => name !== type)
+    void saveProject()
+  }, 'Excluir tipo')
+}
 function removeComponent(item) {
   const owner = accountId.value, project = projectId.value
   confirmStudioRemoval('Remover componente?', `“${item.label}” sairá da biblioteca de componentes.`, async () => {
     if (owner !== accountId.value || project !== projectId.value || locked.value || kitBusy.value) return
-    if (projectKit.value.includes(item)) projectKit.value = projectKit.value.filter(entry => entry.id !== item.id)
+    if (projectKit.value.some(entry => entry.id === item.id)) projectKit.value = projectKit.value.filter(entry => entry.id !== item.id)
     else if (!await saveKit(kit.value.filter(entry => entry.id !== item.id))) return
     if (owner !== accountId.value || project !== projectId.value) return
     selectedKit.value = selectedKit.value.filter(id => id !== item.id)
     disposeAsset(item)
+    await saveProject()
   })
 }
 function toolEditComponent(id) {
@@ -1136,11 +1148,15 @@ onBeforeUnmount(() => {
               <img v-if="item.url" :src="item.url" alt="" /><q-icon v-else name="mdi-text-box-outline" size="24px" /><span :title="item.label">{{ item.label }}</span><small v-if="group.name === libraryReferenceType && item.text">{{ item.text.slice(0, 100) }}{{ item.text.length > 100 ? '…' : '' }}</small><small v-if="filesForComponent(item).length">{{ filesForComponent(item).length }} ref.</small><q-icon v-if="selectedKit.includes(item.id)" name="mdi-check-circle" size="17px" />
             </button>
             <button type="button" :disabled="locked || kitBusy" :aria-label="`Editar componente ${item.label}`" @click="openComponent(item)"><q-icon name="mdi-pencil-outline" size="19px" /></button>
-            <button type="button" :disabled="locked || kitBusy" :aria-label="`Excluir componente ${item.label}`" @click="removeComponent(item)"><q-icon name="mdi-delete-outline" size="19px" /></button>
+            <button type="button" class="text-negative" :disabled="locked || kitBusy" :aria-label="`Excluir componente ${item.label}`" @click="removeComponent(item)"><q-icon name="mdi-delete-outline" size="19px" /> Excluir</button>
           </li>
         </ul>
         <p v-else-if="group.name === libraryReferenceType" class="marketing__kit-description">Salve inspirações das galerias para usar neste projeto.</p>
         <p v-else class="marketing__kit-description">Nenhum item neste grupo.</p>
+        <template v-if="customTypes.includes(group.name)">
+          <small v-if="group.items.length">Remova os itens para excluir este tipo.</small>
+          <q-btn v-else outline no-caps color="negative" icon="mdi-delete-outline" label="Excluir tipo" :disable="locked || kitBusy || projectLoading" @click="removeCustomType" />
+        </template>
       </q-card>
     </q-dialog>
     <q-dialog v-model="componentDialog" persistent aria-labelledby="marketing-component-dialog-title">

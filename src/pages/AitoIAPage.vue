@@ -97,7 +97,7 @@ const promptIdeas = [
   { icon: 'mdi-file-pdf-box', title: 'Criar um PDF', text: 'Crie um PDF para baixar sobre ' },
 ]
 watch(activeId, (next, previous) => { if (!next && previous) newChatConfirmed.value = false }, { flush: 'sync' })
-watch(accountId, () => { newChatConfirmed.value = false; newChatAction.value = '' })
+watch(accountId, () => { newChatConfirmed.value = false; newChatAction.value = ''; dialog.value = null })
 watch(models, items => { if (newChatAction.value && !items.some(item => item.id === newChatModel.value)) newChatModel.value = model.value || starterModels.value[0]?.id || '' })
 
 function showAuth(mode = 'register') {
@@ -265,6 +265,9 @@ onBeforeUnmount(() => videoSwitch?.abort())
               <q-item v-close-popup clickable @click="state.exportChats('json', chat)"><q-item-section>Baixar JSON</q-item-section></q-item>
               <q-item v-close-popup clickable @click="dialog = { type: 'remove', chat }"><q-item-section class="aito-studio__delete">Excluir</q-item-section></q-item>
             </q-list></q-menu>
+          </button>
+          <button type="button" class="aito-studio__icon aito-studio__delete" :aria-label="'Excluir conversa ' + chat.title" @click="dialog = { type: 'remove', chat }">
+            <q-icon name="mdi-delete-outline" size="19px" /><q-tooltip>Excluir conversa</q-tooltip>
           </button>
         </div>
         <div v-if="!chats.length" class="aito-studio__empty-list">{{ sessionLoading ? 'Carregando conversas…' : 'Nenhuma conversa salva' }}</div>
@@ -437,7 +440,11 @@ onBeforeUnmount(() => videoSwitch?.abort())
           <div class="aito-studio__settings">
             <label v-if="dialog.type === 'rename'">Nome da conversa<input v-model="renamed" maxlength="65" required autofocus /></label>
             <p v-else>Excluir “{{ dialog.chat.title }}” e seus anexos?</p>
-            <button class="aito-studio__signup" type="submit" :disabled="dialog.type === 'rename' && !renamed.trim()">{{ dialog.type === 'rename' ? 'Salvar nome' : 'Excluir' }}</button>
+            <button v-if="dialog.type === 'rename'" class="aito-studio__signup" type="submit" :disabled="!renamed.trim()">Salvar nome</button>
+            <div v-else class="row justify-end q-gutter-sm">
+              <q-btn v-close-popup flat no-caps label="Cancelar" />
+              <q-btn unelevated no-caps color="negative" icon="mdi-delete-outline" type="submit" label="Excluir conversa" />
+            </div>
           </div>
         </form>
       </q-card>
