@@ -31,18 +31,56 @@ export function normalizeMasterAudioTrack(track) {
     volume: normalizeSceneVolume(track.volume), muted: track.muted === true }
 }
 
+// Keep the video as the audio source. Detaching moves only its start time, so
+// large source files never need to be copied to the project or the archive.
+export function sceneAudioTracks(timeline) {
+  return timeline.segments.flatMap(({ scene, start, end }, index) => {
+    if (!scene.media?.isVideo || !scene.media.file) return []
+    const detached = Number.isFinite(scene.audioPosition)
+    const offset = Math.max(0, finite(scene.offset))
+    return [{ ...normalizeMasterAudioTrack({
+      id: 'original-' + scene.id, file: scene.media.file, title: 'Original · Cena ' + (index + 1),
+      sceneId: detached ? null : scene.id, position: detached ? scene.audioPosition : 0,
+      offset, duration: offset + (end - start), volume: scene.volume, muted: scene.muted,
+    }), sourceId: scene.id }]
+  })
+}
+
+export function narrationMix(values = {}) {
+  return { position: Math.max(0, finite(values.position)), offset: Math.max(0, finite(values.offset)),
+    volume: normalizeSceneVolume(values.volume), muted: values.muted === true,
+    sceneId: typeof values.sceneId === 'string' && values.sceneId ? values.sceneId : null }
+}
+
+// One conversion for the ruler, preview and export, including muted clips in
+// the editor and tracks which need repositioning after shortening a scene.
+export function masterAudioSpan(track, timeline) {
+  const scene = track.sceneId && timeline.segments.find(entry => entry.scene.id === track.sceneId)
+  if (track.sceneId && !scene) return null
+  const start = (scene?.start || 0) + track.position
+  const end = Math.min(start + track.duration - track.offset, scene?.end ?? timeline.duration)
+  return { start, end }
+}
+
+export function placeMasterAudio(timeline, absolute, sceneId = null) {
+  const scene = sceneId && timeline.segments.find(entry => entry.scene.id === sceneId)
+  const start = scene?.start || 0
+  const length = (scene?.end ?? timeline.duration) - start
+  const position = clamp(finite(absolute) - start, 0, Math.max(0, length - .01))
+  return { position, sceneId: scene?.scene.id || null }
+}
+
 // Scene-relative tracks move with their owning scene and stop at its end. Master tracks
 // retain their absolute offset; all tracks are intersected with the selected export window.
 export function scheduledMasterAudio(tracks, timeline, start = 0, end = timeline.duration) {
   return tracks.flatMap(raw => {
     const track = normalizeMasterAudioTrack(raw)
     if (!track.file || track.muted || !track.volume || !track.duration) return []
-    const scene = track.sceneId && timeline.segments.find(entry => entry.scene.id === track.sceneId)
-    if (track.sceneId && !scene) return []
-    const position = (scene?.start || 0) + track.position
-    const stop = Math.min(position + track.duration - track.offset, scene?.end ?? timeline.duration, end)
-    const begins = Math.max(position, start)
+    const span = masterAudioSpan(track, timeline)
+    if (!span) return []
+    const stop = Math.min(span.end, end)
+    const begins = Math.max(span.start, start)
     if (stop <= begins) return []
-    return [{ ...track, position: begins - start, offset: track.offset + begins - position, duration: stop - begins }]
+    return [{ ...track, position: begins - start, offset: track.offset + begins - span.start, duration: stop - begins }]
   })
 }

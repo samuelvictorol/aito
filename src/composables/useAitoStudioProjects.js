@@ -6,7 +6,7 @@ const localDraftDelay = 250
 const cloudSyncDelay = 1500
 
 export function useAitoStudioProjects({
-  studio, accountId, access, busy, defaultName, snapshot, restore, watch: fields, onPersisted, onRemoved,
+  studio, accountId, access, busy, defaultName, snapshot, restore, initializeNew, watch: fields, onPersisted, onRemoved,
 }) {
   const activeId = ref('')
   const loading = ref(false)
@@ -114,7 +114,7 @@ export function useAitoStudioProjects({
     cloudTimer = setTimeout(flush, cloudSyncDelay)
   }, { flush: 'sync' })
 
-  async function loadProject(project, { reset = true } = {}) {
+  async function loadProject(project, { reset = true, isNew = false } = {}) {
     operation?.abort()
     failedLocalWrite = undefined
     const controller = new AbortController()
@@ -130,6 +130,8 @@ export function useAitoStudioProjects({
       const resolved = project?.cloudOnly ? await cloud.expand(project, controller.signal) : project
       controller.signal.throwIfAborted()
       if (reset) migrated = (await restore(resolved, controller.signal)) === true
+      controller.signal.throwIfAborted()
+      if (isNew) await initializeNew?.(controller.signal)
       controller.signal.throwIfAborted()
       restored = true
       if (project?.cloudOnly && resolved) {
@@ -156,7 +158,7 @@ export function useAitoStudioProjects({
     }
   }
 
-  async function create({ reset = true, readImport } = {}) {
+  async function create({ reset = true, readImport, fromScratch = true } = {}) {
     const target = store
     const remote = cloud
     const owner = storeOwner
@@ -196,7 +198,7 @@ export function useAitoStudioProjects({
       controller.signal.throwIfAborted()
       onPersisted?.(project, owner)
       remember(project)
-      await loadProject(project, { reset })
+      await loadProject(project, { reset, isNew: fromScratch && !readImport })
       if (project.id !== activeId.value) return
       if (!imported) {
         dirty = true
@@ -212,10 +214,10 @@ export function useAitoStudioProjects({
     }
   }
 
-  function createProject() {
+  function createProject({ fromScratch = true } = {}) {
     if (!store || busy.value || loading.value) return
     flush()
-    return create()
+    return create({ fromScratch })
   }
 
   function importProject(readImport) {

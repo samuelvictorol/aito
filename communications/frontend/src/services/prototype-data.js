@@ -11,14 +11,12 @@ export const DEMO_SECTIONS = [
   ['notifications','Notificações','send','Início',1,'Públicos, prévias e acompanhamento das entregas de cada campanha.'],
   ['schedules','Programações','schedule_send','Início',1,'Avisos futuros e recorrentes com a mesma organização dos envios imediatos.'],
   ['invites','Convites','link','Início',1,'Links para entrada de contatos e autorização de canais.'],
-  ['app-mobile','App de atendimento','smartphone','Pessoas',3,'Quatro canais, uma entrada rápida no computador ou no celular.'],
-  ['collaborators','Colaboradores','support_agent','Pessoas',3,'Logins individuais, assinaturas e permissões por área e ação.'],
   ['contacts','Contatos','group','Pessoas',1,'Cadastro compartilhado, grupos e preferências de recebimento.'],
   ['contacts/groups','Grupos','groups','Pessoas',1,'Segmente os públicos e reutilize grupos nas campanhas.'],
   ['whatsapp-cloud','WhatsApp Cloud','cloud','Canais',1,'API oficial da Meta: templates, mensagens e status de entrega.'],
   ['telegram','Telegram','send','Canais',1,'Bot, conversas e grupos no mesmo painel de atendimento.'],
   ['email','Gmail','mail','Canais',1,'Conteúdo em HTML, remetente e histórico de notificações por e-mail.'],
-  ['whatsapp-web','Conversas Web','forum','WhatsApp Web',2,'IA ativa, triagem e atendimento por colaborador.'],
+  ['whatsapp-web','Conversas Web','forum','WhatsApp Web',2,'IA ativa, triagem e atendimento manual.'],
   ['whatsapp-web/connection','Conexão e QR Code','qr_code_2','WhatsApp Web',2,'Entenda a conexão persistente e as opções de importação. Nenhuma sessão pode ser conectada nesta demonstração.'],
   ['whatsapp-web/flows','Fluxos e simulador','account_tree','WhatsApp Web',2,'Mensagens, decisões, ações e transferência para a equipe em um fluxograma.'],
   ['whatsapp-web/native-flows','Comandos nativos','terminal','WhatsApp Web',2,'Veja o que fazem os comandos de acesso, ajuda e preferências.'],
@@ -29,19 +27,16 @@ export const DEMO_SECTIONS = [
   ['whatsapp-web/logs','Monitoramento','monitor_heart','WhatsApp Web',2,'Eventos e uso das automações em uma linha do tempo.'],
   ['whatsapp-web/settings','Configurações Web','tune','WhatsApp Web',2,'Assinatura do bot, ritmo das mensagens e políticas do atendimento.'],
   ['help','Ajuda','help_center','Úteis',3,'Guias por menu, espaço para tutoriais e orientação do agente.'],
-  ['administrators','Administradores','admin_panel_settings','Governança',3,'Acessos administrativos separados dos perfis de colaboradores.'],
   ['whitelabel','Whitelabel','palette','Governança',3,'Nome, logo, cores e identidade da sua operação.'],
   ['backup','Backup e armazenamento','backup','Governança',3,'Consulte coleções, retenção e confirmações para limpeza.'],
   ['integrations','Integrações externas','hub','Governança',3,'Apps, escopos e acesso controlado a templates.'],
   ['terms','Termos e LGPD','verified_user','Governança',3,'Documentos, versões, preferências e direitos dos titulares.'],
-  ['logins','Logins dos contatos','login','Governança',3,'Acompanhe o uso de links de acesso aos perfis dos contatos.'],
-  ['colaborador','Perfil do colaborador','badge','Perfis',3,'Um espaço de trabalho com as áreas liberadas para cada pessoa.'],
   ['meu-perfil','Perfil do contato','person','Perfis',3,'Histórico de notificações e preferências do próprio contato.'],
 ].map(([key,title,icon,group,stage,description])=>({key,title,icon,group,stage,description}))
 export const DEMO_CONTACTS = [
   {id:'ana',name:'Ana Martins',email:'ana@example.com',phone:'(11) 90000-0001',group:'Clientes',status:'IA ativa',initials:'AM',last:'Quero conhecer as opções de atendimento.',time:'10:42'},
   {id:'bruno',name:'Bruno Lima',email:'bruno@example.com',phone:'(11) 90000-0002',group:'Pós-venda',status:'Triagem',initials:'BL',last:'Recebi a confirmação, obrigado!',time:'10:38'},
-  {id:'carla',name:'Carla Souza',email:'carla@example.com',phone:'(11) 90000-0003',group:'Clientes',status:'Atendido por Júlia',initials:'CS',last:'Podemos conversar sobre meu pedido?',time:'10:31'},
+  {id:'carla',name:'Carla Souza',email:'carla@example.com',phone:'(11) 90000-0003',group:'Clientes',status:'Atendimento manual',initials:'CS',last:'Podemos conversar sobre meu pedido?',time:'10:31'},
   {id:'diego',name:'Diego Alves',email:'diego@example.com',phone:'(11) 90000-0004',group:'Treinamentos',status:'Concluído',initials:'DA',last:'Tudo certo para amanhã.',time:'09:54'},
 ]
 export const DEMO_CHANNELS = [
@@ -52,7 +47,7 @@ export const DEMO_CHANNELS = [
 ]
 export const DEMO_COMMANDS = [
   {command:'/login',title:'Acesso ao próprio perfil',description:'Envia um link temporário para o contato consultar seu cadastro e histórico. Não é login administrativo.',steps:['Contato envia /login','Sistema identifica o contato','Link pessoal e temporário','Meu perfil e histórico']},
-  {command:'/notify-me',title:'Autorizar notificações',description:'Registra a autorização para receber notificações no canal, conforme as configurações da operação.',steps:['Receber o comando','Identificar o canal','Registrar preferência','Confirmar autorização']},
+  {command:'/permitir-notificacao',title:'Autorizar notificações',description:'Registra a autorização para receber notificações no canal, conforme as configurações da operação.',steps:['Receber o comando','Identificar o canal','Registrar preferência','Confirmar autorização']},
   {command:'/stop',title:'Parar de receber',description:'Representa o comando de saída configurado na operação: revoga o recebimento naquele canal.',steps:['Solicitação de saída','Atualizar preferência','Bloquear novos disparos','Confirmar ao contato']},
   {command:'/help',title:'Ajuda e comandos',description:'Apresenta as opções de ajuda disponíveis. Comandos e aliases podem variar conforme a configuração.',steps:['Receber pedido','Consultar opções','Responder com ajuda']},
   {command:'menu',title:'Recomeçar o fluxo',description:'Retorna à entrada do fluxograma de atendimento quando essa palavra é configurada no fluxo.',steps:['Reconhecer a palavra','Sair do caminho atual','Exibir o menu inicial']},
@@ -68,10 +63,10 @@ export const DEMO_TEMPLATES = [
 export const DEMO_EVENTS = [
   ['10:42','Mensagem recebida','WhatsApp Web','Conversa encaminhada ao fluxo de boas-vindas.'],
   ['10:41','Template entregue','WhatsApp Cloud','Exemplo de confirmação de entrega do provedor.'],
-  ['10:39','Atendimento assumido','Colaboradores','Júlia iniciou o atendimento de Carla.'],
+  ['10:39','Atendimento assumido','WhatsApp Web','O atendimento de Carla passou para o modo manual.'],
   ['10:35','Notificação enviada','Gmail','Orientações do atendimento entregues ao serviço de e-mail.'],
   ['10:30','Programação preparada','Sistema','Lembrete de amanhã aguardando o horário definido.'],
 ]
 export function prototypeUrl(key='agent-ai') { return '/prototype/'+key }
-export function prototypeSection(path) { let key=String(path).split(/[?#]/)[0].replace(/^\/prototype\/?/,'').replace(/\/$/,'')||'agent-ai';if(key==='app-mobile/web')key='whatsapp-web';if(key==='app-mobile/cloud')key='whatsapp-cloud';if(key.startsWith('whatsapp-web/flows/'))key='whatsapp-web/flows';if(key.startsWith('notificacao/'))key='templates';return DEMO_SECTIONS.find(item=>item.key===key)||null }
+export function prototypeSection(path) { let key=String(path).split(/[?#]/)[0].replace(/^\/prototype\/?/,'').replace(/\/$/,'')||'agent-ai';if(key.startsWith('whatsapp-web/flows/'))key='whatsapp-web/flows';if(key.startsWith('notificacao/'))key='templates';return DEMO_SECTIONS.find(item=>item.key===key)||null }
 export function tourSections(stage) { return DEMO_SECTIONS.filter(item=>item.stage===stage) }

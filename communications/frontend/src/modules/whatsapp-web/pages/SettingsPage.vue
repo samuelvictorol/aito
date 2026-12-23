@@ -1,4 +1,5 @@
 <script setup>
+import { inPrototype } from '../../../services/prototype-runtime.js'
 import { vCanAction } from '../../../services/permission-directives.js'
 import { canArea, canAction, isCollaborator } from '../../../services/access.js'
 import { getStoredUser } from '../../../services/tokens.js'
@@ -43,7 +44,7 @@ onMounted(load)
 
 <template>
   <section>
-    <ConversationSignature class="q-mb-md"/>
+    <ConversationSignature v-if="!inPrototype()" class="q-mb-md"/>
     <div class="page-head"><div><h1>Configurações do WhatsApp Web</h1><p>Gerencie quem recebe respostas automáticas, as assinaturas das mensagens e os ajustes da conexão.</p></div><button v-can-action="'web_settings.configure'" class="btn" :disabled="loading" @click="save">{{ loading ? 'Aplicando…' : 'Salvar configurações' }}</button></div>
     <section v-if="actor()?.role === 'admin'" class="settings-grid audience-grid" aria-label="Contatos das automações">
       <AutomationAllowlist />
@@ -59,7 +60,8 @@ onMounted(load)
           </div>
           <div>
             <label class="toggle"><input v-model="form.messages.panelSignatureEnabled" type="checkbox">Assinar respostas pelo painel</label>
-            <p>Usa a assinatura escolhida acima. Cada colaborador configura a sua no acesso da equipe.</p>
+            <p v-if="inPrototype()">Usa a assinatura do administrador do AitoZap.</p>
+            <p v-else>Usa a assinatura escolhida acima. Cada colaborador configura a sua no acesso da equipe.</p>
           </div>
         </div>
       </article>

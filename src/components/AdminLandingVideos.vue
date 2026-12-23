@@ -170,7 +170,7 @@ onBeforeUnmount(() => controller.abort())
     </q-dialog>
   </section>
   <AdminStudioMediaCatalog name="trending" label="Trending Aito" />
-  <AdminStudioMediaCatalog name="factory" label="Content Factory" />
+  <AdminStudioMediaCatalog name="factory" label="Conteúdo explicativo" />
   <AdminVideoReferences />
 </template>
 

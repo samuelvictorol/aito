@@ -5,7 +5,7 @@ import { useAppStore } from '../stores/app.js'
 import { refreshAccessToken } from '../services/auth-refresh.js'
 import { routeAllowed, firstAllowed } from '../services/access.js'
 import { installRouteLoading } from '../services/route-loading.js'
-import { prototypeDestination } from '../services/prototype-mode.js'
+import { prototypeDestination, prototypeRedirect } from '../services/prototype-mode.js'
 import { isAitoZapAdminPreview } from '../services/embedded-host.js'
 import { communicationStudioTarget } from '../services/communication-studios.js'
 
@@ -14,8 +14,6 @@ const whatsAppChats = () => import('../modules/whatsapp-web/pages/ChatsPage.vue'
 
 const routes = [
   {path:'/system-events',name:'system-events',component:()=>import('../components/SystemEventsConsole.vue'),meta:{requiresAuth:true}},
-  { path: '/prototype/login', name: 'prototype-login', component: () => import('../pages/LoginPage.vue'), meta: { public: true, prototype: true } },
-  { path: '/prototype/colaboradores', alias: '/prototype/whatsapp-web/atendente', name: 'prototype-team-login', component: () => import('../pages/LoginPage.vue'), props: { collaboratorOnly: true }, meta: { public: true, prototype: true } },
   { path: '/prototype/:section(.*)*', name: 'prototype', component: () => import('../pages/PrototypePage.vue'), meta: { public: true, prototype: true } },
   { path: '/notificacao/:slug', name: 'public-site', component: () => import('../pages/PublicSitePage.vue'), meta: { public: true } },
   {
@@ -130,7 +128,7 @@ router.beforeEach(async (to, from) => {
   if (from.meta.prototype && !to.meta.prototype) {
     return prototypeDestination(to)
   }
-  if (to.meta.prototype) return
+  if (to.meta.prototype) return prototypeRedirect(to)
   const auth = useAuthStore()
   if (to.path === '/sistema') {
     await auth.bootstrap()

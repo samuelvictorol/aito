@@ -1,7 +1,33 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cutStudioScene, parseStudioScript, splitStudioClip, studioFrame, studioRenderSize, studioSubtitles, studioTimeline, videoFormats } from '../src/services/aitoiaVideo.js'
+import { studioMasterFormat, drawStudioFrame, cutStudioScene, parseStudioScript, splitStudioClip, studioFrame, studioRenderSize, studioSubtitles, studioTimeline, videoFormats } from '../src/services/aitoiaVideo.js'
 import { cleanSceneScript, normalizeVoiceReference, parseVideoPlan } from '../src/services/aitoiaVideoPlan.js'
+
+test('automatic master uses the first available video and keeps the native composition ratio', () => {
+  const video = (videoWidth, videoHeight) => ({ media: { isVideo: true, element: { videoWidth, videoHeight } } })
+  const image = { media: { isVideo: false, element: { naturalWidth: 900, naturalHeight: 900 } } }
+  const scenes = [{}, image, video(1080, 1920), video(1920, 1080)]
+  assert.equal(studioMasterFormat('auto', []).id, 'landscape')
+  assert.equal(studioMasterFormat('auto', [image]).id, 'square')
+  assert.equal(studioMasterFormat('auto', scenes).label, '9:16')
+  assert.equal(studioMasterFormat('landscape', scenes).label, '16:9')
+  assert.equal(studioMasterFormat('auto', scenes.reverse()).label, '16:9')
+  const classic = studioMasterFormat('auto', [video(640, 480)])
+  assert.equal(classic.label, '4:3')
+  assert.deepEqual(studioRenderSize(classic, 'high'), { width: 1920, height: 1440 })
+})
+
+test('automatic composition fits a portrait clip inside a wide canvas without cropping', () => {
+  const frames = []
+  const context = { fillRect() {}, drawImage(...args) { frames.push(args.slice(1)) } }
+  const canvas = { width: 1280, height: 720, getContext: () => context }
+  const portrait = { media: { isVideo: true, element: { videoWidth: 720, videoHeight: 1280, readyState: 3 } } }
+  drawStudioFrame(canvas, portrait, true)
+  assert.equal(context.fillStyle, '#000')
+  assert.deepEqual(frames[0], [437.5, 0, 405, 720])
+  drawStudioFrame(canvas, portrait)
+  assert.ok(frames[1][1] < 0)
+})
 
 test('generated narration can produce a three-second character sample without relaxing uploaded voice limits', async t => {
   const original = globalThis.OfflineAudioContext

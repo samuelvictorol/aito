@@ -22,6 +22,21 @@ export function masterLayout(timeline, scale) {
   return { clips, width, pixelAt, timeAt }
 }
 
+// Consecutive sounds share a row. Polyphonic sounds occupy separate rows.
+// Keep the row stable while dragging by passing the draft only to the view.
+export function masterAudioRows(items, layout) {
+  const ends = []
+  const clips = items.slice().sort((a, b) => a.start - b.start).map(item => {
+    const left = layout.pixelAt(item.start)
+    const right = Math.max(left + 16, layout.pixelAt(item.end))
+    const available = ends.findIndex(end => end <= left)
+    const row = available < 0 ? ends.length : available
+    ends[row] = right
+    return { ...item, left, width: right - left, row }
+  })
+  return { clips, rows: ends.length }
+}
+
 export function fitMasterScale(timeline, availableWidth) {
   if (!timeline.duration) return 48
   if (masterLayout(timeline, maxScale).width <= availableWidth) return maxScale

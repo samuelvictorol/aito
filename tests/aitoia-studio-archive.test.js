@@ -23,6 +23,10 @@ test('a video project can be exported and restored before adding its first scene
   assert.deepEqual(restored.scenes, [])
   assert.equal(restored.sceneId, '')
   assert.equal(restored.title, draft.title)
+  const automatic = await readStudioProject(await zip({ ...draft, aspectRatio: 'auto', version: 9,
+    storyboards: { boards: [{ id: 'test', draft: {} }] } }), 'video')
+  assert.equal(automatic.formatId, 'auto')
+  assert.deepEqual(automatic.scenes, [])
   await assert.rejects(readStudioProject(await zip({ ...draft, scenes: null }), 'video'), /ZIP precisa conter/)
 })
 
@@ -50,6 +54,19 @@ test('video archives v8 retain scene aspect, mute/gain and linked audio timing',
   assert.equal(project.masterAudioTracks[0].offset, .5)
   assert.equal(project.masterAudioTracks[1].sceneId, null)
   assert.equal(project.masterAudioTracks[1].muted, true)
+})
+
+test('a detached original and linked voice-over restore with the new scene identifiers', async () => {
+  const path = 'midias/locucao.wav'
+  const wav = new Blob(['RIFF0000WAVEfmt '], { type: 'audio/wav' })
+  const manifest = { format: 'aitoia-video', version: 9, aspectRatio: '16:9',
+    storyboards: { boards: [{ id: 'test', draft: {} }] },
+    scenes: [{ id: 'a', audioPosition: 3.5 }, { id: 'b' }],
+    narration: { media: path, mix: { sceneId: 'b', volume: .6, offset: .1, muted: true, position: 1 } } }
+  const project = await readStudioProject(await zip(manifest, [{ name: path, blob: wav }]), 'video')
+  assert.equal(project.scenes[0].audioPosition, 3.5)
+  assert.equal(project.scenes[1].audioPosition, null)
+  assert.deepEqual(project.narrationMix, { sceneId: project.scenes[1].id, volume: .6, offset: .1, muted: true, position: 1 })
 })
 
 test('video archives default to generated audio and preserve explicit silent scene and composer preferences', async () => {

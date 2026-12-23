@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { studioCropRect, scheduledMasterAudio, normalizeSceneVolume, normalizeMasterAudioTrack } from '../src/services/aitoiaMasterEdit.js'
+import { studioCropRect, scheduledMasterAudio, normalizeSceneVolume, normalizeMasterAudioTrack, sceneAudioTracks, masterAudioSpan, placeMasterAudio, narrationMix } from '../src/services/aitoiaMasterEdit.js'
 
 test('visual crop is centered, zoomed and clamped while maintaining aspect ratio', () => {
   const normal = studioCropRect(1920, 1080, 9 / 16)
@@ -35,4 +35,44 @@ test('volumes and invalid offsets are normalized', () => {
   assert.equal(normalizeSceneVolume(-1), 0)
   assert.equal(normalizeMasterAudioTrack({ duration: 4, offset: 6, position: -3 }).offset, 4)
   assert.equal(normalizeMasterAudioTrack({ duration: 4, offset: 6, position: -3 }).position, 0)
+})
+
+test('original audio follows its source cut, can move across scenes, mute and snap back without copying the file', () => {
+  const file = new Blob(['source'])
+  const scene = { id: 'b', media: { isVideo: true, file }, offset: 20, volume: .8 }
+  const timeline = { duration: 10, segments: [
+    { scene: { id: 'a' }, start: 0, end: 4 },
+    { scene, start: 4, end: 10 },
+  ] }
+  const read = () => sceneAudioTracks(timeline)[0]
+  assert.equal(read().file, file)
+  assert.equal(read().sceneId, 'b')
+  assert.deepEqual(masterAudioSpan(read(), timeline), { start: 4, end: 10 })
+  scene.audioPosition = 1
+  assert.equal(read().sceneId, null)
+  assert.deepEqual(masterAudioSpan(read(), timeline), { start: 1, end: 7 })
+  const [part] = scheduledMasterAudio([read()], timeline, 4)
+  assert.equal(part.duration, 3)
+  assert.equal(part.offset, 23)
+  assert.equal(part.position, 0)
+  assert.equal(part.volume, .8)
+  scene.muted = true
+  assert.deepEqual(scheduledMasterAudio([read()], timeline), [])
+  assert.equal(read().muted, true)
+  scene.audioPosition = null
+  assert.equal(read().sceneId, scene.id)
+  assert.equal(read().position, 0)
+})
+
+test('audio placement and narration keep one time base with clipped export and valid bounds', () => {
+  const timeline = { duration: 9, segments: [{ start: 5, end: 9, scene: { id: 's' } }] }
+  assert.deepEqual(placeMasterAudio(timeline, -5), { sceneId: null, position: 0 })
+  assert.deepEqual(placeMasterAudio(timeline, 7.25, 's'), { sceneId: 's', position: 2.25 })
+  assert.deepEqual(placeMasterAudio(timeline, 12), { sceneId: null, position: 8.99 })
+  const mix = narrationMix({ position: 1.5, sceneId: 's', offset: .25, volume: 2 })
+  const [narration] = scheduledMasterAudio([{ ...mix, file: new Blob(['voice']), duration: 9 }], timeline, 7)
+  assert.equal(narration.position, 0)
+  assert.equal(narration.offset, .75)
+  assert.equal(narration.duration, 2)
+  assert.equal(narration.volume, 1)
 })

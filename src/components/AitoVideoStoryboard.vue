@@ -28,8 +28,15 @@ watch(modelValue, value => { studio.value = value }, { flush: 'sync' })
 const emit = defineEmits(['login', 'balance', 'use-video', 'master'])
 const $q = useQuasar()
 const { isDark } = useAitoIATheme()
-const scriptOpen = ref(true)
+const scriptOpen = ref(false)
+const exampleOpen = ref(false)
+const scriptsPanel = ref(null)
+function showScripts() {
+  scriptOpen.value = true
+  scriptsPanel.value?.$el.scrollIntoView({ block: 'start' })
+}
 const imageOpen = ref(true)
+const generatorPanel = ref(null)
 const catalog = shallowRef(null)
 const catalogBusy = ref(false)
 const catalogError = ref('')
@@ -147,6 +154,7 @@ function prepareScene() {
   edit({ title: scene.value.title, prompt: scene.value.prompt, componentIds: [...scene.value.componentIds],
     scriptId: script.value.id, sceneId: scene.value.id })
   imageOpen.value = true
+  generatorPanel.value?.$el.scrollIntoView({ block: 'start' })
 }
 function attachResultToScene() {
   if (!scene.value || !selectedResult.value) return
@@ -403,71 +411,22 @@ onBeforeUnmount(() => {
 <template>
   <section class="storyboard" aria-label="Criar Storyboard" @paste="onPaste">
     <header class="storyboard__hero">
-      <div class="storyboard__hero-copy"><q-icon name="mdi-view-dashboard-edit-outline" size="25px" /><div><h2>Criar Storyboard</h2>
-        <p>Organize o roteiro e visualize enquadramentos antes de produzir o vídeo.</p></div></div>
-      <span class="storyboard__count"><q-icon name="mdi-filmstrip-box-multiple" /> {{ studio.scripts.length }} roteiros · {{ resultList.length }} imagens</span>
+      <div class="storyboard__hero-copy">
+        <h2><q-icon name="mdi-view-dashboard-edit-outline" /> Criar storyboard</h2>
+        <p>Organize o roteiro e visualize enquadramentos antes de produzir o vídeo.</p>
+        <q-btn no-caps outline icon="mdi-script-text-outline" label="Roteiros e cenas" @click="showScripts" />
+        <small>{{ studio.scripts.length }} {{ studio.scripts.length === 1 ? 'roteiro' : 'roteiros' }} · {{ resultList.length }} {{ resultList.length === 1 ? 'imagem' : 'imagens' }}</small>
+      </div>
+      <button type="button" class="storyboard__example" aria-label="Ampliar exemplo de storyboard" @click="exampleOpen = true">
+        <img src="/aitoia-storyboard-example.webp" width="1120" height="630" alt="Prancha de seis quadros com um robô seguindo um pássaro de papel ao pôr do sol" />
+        <span><q-icon name="mdi-magnify-plus-outline" size="16px" /> Ver exemplo</span>
+      </button>
     </header>
 
-    <slot name="project" />
-
-    <q-expansion-item v-model="scriptOpen" icon="mdi-script-text-outline" label="Roteiros e cenas" class="storyboard__section">
-      <div class="storyboard__body">
-        <div class="storyboard__toolbar">
-          <q-select outlined dense :dark="isDark" :model-value="studio.selectedScriptId" :options="studio.scripts" option-label="title" option-value="id"
-            emit-value map-options label="Roteiro" class="storyboard__grow" :disable="locked" @update:model-value="selectScript" />
-          <q-btn outline no-caps icon="mdi-plus" label="Novo roteiro" :disable="locked || studio.scripts.length >= storyboardLimits.scripts" @click="addScript" />
-          <q-btn v-if="script" flat round dense icon="mdi-trash-can-outline" aria-label="Remover roteiro" :disable="locked" @click="removeScript" />
-        </div>
-        <div v-if="script" class="storyboard__script-grid">
-          <div class="storyboard__stack">
-            <q-input outlined dense :dark="isDark" :model-value="script.title" maxlength="80" label="Título do roteiro" :disable="locked" @update:model-value="value => editScript({ title: value })" />
-            <q-input outlined autogrow type="textarea" :dark="isDark" :model-value="script.brief" maxlength="4000" label="Briefing / roteiro"
-              placeholder="História, objetivo, personagens, diálogo, ritmo…" :disable="locked" @update:model-value="value => editScript({ brief: value })" />
-            <q-btn unelevated no-caps class="storyboard__primary" icon="mdi-creation-outline" :label="script.scenes.length ? 'Refazer roteiro com IA' : 'Gerar roteiro com IA'"
-              :disable="locked || !script.brief.trim()" @click="beginAI('script')" />
-          </div>
-          <div class="storyboard__stack storyboard__scene-panel">
-            <div class="storyboard__toolbar"><strong>Cenas · {{ script.scenes.length }}/{{ storyboardLimits.scenes }}</strong><q-space />
-              <q-btn outline dense no-caps icon="mdi-plus" label="Adicionar cena" :disable="locked || script.scenes.length >= storyboardLimits.scenes" @click="addScene" />
-            </div>
-            <div class="storyboard__scene-strip" v-if="script.scenes.length" role="group" aria-label="Cenas do roteiro">
-              <button v-for="(item, index) in script.scenes" :key="item.id" type="button" :disabled="locked" :aria-pressed="studio.selectedSceneId === item.id"
-                @click="update({ selectedSceneId: item.id })">
-                <img v-if="previews.get(components.find(component => component.id === item.imageId)?.file)" :src="previews.get(components.find(component => component.id === item.imageId)?.file)" alt="" />
-                <q-icon v-else name="mdi-image-outline" size="21px" /><span><small>{{ index + 1 }}. · {{ item.duration }}s</small><strong>{{ item.title || 'Cena sem nome' }}</strong></span>
-              </button>
-            </div>
-            <div v-if="scene" class="storyboard__stack">
-              <div class="storyboard__toolbar storyboard__scene-fields">
-                <q-input outlined dense :dark="isDark" :model-value="scene.title" maxlength="80" label="Título da cena" class="storyboard__grow"
-                  :disable="locked" @update:model-value="value => editScene({ title: value })" />
-                <q-input outlined dense :dark="isDark" type="number" :model-value="scene.duration" label="Duração (s)" min="1" max="30"
-                  style="width:98px" :disable="locked" @update:model-value="value => editScene({ duration: Math.max(1, Math.min(30, Math.round(Number(value) || 5))) })" />
-              </div>
-              <AitoComponentPrompt :model-value="scene.prompt" :component-ids="scene.componentIds" :components="components" label="Descrição visual da cena"
-                :maxlength="maxStoryboardPromptLength" :rows="3" long-prompt-attachment placeholder="Ação, câmera, elementos e cenário…" :disabled="locked"
-                @update:model-value="value => editScene({ prompt: value })" @update:component-ids="value => editScene({ componentIds: value })" />
-              <div class="storyboard__toolbar">
-                <q-btn flat dense no-caps icon="mdi-arrow-up" aria-label="Mover cena para cima" :disable="locked || script.scenes[0].id === scene.id" @click="moveScene(-1)"/>
-                <q-btn flat dense no-caps icon="mdi-arrow-down" aria-label="Mover cena para baixo" :disable="locked || script.scenes.at(-1).id === scene.id" @click="moveScene(1)"/>
-                <q-btn flat dense no-caps icon="mdi-delete-outline" aria-label="Remover cena do roteiro" :disable="locked" @click="removeScene"/>
-                <q-space />
-                <q-btn outline dense no-caps icon="mdi-auto-fix" label="Otimizar" :disable="locked || !scene.prompt.trim()" @click="beginAI('scene')" />
-                <q-btn unelevated dense no-caps class="storyboard__primary" label="Preparar imagem" icon="mdi-image-plus-outline"
-                  :disable="locked" @click="prepareScene"/>
-              </div>
-              <q-btn v-if="selectedResult && scene.imageId !== selectedResult.id" outline dense no-caps icon="mdi-link-variant"
-                label="Vincular imagem selecionada" :disable="locked" @click="attachResultToScene" />
-            </div>
-            <p v-else class="storyboard__empty">Crie uma cena manualmente ou gere um roteiro a partir do briefing.</p>
-          </div>
-        </div>
-      </div>
-    </q-expansion-item>
-
-    <q-expansion-item v-model="imageOpen" icon="mdi-image-multiple-outline" label="Gerar Imagem ou Storyboard" class="storyboard__section">
+    <q-expansion-item ref="generatorPanel" v-model="imageOpen" icon="mdi-image-multiple-outline" label="Gerar Imagem ou Storyboard" class="storyboard__section">
       <div class="storyboard__body storyboard__generator">
         <div class="storyboard__stack">
+          <slot name="project" />
           <q-btn-toggle spread no-caps unelevated :model-value="editor.mode" :options="[{ label: 'Imagem única', value: 'image', icon: 'mdi-image-outline' },
             { label: 'Prancha storyboard', value: 'board', icon: 'mdi-view-grid-outline' }]" toggle-color="teal-7" class="storyboard__toggle"
             :disable="locked" @update:model-value="value => edit({ mode: value })" />
@@ -570,6 +529,70 @@ onBeforeUnmount(() => {
     <p v-if="error" role="alert" class="storyboard__error">{{ error }}</p>
     <p v-if="notice" role="status" class="storyboard__notice">{{ notice }}</p>
 
+    <q-expansion-item ref="scriptsPanel" v-model="scriptOpen" icon="mdi-script-text-outline" label="Roteiros e cenas" class="storyboard__section">
+      <div class="storyboard__body">
+        <div class="storyboard__toolbar">
+          <q-select outlined dense :dark="isDark" :model-value="studio.selectedScriptId" :options="studio.scripts" option-label="title" option-value="id"
+            emit-value map-options label="Roteiro" class="storyboard__grow" :disable="locked" @update:model-value="selectScript" />
+          <q-btn outline no-caps icon="mdi-plus" label="Novo roteiro" :disable="locked || studio.scripts.length >= storyboardLimits.scripts" @click="addScript" />
+          <q-btn v-if="script" flat round dense icon="mdi-trash-can-outline" aria-label="Remover roteiro" :disable="locked" @click="removeScript" />
+        </div>
+        <div v-if="script" class="storyboard__script-grid">
+          <div class="storyboard__stack">
+            <q-input outlined dense :dark="isDark" :model-value="script.title" maxlength="80" label="Título do roteiro" :disable="locked" @update:model-value="value => editScript({ title: value })" />
+            <q-input outlined autogrow type="textarea" :dark="isDark" :model-value="script.brief" maxlength="4000" label="Briefing / roteiro"
+              placeholder="História, objetivo, personagens, diálogo, ritmo…" :disable="locked" @update:model-value="value => editScript({ brief: value })" />
+            <q-btn unelevated no-caps class="storyboard__primary" icon="mdi-creation-outline" :label="script.scenes.length ? 'Refazer roteiro com IA' : 'Gerar roteiro com IA'"
+              :disable="locked || !script.brief.trim()" @click="beginAI('script')" />
+          </div>
+          <div class="storyboard__stack storyboard__scene-panel">
+            <div class="storyboard__toolbar"><strong>Cenas · {{ script.scenes.length }}/{{ storyboardLimits.scenes }}</strong><q-space />
+              <q-btn outline dense no-caps icon="mdi-plus" label="Adicionar cena" :disable="locked || script.scenes.length >= storyboardLimits.scenes" @click="addScene" />
+            </div>
+            <div class="storyboard__scene-strip" v-if="script.scenes.length" role="group" aria-label="Cenas do roteiro">
+              <button v-for="(item, index) in script.scenes" :key="item.id" type="button" :disabled="locked" :aria-pressed="studio.selectedSceneId === item.id"
+                @click="update({ selectedSceneId: item.id })">
+                <img v-if="previews.get(components.find(component => component.id === item.imageId)?.file)" :src="previews.get(components.find(component => component.id === item.imageId)?.file)" alt="" />
+                <q-icon v-else name="mdi-image-outline" size="21px" /><span><small>{{ index + 1 }}. · {{ item.duration }}s</small><strong>{{ item.title || 'Cena sem nome' }}</strong></span>
+              </button>
+            </div>
+            <div v-if="scene" class="storyboard__stack">
+              <div class="storyboard__toolbar storyboard__scene-fields">
+                <q-input outlined dense :dark="isDark" :model-value="scene.title" maxlength="80" label="Título da cena" class="storyboard__grow"
+                  :disable="locked" @update:model-value="value => editScene({ title: value })" />
+                <q-input outlined dense :dark="isDark" type="number" :model-value="scene.duration" label="Duração (s)" min="1" max="30"
+                  style="width:98px" :disable="locked" @update:model-value="value => editScene({ duration: Math.max(1, Math.min(30, Math.round(Number(value) || 5))) })" />
+              </div>
+              <AitoComponentPrompt :model-value="scene.prompt" :component-ids="scene.componentIds" :components="components" label="Descrição visual da cena"
+                :maxlength="maxStoryboardPromptLength" :rows="3" long-prompt-attachment placeholder="Ação, câmera, elementos e cenário…" :disabled="locked"
+                @update:model-value="value => editScene({ prompt: value })" @update:component-ids="value => editScene({ componentIds: value })" />
+              <div class="storyboard__toolbar">
+                <q-btn flat dense no-caps icon="mdi-arrow-up" aria-label="Mover cena para cima" :disable="locked || script.scenes[0].id === scene.id" @click="moveScene(-1)"/>
+                <q-btn flat dense no-caps icon="mdi-arrow-down" aria-label="Mover cena para baixo" :disable="locked || script.scenes.at(-1).id === scene.id" @click="moveScene(1)"/>
+                <q-btn flat dense no-caps icon="mdi-delete-outline" aria-label="Remover cena do roteiro" :disable="locked" @click="removeScene"/>
+                <q-space />
+                <q-btn outline dense no-caps icon="mdi-auto-fix" label="Otimizar" :disable="locked || !scene.prompt.trim()" @click="beginAI('scene')" />
+                <q-btn unelevated dense no-caps class="storyboard__primary" label="Preparar imagem" icon="mdi-image-plus-outline"
+                  :disable="locked" @click="prepareScene"/>
+              </div>
+              <q-btn v-if="selectedResult && scene.imageId !== selectedResult.id" outline dense no-caps icon="mdi-link-variant"
+                label="Vincular imagem selecionada" :disable="locked" @click="attachResultToScene" />
+            </div>
+            <p v-else class="storyboard__empty">Crie uma cena manualmente ou gere um roteiro a partir do briefing.</p>
+          </div>
+        </div>
+      </div>
+    </q-expansion-item>
+
+    <slot name="components" />
+    <q-dialog v-model="exampleOpen">
+      <q-card class="storyboard__example-full aito-ai-theme" :dark="isDark">
+        <q-card-actions align="between"><strong>Exemplo de storyboard</strong>
+          <q-btn v-close-popup flat dense round icon="mdi-close" aria-label="Fechar exemplo" />
+        </q-card-actions>
+        <img src="/aitoia-storyboard-example.webp" alt="Seis enquadramentos da história do robô e do pássaro de papel" />
+      </q-card>
+    </q-dialog>
     <q-dialog :model-value="!!quote" @update:model-value="value => { if (!value) quote = null }">
       <q-card v-if="quote" class="storyboard__dialog aito-ai-theme" :dark="isDark">
         <q-card-section><h3>Confirmar geração de imagem</h3>
@@ -601,10 +624,27 @@ onBeforeUnmount(() => {
 .storyboard__selected-model { display: grid; gap: 2px; min-width: 0; padding-block: 3px; line-height: 1.35; overflow-wrap: anywhere; color: var(--aito-ai-text); }
 .storyboard__selected-model small { color: var(--aito-ai-muted); }
 .storyboard{display:grid;gap:16px;min-width:0;grid-column:1/-1;color:var(--aito-ai-text)}
-.storyboard__hero{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px;border:1px solid var(--aito-ai-line);border-radius:16px;background:var(--aito-ai-surface)}
-.storyboard__hero-copy{display:flex;align-items:center;gap:14px}.storyboard__hero-copy>.q-icon{color:var(--aito-ai-accent,#13bc9d)}
-.storyboard h2,.storyboard h3,.storyboard__dialog h3{margin:0;font-size:1.16rem;line-height:1.3;font-weight:760}
-.storyboard__hero p{margin:4px 0 0;color:var(--aito-ai-muted)}.storyboard__count{display:flex;align-items:center;gap:6px;padding:7px 12px;color:#079880;font-weight:700;background:#13bc9d17;border-radius:999px}
+.storyboard__hero {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(230px,32%); align-items:center; gap:18px;
+  padding:clamp(14px,2vw,28px); border:1px solid var(--aito-ai-line); border-radius:18px; background:var(--aito-ai-surface);
+}
+.storyboard h2,.storyboard h3,.storyboard__dialog h3 { margin:0; font-size:1.16rem; line-height:1.3; font-weight:760; }
+.storyboard__hero h2 { font-size:clamp(1.3rem,2vw,1.85rem); letter-spacing:-.025em; }
+.storyboard__hero h2 .q-icon { color:var(--aito-ai-accent); vertical-align:-.12em; }
+.storyboard__hero p { margin:6px 0 15px; max-width:48ch; color:var(--aito-ai-muted); }
+.storyboard__hero small { display:inline-block; margin:6px 10px; color:var(--aito-ai-muted); }
+.storyboard__example { position:relative; border:0; cursor:zoom-in; padding:0; overflow:hidden; border-radius:12px; box-shadow:0 4px 14px #0b14242b; }
+.storyboard__example img,.storyboard__example-full img { display:block; width:100%; height:auto; }
+.storyboard__example span { position:absolute; right:8px; bottom:8px; background:#0d1423e6; color:white; border-radius:20px; padding:5px 10px; font-size:12px; }
+.storyboard__example-full { width:min(1120px,94vw); max-width:94vw; }
+.storyboard__example-full img { max-height:75dvh; object-fit:contain; }
+.storyboard__section { scroll-margin-top:calc(var(--video-header-height) + var(--video-tabs-height) + 24px); }
+@media(max-width:650px){
+  .storyboard__hero { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .storyboard__example { justify-self:center; width:min(100%,330px); }
+  .storyboard__hero p { margin-bottom:8px; }
+  .storyboard__toggle :deep(.q-btn) { font-size:.8rem; padding:6px; }
+}
 .storyboard__section{border:1px solid var(--aito-ai-line);border-radius:14px;background:var(--aito-ai-panel,var(--aito-ai-surface));overflow:hidden}
 .storyboard__section :deep(.q-item){min-height:57px;font-weight:750}
 .storyboard__body{padding:16px;display:grid;gap:16px}.storyboard__toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}.storyboard__grow{flex:1 1 180px;min-width:0}.storyboard__stack{display:grid;gap:12px;align-content:start;min-width:0}.storyboard__script-grid,.storyboard__generator{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
@@ -620,6 +660,6 @@ onBeforeUnmount(() => {
 .storyboard__preview{display:grid;place-items:center;position:relative;min-height:230px;width:100%;border:0;border-radius:11px;overflow:hidden;background:#142e2920;color:inherit;padding:0}.storyboard__preview img{display:block;width:100%;max-height:520px;object-fit:contain;background:#000}.storyboard__preview>.q-icon:last-child{position:absolute;right:10px;bottom:10px;background:#132e29b0;color:white;border-radius:6px;padding:2px}.storyboard__placeholder{align-content:center;gap:14px;color:var(--aito-ai-muted);min-height:290px}.storyboard__placeholder>.q-icon:last-child{position:static;color:inherit;background:none}
 .storyboard__results-list button{flex:0 0 106px;flex-direction:column;align-items:stretch;padding:4px;font-size:.72rem}.storyboard__results-list img{width:96px;height:64px;border-radius:5px;object-fit:cover}.storyboard__results-list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.storyboard__saved{font-size:.86rem;color:#13a789}.storyboard__result-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .storyboard__empty,.storyboard__hint,.storyboard__status{margin:0;color:var(--aito-ai-muted);font-size:.9rem}.storyboard__error,.storyboard__notice{padding:12px;border-radius:10px;margin:0;line-height:1.4}.storyboard__error{background:#f4433618;color:#e25249}.storyboard__notice{background:#13bc9d18;color:#079880}.storyboard__dialog{max-width:530px;width:min(94vw,530px);color:var(--aito-ai-text);background:var(--aito-ai-surface)}.storyboard__dialog p{margin:10px 0}.storyboard__lightbox{width:min(94vw,980px);max-width:980px}.storyboard__lightbox img{display:block;max-width:100%;width:100%;max-height:82vh;object-fit:contain}
-@media(max-width:960px){.storyboard__script-grid,.storyboard__generator{grid-template-columns:minmax(0,1fr)}.storyboard__result{order:-1}.storyboard__preview{min-height:180px}.storyboard__placeholder{min-height:205px}}
+@media(max-width:960px){.storyboard__script-grid,.storyboard__generator{grid-template-columns:minmax(0,1fr)}.storyboard__preview{min-height:180px}.storyboard__placeholder{min-height:205px}}
 @media(max-width:480px){.storyboard__body{padding:10px}.storyboard__hero{padding:14px}.storyboard__form-row{grid-template-columns:minmax(0,1fr)}.storyboard__formats button{font-size:.75rem}.storyboard__scene-panel,.storyboard__result{padding:11px}}
 </style>

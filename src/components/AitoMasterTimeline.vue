@@ -10,10 +10,9 @@ const props = defineProps({
   selectedId: String,
   playing: Boolean,
   disabled: Boolean,
-  tracks: { type: Array, default: () => [] },
   unavailable: { type: Function, required: true },
 })
-const emit = defineEmits(['seek', 'add', 'move', 'import', 'audio', 'pause'])
+const emit = defineEmits(['seek', 'add', 'move', 'import', 'pause'])
 const viewport = ref(null)
 const scale = ref(48)
 const automaticZoom = ref(true)
@@ -23,7 +22,6 @@ const head = computed(() => layout.value.pixelAt(props.playhead))
 const dragId = ref('')
 const dropTarget = ref('')
 const name = (scene, index) => scene.heading || scene.fileStem || (scene.kind === 'transition' ? 'Transição' : 'Cena ' + (index + 1))
-const widthOf = track => layout.value.pixelAt(track.position + track.duration) - layout.value.pixelAt(track.position)
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
 const offsetX = clientX => clientX - viewport.value.getBoundingClientRect().left
 const timeAt = x => layout.value.timeAt(viewport.value.scrollLeft + x - 12)
@@ -78,7 +76,7 @@ function pinch() {
 }
 function begin(event) {
   if (props.disabled || !props.timeline.duration || event.button !== 0) return
-  if (event.target.closest('.track__join, .track__add')) { ignoreClick = false; return }
+  if (event.target.closest('.track__join, .track__add, [data-audio-control]')) { ignoreClick = false; return }
   const ruler = event.target.closest('.track__ruler')
   if (event.pointerType === 'mouse' && !ruler) { ignoreClick = false; return }
   if (pointers.size >= 2) return
@@ -187,10 +185,7 @@ watch([head, () => props.selectedId], follow, { flush: 'post' })
             <q-icon name="mdi-plus" size="24px" />
           </button>
         </div>
-        <div v-for="track in tracks" :key="track.id" class="track__lane">
-          <button type="button" :style="{ left: layout.pixelAt(track.position) + 'px', width: widthOf(track) + 'px' }"
-            :disabled="disabled" :title="track.title" @click="emit('audio')"><q-icon name="mdi-waveform" /> {{ track.title }}</button>
-        </div>
+        <slot name="audio" :layout="layout" :viewport="viewport" />
         <div class="track__head" :style="{ transform: 'translateX(' + head + 'px)' }" />
       </div>
       <button v-else type="button" :disabled="disabled" class="track__empty" @click="emit('add')">
@@ -230,8 +225,6 @@ watch([head, () => props.selectedId], follow, { flush: 'post' })
 .track__join { position:absolute; z-index:2; transform:translateX(-50%); }
 .track__head { position:absolute; width:2px; left:-1px; top:4px; bottom:-4px; border-radius:2px; z-index:3; background:white; box-shadow:0 1px 4px #000a; pointer-events:none; }
 .track__head::before { content:''; position:absolute; width:12px; height:12px; left:-5px; background:white; clip-path:polygon(0 0,100% 0,100% 60%,50% 100%,0 60%); }
-.track__lane { position:relative; height:28px; margin-top:4px; }
-.track__lane button { position:absolute; border-radius:6px; padding:4px 8px; text-align:left; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; background:#55458d; font-size:12px; }
 .track__clips .track__add { margin-left:10px; border-radius:12px; width:42px; height:42px; color:#0d2332; background:var(--mint); }
 .track__empty { width:100%; display:flex; align-items:center; justify-content:center; gap:8px; min-height:58px; margin-top:8px; border-radius:10px; border:1px dashed #636b74 !important; color:var(--mint) !important; font-weight:600 !important; font-size:13px !important; }
 @container (max-width:640px) {

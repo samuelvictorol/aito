@@ -164,7 +164,7 @@
   --aito-scrollbar-highlight: #56ae94;
   --aito-scrollbar-thumb: #387f71;
   --aito-scrollbar-track: #dceee8;
-  --aito-texture: repeating-linear-gradient(115deg, transparent 0 19px, #ffffff30 19px 20px);
+  --aito-texture: none;
 }
 :root[data-aito-palette='dark'] {
   --aito-scrollbar-highlight: #88888e;
@@ -423,7 +423,12 @@
   border-radius: 15px;
   box-shadow: var(--aito-glass-rim), 0 1px 3px #00000014;
 }
-:root[data-aito-glass='studio'][data-aito-ia-theme] .model-carousel__card--selected { border-color: var(--aito-ai-accent-strong); }
+:root[data-aito-glass='studio'][data-aito-ia-theme] .model-carousel__card.model-carousel__card--selected {
+  --model-highlight: var(--aito-ai-accent);
+  border-color: var(--model-highlight) !important;
+  box-shadow: 0 0 0 2px var(--model-highlight), 0 0 11px color-mix(in srgb, var(--model-highlight) 65%, transparent), var(--aito-glass-rim);
+}
+:root[data-aito-glass='studio'][data-aito-palette='dark'] .model-carousel__card.model-carousel__card--selected { --model-highlight: #82ebce; }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .model-carousel__details { background: var(--aito-ai-panel); border-radius: 11px; }
 :root[data-aito-glass='studio'][data-aito-ia-theme] :is(.storyboard__primary,.video-upscale__primary) { color: #092d25 !important; }
 :root[data-aito-glass='studio'][data-aito-ia-theme] .storyboard__count { color: var(--aito-ai-accent); background: var(--aito-glass-selected); border: 1px solid var(--aito-glass-stroke); box-shadow: var(--aito-glass-control-shadow); }
@@ -477,6 +482,30 @@
 }
 :root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.q-menu.q-dark,.q-menu--dark):not(.video-studio-tool-menu) {
   color: var(--aito-ai-text); background: var(--aito-glass-sheet); border-color: var(--aito-glass-stroke);
+}
+/* Quasar teleports select menus and mobile dialogs outside the studio. The
+   generation tool picker has its own intentionally light color scheme. */
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :is(select, select option, .q-select__dialog:not(:has(> .video-studio-tool-menu)), .q-menu[role='listbox']:not(.video-studio-tool-menu)) {
+  color-scheme: dark;
+  color: var(--aito-ai-text);
+  background-color: var(--aito-ai-panel);
+}
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.q-select:not(.video-studio__composer-picker), .q-select__dialog > .q-field) .q-field__control {
+  background: var(--aito-glass-input);
+}
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.q-select:not(.video-studio__composer-picker), .q-select__dialog > .q-field) :is(.q-field__native, .q-field__input, .q-field__marginal) {
+  color: var(--aito-ai-text);
+}
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.q-select:not(.video-studio__composer-picker), .q-select__dialog > .q-field) .q-field__label,
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.q-menu, .q-select__dialog > *)[role='listbox']:not(.video-studio-tool-menu) .q-item__label--caption {
+  color: var(--aito-ai-muted);
+}
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.q-menu, .q-select__dialog > *)[role='listbox']:not(.video-studio-tool-menu) [aria-selected='true'] {
+  background: var(--aito-glass-selected);
+  color: var(--aito-ai-text) !important;
+}
+:root[data-aito-glass='studio'][data-aito-palette='dark'] :is(.q-menu, .q-select__dialog > *)[role='listbox']:not(.video-studio-tool-menu) .text-teal-8 {
+  color: #82ebce !important;
 }
 :root[data-aito-glass='studio'][data-aito-palette='dark'] .aito-trending { background: var(--aito-ai-bg); }
 :root[data-aito-glass='studio'][data-aito-palette='dark'] .aito-trending summary { background: var(--aito-glass-surface); }

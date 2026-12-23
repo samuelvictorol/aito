@@ -1,5 +1,18 @@
 import { whatsappWebNavigation } from '../modules/whatsapp-web/navigation.js'
 import { CHATBOT_STUDIO, NOTIFICATION_STUDIO } from './communication-studios.js'
+import { desktopDemoSupports } from './prototype-mode.js'
+
+export function createDesktopDemoNavigation() {
+  const available = item => desktopDemoSupports(item.to)
+  return createAppNavigation({ aitozapPreview: true })
+    .filter(available)
+    .map(item => {
+      if (item.children) return { ...item, children: item.children.filter(available) }
+      if (item.channelColor === 'cloud') return { ...item, label: 'WhatsApp API oficial', caption: 'Estúdio de Notificações' }
+      if (item.to?.startsWith(CHATBOT_STUDIO)) return { ...item, caption: 'Estúdio de Chatbot' }
+      return item
+    })
+}
 
 // Shared ordering and grouping for the real panel and the public demonstration.
 export function createAppNavigation({invitesAvailable=true,inviteAccessExplanation='',usefulLinks=[],channelEnabled=()=>true,creditsAvailable=false,aitozapPreview=false,centralized=aitozapPreview}={}) {

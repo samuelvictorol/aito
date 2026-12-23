@@ -16,6 +16,7 @@ import { canAction, canArea, routeAllowed } from '../services/access.js'
 import { getStoredUser } from '../services/tokens.js'
 import { chatbotTabs, usesCommunicationStudios } from '../services/communication-studios.js'
 import { inPrototype } from '../services/prototype-runtime.js'
+import { desktopDemoSupports } from '../services/prototype-mode.js'
 import '../modules/whatsapp-web/styles.css'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -66,7 +67,10 @@ let listRequest = 0
 let destroyed = false
 
 const user = getStoredUser()
-const visibleTabs = chatbotTabs.filter(item => routeAllowed('/whatsapp-web' + item.path, user))
+const visibleTabs = chatbotTabs.filter(item => {
+  const path = '/whatsapp-web' + item.path
+  return (!demo || desktopDemoSupports(path)) && routeAllowed(path, user)
+})
 const section = computed(() => centralized && visibleTabs.some(item => item.key === route.query.tab) ? route.query.tab : 'flows')
 const mayCreate = canAction(user, 'web_flows', 'create')
 const maySimulate = canAction(user, 'web_flows', 'execute')

@@ -45,7 +45,7 @@ import { filesForComponent, normalizeComponent, componentReferenceEntries, compo
 import { normalizeStudioReferenceRoles, resolveStudioReferences, studioReferenceMedia, removeStudioReferenceMention } from 'src/services/aitoiaStudioReferenceRoles'
 import { prepareCompatibleVideo, videoReferenceAccept } from 'src/services/aitoiaVideoCompatibility'
 import { commonVideoType } from 'src/services/aitoiaVideoCompatibility'
-import { maxMasterAudioTracks, normalizeMasterAudioTrack, normalizeSceneVolume, sceneFileStem, scheduledMasterAudio } from 'src/services/aitoiaMasterEdit'
+import { maxMasterAudioTracks, narrationMix, normalizeMasterAudioTrack, normalizeSceneVolume, placeMasterAudio, sceneAudioTracks, sceneFileStem, scheduledMasterAudio } from 'src/services/aitoiaMasterEdit'
 import { vGrabScroll } from 'src/directives/grabScroll'
 import { vStudioMenuSwipe } from 'src/directives/studioMenuSwipe'
 import { visualComponentFile, componentGenerationContext } from 'src/services/aitoiaComponentMedia'
@@ -73,7 +73,7 @@ import { fetchReelFile, takeStagedReel } from 'src/services/instagramReel'
 import { createVideoReleaseMonitor, mergeVideoGeneration, releasedVideoMessage, releasePendingMessage, videoReleasePending } from 'src/services/aitoiaVideoRelease'
 import { removedGeneration } from 'src/services/aitoiaGenerationActivity'
 import { canRetryVideoSubmission, listVideoGenerations, masterGenerationPlan, sameVideoGeneration, updateTrackedVideoJob, videoGenerationActive, videoGenerationExpiry } from 'src/services/aitoiaVideoJobs'
-import { closeStudioMedia, cutDuration, cutStudioScene, drawStudioFrame, maxStudioScenes, openStudioMedia,
+import { closeStudioMedia, cutDuration, cutStudioScene, drawStudioFrame, studioMasterFormat, maxStudioScenes, openStudioMedia,
   recordStudioVideo, sceneSeconds, splitStudioClip, studioFrame, studioNarration, studioRenderSize, studioSubtitles, studioTimeline, studioVideoExports, videoFormats } from 'src/services/aitoiaVideo'
 import { cleanSceneScript, normalizeVoiceReference, parseVideoPlan, sceneScriptSeconds, studioAiSeconds, voiceComponentType } from 'src/services/aitoiaVideoPlan'
 import { factoryOffers, factoryQuoteTotal, factorySceneCount, parseFactoryPlan, factoryStyles, factoryPlanPrompt, factoryScenePrompt, normalizeFactoryDraft } from 'src/services/aitoContentFactory'
@@ -158,8 +158,9 @@ watch(tab, value => {
   if (value === 'ferramentas') toolsVisited.value = true
   if (value === 'code') codeControlsOpened.value = true
 })
-const formatId = ref(videoFormats[0].id)
-const format = computed(() => videoFormats.find(item => item.id === formatId.value))
+const formatId = ref('auto')
+const format = computed(() => studioMasterFormat(formatId.value, scenes.value))
+const generationRatio = computed(() => videoFormats.find(item => item.id === format.value.id).label)
 const freshScene = (fields = {}) => ({ id: crypto.randomUUID(), duration: 5, offset: 0, heading: '', caption: '', media: null, ...fields })
 const scenes = shallowRef([])
 const sceneId = ref('')
@@ -175,6 +176,7 @@ const narration = shallowRef(null)
 const masterAudioTracks = shallowRef([])
 const masterAudioElements = new Map()
 const masterAudioInput = ref(null)
+const masterAudioEditor = ref(null)
 let masterAudioTarget = null
 const voicePreview = shallowRef(null)
 const elevenLabsAudio = ref(null)
@@ -268,7 +270,6 @@ function addStoryboard() {
 const scriptOpen = ref(false)
 const scriptTarget = shallowRef(null)
 const scriptError = ref('')
-const audio = ref(null)
 const canvas = ref(null)
 const imageInput = ref(null)
 const importInput = ref(null)
@@ -371,14 +372,26 @@ const masterSettings = ref(null)
 const projectScenesPanel = ref(null)
 const exportResult = ref(null)
 const narrationLength = ref(0)
-const masterTracks = computed(() => {
-  const tracks = scheduledMasterAudio(masterAudioTracks.value, timeline.value)
-  if (narration.value && narrationLength.value) tracks.unshift({
-    id: 'narration', title: 'Locução', position: 0, duration: Math.min(narrationLength.value, timeline.value.duration),
-  })
+const originalTracks = computed(() => sceneAudioTracks(timeline.value))
+const extraTracks = computed(() => {
+  const tracks = masterAudioTracks.value.filter(track => !track.sceneId || scenes.value.some(scene => scene.id === track.sceneId))
+  if (narration.value?.file) tracks.unshift(normalizeMasterAudioTrack({
+    id: 'narration', title: 'Locução', file: narration.value.file, ...narrationMix(narration.value.mix),
+    duration: Number.isFinite(narrationLength.value) && narrationLength.value > 0 ? narrationLength.value : timeline.value.duration,
+  }))
   return tracks
 })
-watch(narration, () => { narrationLength.value = 0 })
+const masterTracks = computed(() => [...originalTracks.value, ...extraTracks.value])
+// The video player supplies the sound for linked clips. Detached clips use
+// their own clock, just like voice-over, effects and imported audio.
+const playbackTracks = computed(() => scheduledMasterAudio(
+  masterTracks.value.filter(track => !track.sourceId || !track.sceneId), timeline.value))
+watch(playbackTracks, tracks => {
+  for (const [id, entry] of masterAudioElements) {
+    if (!tracks.some(track => track.id === id && track.file === entry.file)) discardMasterAudio(id)
+  }
+})
+watch(() => narration.value?.file, () => { narrationLength.value = 0 })
 function chooseMasterAction(mode) {
   masterAddOpen.value = false
   if (mode === 'component') openComponents('Cenas')
@@ -401,6 +414,21 @@ const releaseMonitor = createVideoReleaseMonitor()
 const studioHeader = ref(null)
 const workspace = ref(null)
 const headerHeight = ref(104)
+const masterHeaderVisible = ref(true)
+function fitCompactMaster() {
+  if (tab.value !== 'scenes' || screen.width > 900 || !workspace.value) return
+  // Short phones cannot fit both the app bar and the playback/track controls.
+  if (screen.height <= 700 || window.scrollY > headerHeight.value) {
+    const top = workspace.value.getBoundingClientRect().top + window.scrollY
+    window.scrollTo({ top: Math.max(0, top - 4), behavior: 'instant' })
+  }
+}
+function onStudioScroll({ position }) {
+  if (tab.value !== 'scenes' || screen.width > 900) return
+  masterHeaderVisible.value = position <= 28
+  // Grow the picture into the space released by the app bar and project heading.
+  workspace.value?.style.setProperty('--master-scroll', Math.min(Math.max(0, position), headerHeight.value + 60) + 'px')
+}
 const editorTabs = ref(null)
 const editorTabsHeight = ref(56)
 let headerObserver
@@ -415,6 +443,11 @@ const progress = ref(0)
 const busy = ref('')
 const error = ref('')
 const { notify, screen } = useQuasar()
+watch([tab, () => screen.width], () => {
+  masterHeaderVisible.value = true
+  workspace.value?.style.removeProperty('--master-scroll')
+  onStudioScroll({ position: window.scrollY })
+}, { flush: 'post' })
 const mobileSceneEditor = computed(() => screen.width <= 900 || (projectsOpen.value && screen.width < 1260))
 const sceneEditorOpen = ref(false)
 watch([mobileSceneEditor, tab], () => { sceneEditorOpen.value = false })
@@ -481,14 +514,14 @@ const AitoVideoReferencesGallery = defineAsyncComponent(() => import('components
 const generationModes = [
   { id: 'text', label: 'Criar por texto', icon: 'mdi-text-box-outline', description: 'Gere um vídeo com IA a partir de uma descrição.' },
   { id: 'remake', label: 'Refazer vídeos', icon: 'mdi-movie-roll', description: 'Divida um vídeo em trechos e recrie cada cena.' },
-  { id: 'cartoon', label: 'Criar Cartoon', icon: 'mdi-animation-play-outline', description: 'Crie cenas animadas no estilo de cartoons e anime.' },
+  { id: 'cartoon', label: 'Desenho animado', icon: 'mdi-animation-play-outline', description: 'Crie cenas animadas no estilo de cartoons e anime.' },
   { id: 'genjutsu', label: 'Trocar Personagens', icon: 'mdi-motion-play-outline', description: 'Transfira movimentos ou substitua personagens com referências.' },
   { id: 'transition', label: 'Transição entre vídeos', icon: 'mdi-transition', description: 'Crie uma transição de um trecho para o próximo.' },
   { id: 'reference', label: 'Remixar com referência', icon: 'mdi-movie-open-edit-outline', description: 'Combine referências visuais e crie um novo vídeo.' },
   { id: 'edit', label: 'Editar vídeo-base', icon: 'mdi-filmstrip-box-multiple', description: 'Altere um vídeo existente seguindo sua descrição.' },
   { id: 'upscale', label: 'Upscale Video', icon: 'mdi-arrow-expand-all', description: 'Aumente a resolução e restaure detalhes de um vídeo.' },
   { id: 'ugc-creator', label: 'UGC Creator', icon: 'mdi-account-voice', description: 'Crie um vídeo de influenciador digital com referências, voz e falas.' },
-  { id: 'content-factory', label: 'ContentFactory', icon: 'mdi-movie-open-star-outline', description: 'Fluxo automático da Aito para roteiro e três cenas verticais via API.' },
+  { id: 'content-factory', label: 'Conteúdo explicativo', icon: 'mdi-movie-open-star-outline', description: 'Fluxo automático da Aito para roteiro e três cenas verticais via API.' },
   { id: 'gpt-video', label: 'GPT Video', icon: 'mdi-code-tags', description: 'Crie animações curtas em MP4 ou GIF com o GPT-6.3 Astra.' },
   { id: 'continuation', label: 'Continuar cena', icon: 'mdi-movie-open-outline', description: 'Prolongue a cena a partir de seu quadro final.' },
   ...(referenceGalleryEnabled ? [{ id: 'gallery', label: 'Referências', icon: 'mdi-play-box-multiple-outline' }] : []),
@@ -588,9 +621,9 @@ const factoryChoice = computed(() => factoryChoices.value[0])
 watch([factoryChoice, factoryAudio, walletId], () => { factoryQuotes.value = [] })
 const transitionModels = computed(() => options.value?.transitionModels || (options.value?.transitionModel ? [options.value.transitionModel] : []))
 const transitionDialogModels = computed(() => transitionModels.value.filter(model =>
-  studioOffers(model).some(item => item.format === format.value.label)))
+  studioOffers(model).some(item => item.format === generationRatio.value)))
 const transitionDialogModel = computed(() => transitionDialogModels.value.find(model => model.id === timelineTransition.value?.modelId) || transitionDialogModels.value[0])
-const transitionOffers = computed(() => studioOffers(transitionDialogModel.value).filter(item => item.format === format.value.label))
+const transitionOffers = computed(() => studioOffers(transitionDialogModel.value).filter(item => item.format === generationRatio.value))
 const transitionDialogOffer = computed(() => transitionOffers.value.find(item => item.id === timelineTransition.value?.optionId) || transitionOffers.value[0])
 const maxTimelineTransitionFiles = computed(() => Math.min(5, Math.max(0, (transitionDialogModel.value?.maxImageReferences ?? 10) - 2)))
 const needsFrames = computed(() => transitionMode.value || continuationMode.value)
@@ -962,7 +995,7 @@ watch(accountId, () => videoProjectLinks.retry(), { immediate: true })
 const { projects, records, activeId, loading: projectLoading, storageError, cloudState, createProject, openProject,
   resolveProject, deleteProject, renewProject, importProject, atLimit, saveProject } = useAitoStudioProjects({
   studio: 'video', accountId, access: wallet.access, busy, defaultName: defaultProjectName, snapshot: snapshotProject, restore: restoreProject,
-  onPersisted: videoProjectLinks.save, onRemoved: videoProjectLinks.remove,
+  initializeNew: startWithExample, onPersisted: videoProjectLinks.save, onRemoved: videoProjectLinks.remove,
   watch: [title, projectColor, formatId, scenes, sceneId, narrationText, narration, masterAudioTracks, scriptPrompt, masterScript, sceneScripts, scriptTarget,
     voiceReferenceId, prompt, selectedGenerationMode, videoModel, referenceModelId, generateAudio,
     reference, referenceImages, transitionClips, sourceFrames, insertionAfter, referenceAnalysis, clipLibrary, generated, recording, componentRoles,
@@ -1312,14 +1345,14 @@ async function addStickerScene(input) {
   }
   const owner = accountId.value, project = activeId.value
   await run('media', async signal => {
-    if (attribution) await storeImportedScene(file, signal, { kind: 'giphy', attribution, title: attribution.title })
-    else await insertClip(file, signal)
+    await storeImportedScene(file, signal, attribution
+      ? { kind: 'giphy', attribution, title: attribution.title }
+      : { kind: 'example', title: input?.title || componentTitleFromFilename(file.name) })
     if (signal.aborted || !mounted || accountId.value !== owner || activeId.value !== project) return
     await saveProject()
     if (storageError.value) throw Error(storageError.value)
     notify({ type: 'positive', message: notice.value || 'Cena salva no projeto.', actions: [{ icon: 'mdi-close', color: 'white', 'aria-label': 'Fechar aviso' }] })
   })
-  if (tab.value === 'scenes' && accountId.value === owner && activeId.value === project) chooseEditorTab('scenes')
 }
 const importingTrendingId = ref('')
 async function addTrendingScene(id, asRemakeSource = false, catalog = 'trending') {
@@ -1339,18 +1372,8 @@ async function addTrendingScene(id, asRemakeSource = false, catalog = 'trending'
         const file = await download(id, AbortSignal.any([signal, AbortSignal.timeout(90000)]))
         if (!current(signal)) return
         const details = { kind: 'trending', title: reference?.title || file.name }
-        if (asRemakeSource) {
-          // Keep the source in the project library without interrupting the
-          // current remake or changing the existing master timeline.
-          if (clipLibrary.value.length >= 200 || projectComponents.value.length >= 200) throw Error('Remova uma cena ou componente para importar outro vídeo.')
-          const media = await openStudioMedia(file, 0, signal)
-          const duration = media.element.duration
-          closeStudioMedia(media)
-          if (!current(signal)) return
-          const clip = storeClip({ ...details, id: crypto.randomUUID(), file, duration, expiresAt: activeProject.value?.expiresAt })
-          addClipComponent(clip)
-          remakeFile = file
-        } else await storeImportedScene(file, signal, details)
+        await storeImportedScene(file, signal, details, { reveal: !asRemakeSource })
+        if (asRemakeSource) remakeFile = file
         if (!current(signal)) return
         await saveProject()
         if (storageError.value) throw Error(storageError.value)
@@ -1365,20 +1388,29 @@ async function addTrendingScene(id, asRemakeSource = false, catalog = 'trending'
       if (remakeEditor.value?.chooseFile(remakeFile)) notice.value = 'Vídeo selecionado para refazer. Confirme a divisão quando estiver pronto.'
       else notify({ type: 'warning', message: 'Vídeo salvo em Cenas do projeto. Aguarde as operações de Refazer vídeos para usar a mídia como base.' })
     }
-    if (tab.value === 'scenes' && accountId.value === owner && activeId.value === project) chooseEditorTab('scenes')
   } finally { importingTrendingId.value = '' }
 }
-// A single import creates one reusable clip and one scene component, even if
-// the master splits the original into several timeline segments.
-async function storeImportedScene(file, signal, details) {
+// Gallery picks belong in the component library. Only explicit master imports edit the timeline.
+async function storeImportedScene(file, signal, details, { reveal = true } = {}) {
   if (clipLibrary.value.length >= 200 || projectComponents.value.length >= 200) throw Error('Remova uma cena ou um componente para importar outro vídeo.')
   const owner = accountId.value, project = activeId.value
   const asset = { ...details, id: crypto.randomUUID(), file, expiresAt: activeProject.value?.expiresAt }
-  const inserted = await insertClip(file, signal, asset)
-  if (!inserted || signal.aborted || !mounted || owner !== accountId.value || project !== activeId.value) return
-  const clip = storeClip({ ...asset, duration: inserted.duration })
+  let duration
+  if (details.kind === 'upload') {
+    const inserted = await insertClip(file, signal, asset)
+    if (!inserted) return
+    duration = inserted.duration
+  } else {
+    const media = await openStudioMedia(file, 0, signal)
+    duration = media.isVideo ? media.element.duration : 5
+    if (!details.attribution) asset.poster = media.poster
+    closeStudioMedia(media)
+  }
+  if (signal.aborted || !mounted || owner !== accountId.value || project !== activeId.value) return
+  const clip = storeClip({ ...asset, duration })
   addClipComponent(clip)
-  notice.value = 'Vídeo salvo no Vídeo Master, em Cenas do projeto e em Componentes › Cenas.'
+  if (details.kind !== 'upload' && reveal) openComponents('Cenas', false, clip.id)
+  notice.value = details.kind === 'upload' ? 'Vídeo adicionado à montagem e às cenas do projeto.' : 'Vídeo salvo em Componentes › Cenas.'
 }
 async function useStickerReference(file) {
   if (!mayEdit.value || !activeId.value || !signedIn.value) return
@@ -1499,12 +1531,16 @@ watch(inventoryProject, async id => {
     if (inventoryProject.value === id) inventoryLoading.value = false
   }
 })
+const highlightedClipId = ref('')
 const matchingComponents = computed(() => projectComponents.value.filter(item => item.type === componentType.value &&
-  (!inventoryQuery.value || `${item.title} ${item.prompt}`.toLocaleLowerCase('pt-BR').includes(inventoryQuery.value.toLocaleLowerCase('pt-BR')))).sort((a,b)=>a.title.localeCompare(b.title,'pt-BR',{sensitivity:'base'})))
+  (!inventoryQuery.value || `${item.title} ${item.prompt}`.toLocaleLowerCase('pt-BR').includes(inventoryQuery.value.toLocaleLowerCase('pt-BR')))).sort((a, b) =>
+    Number(b.sourceClipId === highlightedClipId.value) - Number(a.sourceClipId === highlightedClipId.value) ||
+    a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' })))
 const componentVideo = item => item.file?.type.startsWith('video/')
 const missingArchiveItems = computed(() => scenes.value.filter(unavailableScene).length +
   clipLibrary.value.filter(clip => clip.expired || !clip.file).length)
-function openComponents(type, raw = false) {
+function openComponents(type, raw = false, clipId = '') {
+  highlightedClipId.value = clipId
   if (type === 'Roteiros' && !raw) { openProjectScript(); return }
   closeMobilePanel(projectsOpen)
   componentType.value = type
@@ -1757,7 +1793,7 @@ async function applyDraft(fresh = false) {
   if (fresh) {
     if (atLimit.value) { error.value = 'Exclua um projeto para criar outro.'; return }
     const previous = activeId.value
-    await createProject()
+    await createProject({ fromScratch: false })
     if (activeId.value === previous) return
   }
   if (!activeId.value || accountId.value !== owner || !mayEdit.value) return
@@ -1945,7 +1981,7 @@ function syncVideo(media, offset, animate, scene) {
   displayedVideo = element
   if (!element) return
   element.volume = normalizeSceneVolume(scene?.volume)
-  const muted = scene?.muted === true || element.volume === 0
+  const muted = scene?.muted === true || Number.isFinite(scene?.audioPosition) || element.volume === 0
   if (changed || !animate || muted) element.muted = muted
   const time = Math.max(0, Math.min(offset, element.duration - 0.04))
   if (changed || Math.abs(element.currentTime - time) > (animate ? .38 : .03)) element.currentTime = time
@@ -1964,12 +2000,12 @@ function paint(time, animate = false, target = canvas.value) {
   }
   syncVideo(frame.scene.media, frame.time + (frame.scene.offset || 0), animate, frame.scene)
   syncMasterAudio(time, animate)
-  drawStudioFrame(target, frame.scene)
+  drawStudioFrame(target, frame.scene, formatId.value === 'auto')
   if (!animate && displayedVideo?.seeking) {
     const source = displayedVideo
     source.onseeked = () => {
       source.onseeked = null
-      if (!playing.value && busy.value !== 'render' && displayedVideo === source) drawStudioFrame(target, frame.scene)
+      if (!playing.value && busy.value !== 'render' && displayedVideo === source) drawStudioFrame(target, frame.scene, formatId.value === 'auto')
     }
   }
 }
@@ -1977,7 +2013,6 @@ function pause() {
   playing.value = false
   cancelAnimationFrame(videoFrame)
   displayedVideo?.pause()
-  audio.value?.pause()
   masterAudioElements.forEach(entry => entry.element.pause())
 }
 function discardMasterAudio(id) {
@@ -1990,7 +2025,7 @@ function discardMasterAudio(id) {
   }
 }
 function syncMasterAudio(time, animate) {
-  const tracks = scheduledMasterAudio(masterAudioTracks.value, timeline.value)
+  const tracks = playbackTracks.value
   for (const [id, entry] of masterAudioElements) {
     if (!tracks.some(track => track.id === id && time >= track.position && time < track.position + track.duration)) entry.element.pause()
   }
@@ -2002,7 +2037,7 @@ function syncMasterAudio(time, animate) {
       const url = URL.createObjectURL(track.file)
       const element = new Audio(url)
       element.preload = 'auto'
-      entry = { element, url }; masterAudioElements.set(track.id, entry)
+      entry = { element, url, file: track.file }; masterAudioElements.set(track.id, entry)
     }
     const element = entry.element
     element.volume = track.volume
@@ -2012,9 +2047,10 @@ function syncMasterAudio(time, animate) {
     if (element.paused) void element.play().catch(() => {})
   }
 }
-function chooseMasterAudio(sceneId = null) {
-  if (!mayEdit.value || masterAudioTracks.value.length >= maxMasterAudioTracks) return
+function chooseMasterAudio(sceneId = null, file = null) {
+  if (!mayEdit.value || busy.value || masterAudioTracks.value.length >= maxMasterAudioTracks) return
   masterAudioTarget = sceneId
+  if (file) return addMasterAudio(file)
   masterAudioInput.value?.click()
 }
 function addMasterAudio(file) {
@@ -2039,18 +2075,32 @@ function addMasterAudio(file) {
       if (!Number.isFinite(element.duration) || element.duration <= 0) throw new Error('Escolha um áudio com duração válida.')
       const scene = timeline.value.segments.find(entry => entry.scene.id === target)
       if (target && !scene) return
+      const position = playhead.value >= (scene?.end ?? timeline.value.duration) ? (scene?.start || 0) : playhead.value
       masterAudioTracks.value = [...masterAudioTracks.value, normalizeMasterAudioTrack({ id: crypto.randomUUID(), file, duration: element.duration,
-        sceneId: target, position: Math.max(0, Math.min(playhead.value - (scene?.start || 0), (scene ? scene.end - scene.start : timeline.value.duration) - .1)) })]
+        ...placeMasterAudio(timeline.value, position, target) })]
       notice.value = 'Áudio adicionado à linha do tempo.'
     } finally { element.removeAttribute('src'); URL.revokeObjectURL(existing.url) }
   })
 }
 function updateMasterAudio(id, changes) {
+  if (!mayEdit.value || busy.value) return
   pause()
+  const original = originalTracks.value.find(track => track.id === id)
+  if (original) {
+    const updated = normalizeMasterAudioTrack({ ...original, ...changes })
+    return editScene({ volume: updated.volume, muted: updated.muted, audioPosition: updated.sceneId ? null : updated.position }, original.sourceId)
+  }
+  if (id === 'narration' && narration.value) {
+    narration.value = { ...narration.value, mix: narrationMix({ ...narration.value.mix, ...changes }) }
+    return
+  }
   masterAudioTracks.value = masterAudioTracks.value.map(track => track.id === id ? normalizeMasterAudioTrack({ ...track, ...changes }) : track)
 }
 function removeMasterAudio(id) {
+  if (!mayEdit.value || busy.value) return
+  pause()
   discardMasterAudio(id)
+  if (id === 'narration') return removeNarration()
   masterAudioTracks.value = masterAudioTracks.value.filter(track => track.id !== id)
 }
 function openFrameAdjust(file, id = null) {
@@ -2058,7 +2108,7 @@ function openFrameAdjust(file, id = null) {
   if (!signedIn.value) { showAuth('login'); return }
   error.value = ''
   const scene = id && scenes.value.find(item => item.id === id)
-  frameAdjust.value = { file, sceneId: id, initialFormat: scene ? scene.formatId || formatId.value : 'original' }
+  frameAdjust.value = { file, sceneId: id, initialFormat: scene ? scene.formatId || format.value.id : 'original' }
 }
 async function saveFrameAdjust({ crop, formatId: adjustedFormat }) {
   const target = frameAdjust.value
@@ -2102,10 +2152,7 @@ function play() {
   if (playhead.value >= range.value.end) seek(range.value.start)
   const start = performance.now() - playhead.value * 1000
   playing.value = true
-  if (audio.value?.readyState > 0 && playhead.value < audio.value.duration) {
-    audio.value.currentTime = playhead.value
-    audio.value.play().catch(() => {})
-  }
+  syncMasterAudio(playhead.value, true)
   const tick = now => {
     if (!playing.value) return
     playhead.value = Math.min((now - start) / 1000, range.value.end)
@@ -2123,7 +2170,7 @@ function selectScene(id) {
 }
 function editScene(values, id = sceneId.value) {
   replaceScenes(scenes.value.map(scene => scene.id === id ? { ...scene,
-    ...('media' in values && values.media !== scene.media ? { attribution: null, fileStem: '' } : {}), ...values } : scene))
+    ...('media' in values && values.media !== scene.media ? { attribution: null, fileStem: '', audioPosition: null } : {}), ...values } : scene))
 }
 function renameSceneFile(input) {
   const scene = selectedScene.value
@@ -2218,6 +2265,7 @@ function splitAtPlayhead() {
   const scene = selectedScene.value
   const index = scenes.value.indexOf(scene)
   const second = { ...scene, id: crypto.randomUUID(), offset: (scene.offset || 0) + splitTime.value,
+    audioPosition: Number.isFinite(scene.audioPosition) ? scene.audioPosition + splitTime.value : null,
     cut: true, duration: cutDuration(scene) - splitTime.value }
   replaceScenes([...scenes.value.slice(0, index), { ...scene, cut: true, duration: splitTime.value }, second, ...scenes.value.slice(index + 1)])
   selectScene(second.id)
@@ -2244,7 +2292,10 @@ async function addMasterComponent(item) {
   if (!item.file || busy.value || !mayEdit.value) return
   await run('media', async signal => {
     await insertClip(item.file, signal, item)
-    if (!signal.aborted) componentOpen.value = false
+    if (!signal.aborted) {
+      componentOpen.value = false
+      selectEditorTab('scenes')
+    }
   })
 }
 function importClip(file) {
@@ -2297,8 +2348,7 @@ async function renderVideo() {
   const edit = timeline.value
   const segment = exportScope.value === 'scene' ? edit.segments.find(item => item.scene.id === sceneId.value) : null
   const mimeType = exportFormats.value.find(item => item.extension === exportFormat.value)?.mime
-  await renderStudioEdit(edit, segment, { mimeType, narrationFile: narration.value?.file,
-    additionalTracks: masterAudioTracks.value,
+  await renderStudioEdit(edit, segment, { mimeType, additionalTracks: extraTracks.value,
     onRendered(result) {
       updateRecording(result, segment?.scene.fileStem)
       notice.value = 'Seu vídeo está pronto para baixar.'
@@ -2313,7 +2363,8 @@ function downloadSelectedScene() {
   const { file, isVideo, element } = scene.media
   const basename = scene.fileStem || `cena-${String(scenes.value.indexOf(scene) + 1).padStart(2, '0')}`
   const duration = segment.end - segment.start
-  const hasEdits = scene.formatId || scene.muted || normalizeSceneVolume(scene.volume) !== 1 || masterAudioTracks.value.some(track => !track.sceneId || track.sceneId === scene.id)
+  const hasEdits = scene.formatId || scene.muted || normalizeSceneVolume(scene.volume) !== 1 ||
+    masterTracks.value.some(track => !track.sceneId || (!track.sourceId && track.sceneId === scene.id))
   if (!hasEdits && (!isVideo || (!(scene.offset > .001) && Math.abs(element.duration - duration) < .04))) {
     const extension = file.name.match(/\.[a-z0-9]{1,8}$/i)?.[0] || ''
     void saveDeviceMedia(file, scene.fileStem ? basename + extension : file.name || basename, scene.heading || basename)
@@ -2321,11 +2372,12 @@ function downloadSelectedScene() {
   }
   const selected = (isAppleMobile() && exportFormats.value.find(item => item.extension === 'mp4')) || exportFormats.value.find(item => item.extension === exportFormat.value) || exportFormats.value[0]
   if (!selected) { error.value = 'Este navegador não consegue exportar o recorte. Tente no Chrome ou Edge atualizado.'; return }
-  void renderStudioEdit(timeline.value, segment, { mimeType: selected.mime, dimensions: studioRenderSize(selectedSceneFormat.value, resolution.value), additionalTracks: masterAudioTracks.value,
+  void renderStudioEdit(timeline.value, segment, { mimeType: selected.mime, dimensions: studioRenderSize(selectedSceneFormat.value, resolution.value), additionalTracks: extraTracks.value,
     onRendered: result => saveDeviceMedia(result, `${basename}.${selected.extension}`, scene.heading || basename) })
 }
 
-async function renderStudioEdit(edit, segment, { mimeType, narrationFile, additionalTracks = [], dimensions = exportSize.value, signal: outerSignal, onRendered }) {
+async function renderStudioEdit(edit, segment, { mimeType, additionalTracks = [], dimensions = exportSize.value, signal: outerSignal, onRendered }) {
+  const contain = formatId.value === 'auto'
   const start = segment?.start || 0
   const duration = segment ? segment.end - segment.start : edit.duration
   const sourceSegments = segment ? [segment] : edit.segments
@@ -2343,12 +2395,9 @@ async function renderStudioEdit(edit, segment, { mimeType, narrationFile, additi
           opened.set(scene.media, await openStudioMedia(scene.media.file, 0, signal))
         }
       }
-      const clipAudio = sourceSegments.filter(({ scene }) => scene.media?.isVideo).map(({ scene, start: at, end }) => ({
-        file: scene.media.file, position: at - start, offset: scene.offset || 0, duration: end - at,
-        volume: normalizeSceneVolume(scene.volume), muted: scene.muted === true,
-      }))
+      const clipAudio = scheduledMasterAudio(sceneAudioTracks(edit), edit, start, start + duration)
       clipAudio.push(...scheduledMasterAudio(additionalTracks, edit, start, start + duration).map(track => ({ ...track, external: true })))
-      const result = await recordStudioVideo(output, duration, { narration: narrationFile, audioOffset: start, mimeType, signal,
+      const result = await recordStudioVideo(output, duration, { mimeType, signal,
         clipAudio, render(time) {
           const frame = studioFrame(edit, start + Math.min(time, duration - .001))
           const media = opened.get(frame.scene.media)
@@ -2360,7 +2409,7 @@ async function renderStudioEdit(edit, segment, { mimeType, narrationFile, additi
             if (element.paused) element.play().catch(() => {})
           }
           renderVideoElement = element
-          drawStudioFrame(output, { ...frame.scene, media })
+          drawStudioFrame(output, { ...frame.scene, media }, contain)
           progress.value = time / duration
         } })
       if (mounted && !signal.aborted) onRendered(result)
@@ -2432,8 +2481,8 @@ async function generateFactory() {
   if ((empty ? 0 : scenes.value.length) + factorySceneCount > maxStudioScenes || sceneScripts.value.length + factorySceneCount > maxStudioScenes) {
     error.value = 'Abra um projeto com três espaços livres para o roteiro e as cenas.'; return
   }
-  if (!empty && formatId.value !== 'portrait') { error.value = 'Use um projeto vertical ou um projeto vazio.'; return }
-  if (trackedJobs.value.length) { error.value = 'Aguarde as gerações anteriores deste projeto antes de enviar o Content Factory.'; return }
+  if (!empty && format.value.id !== 'portrait') { error.value = 'Use um projeto vertical ou um projeto vazio.'; return }
+  if (trackedJobs.value.length) { error.value = 'Aguarde as gerações anteriores deste projeto antes de enviar o Conteúdo explicativo.'; return }
   // The provider quote is signed for ten minutes. Refresh conservatively so
   // there is time to submit the three requests before expiry.
   if (factoryQuotes.value.some(quote => Date.now() - quote.quotedAt >= 8 * 60_000)) {
@@ -2461,7 +2510,7 @@ async function generateFactory() {
         await submitStudioJob(quotes[index], { kind: 'scene', scriptTarget: { id: row.id, sceneId: placeholders[index].id, title: row.title, duration: row.duration, factory: true } }, access, signal)
         sent++
       }
-      notice.value = 'Content Factory enviado à fila. As cenas serão preenchidas no Vídeo Master conforme ficarem prontas.'
+      notice.value = 'Conteúdo explicativo enviado à fila. As cenas serão preenchidas no Vídeo Master conforme ficarem prontas.'
     } catch (cause) {
       notice.value = `${sent} de 3 pedidos confirmados. Confira a fila e o roteiro antes de gerar as cenas restantes individualmente.`
       throw cause
@@ -2496,7 +2545,7 @@ async function writeProjectScript(mode, item) {
       const { data } = await wallet.access().post('/aitoia/responses', {
         model: model.id, walletId: walletId.value,
         reasoning: { effort: model.efforts.includes('low') ? 'low' : model.efforts[0] },
-        input: [{ role: 'user', content: `${directions[mode]} Formato ${format.value.label}. Cada cena deve ter duração inteira de 1 a 30 segundos, uma ação principal, movimento de câmera simples e fala curta quando houver diálogo. Reutilize personagens e cenários entre tomadas. Em componentIds use apenas IDs dos componentes cadastrados abaixo que fazem parte da cena. Não invente IDs.\nBriefing: ${scriptPrompt.value.trim()}\nRoteiro master: ${masterScript.value.trim()}\nComponentes: ${JSON.stringify(components)}${item ? '\nCena atual: ' + JSON.stringify(item) : ''}` }],
+        input: [{ role: 'user', content: `${directions[mode]} Formato ${generationRatio.value}. Cada cena deve ter duração inteira de 1 a 30 segundos, uma ação principal, movimento de câmera simples e fala curta quando houver diálogo. Reutilize personagens e cenários entre tomadas. Em componentIds use apenas IDs dos componentes cadastrados abaixo que fazem parte da cena. Não invente IDs.\nBriefing: ${scriptPrompt.value.trim()}\nRoteiro master: ${masterScript.value.trim()}\nComponentes: ${JSON.stringify(components)}${item ? '\nCena atual: ' + JSON.stringify(item) : ''}` }],
       }, { headers: { 'X-Aito-Request-Id': crypto.randomUUID() }, signal })
       signal.throwIfAborted()
       const answer = readAnswer(data)
@@ -2520,7 +2569,7 @@ function scriptSceneConfig(item) {
   const referenceModels = (options.value?.referenceModels || []).filter(model => model.mode === 'reference' && !model.requiresVideo)
   const choices = [...textModels.value, ...(media.length || sample ? referenceModels : [])].flatMap(model => {
     if ((sample && !model.audioReference) || media.length < (model.minImageReferences || 0) || media.length > (model.maxImageReferences || 0)) return []
-    const presets = studioOffers(model).filter(option => option.format === format.value.label && option.seconds >= item.duration)
+    const presets = studioOffers(model).filter(option => option.format === generationRatio.value && option.seconds >= item.duration)
     return presets.length ? [{ ...model, options: presets }] : []
   })
   return { components, sample, media, choices }
@@ -2682,7 +2731,7 @@ function quoteCodeArtwork() {
     const files = artworkFiles.value || []
     if (files.length > 3) throw new Error('Use até três referências.')
     const references = await Promise.all(files.map(prepareMotionReference))
-    const format = { landscape: 'banner', portrait: 'story', square: 'feed' }[formatId.value]
+    const format = { landscape: 'banner', portrait: 'story', square: 'feed' }[format.value.id]
     const id = walletId.value
     const description = artworkPrompt.value.trim()
     const { data } = await access.post('/aitoia/marketing/quote', studioPromptRequest({ walletId: id, format, referenceCount: references.length, prompt: description }), { signal })
@@ -3152,7 +3201,7 @@ async function saveHistoryClip(job, destination, cached, signal) {
     await saveProject({ retryLocal: true })
     checkPrevious()
     if (storageError.value) throw new Error(storageError.value)
-    if (creating) await createProject()
+    if (creating) await createProject({ fromScratch: false })
     else await openProject(destination)
   }
   checkOwner()
@@ -3185,20 +3234,22 @@ async function saveClipInProject() {
     const file = await generatedFile(clip, AbortSignal.timeout(30000))
     if (owner !== accountId.value) return
     const previous = activeId.value
-    if (destination === 'new') await createProject()
+    if (destination === 'new') await createProject({ fromScratch: false })
     else await openProject(destination)
     if (owner !== accountId.value) return
     if (!activeId.value || activeId.value === previous || (destination !== 'new' && activeId.value !== destination)) {
       throw new Error('Não foi possível abrir o projeto escolhido.')
     }
     const saved = storeClip({ id: clip.id, file, expiresAt: clip.expiresAt, kind: clip.kind, title: clip.title, attribution: clip.attribution })
-    if (['giphy', 'trending'].includes(saved.kind)) addClipComponent(saved)
+    const isExample = ['giphy', 'trending', 'example'].includes(saved.kind)
+    if (isExample) addClipComponent(saved)
     changeGenerationMode('text')
     await saveProject()
     if (owner !== accountId.value || storageError.value) return
     tab.value = 'ai'
     notice.value = 'Clipe salvo no projeto escolhido.'
     saveClipOpen.value = false
+    if (isExample) openComponents('Cenas', false, saved.id)
   } catch (cause) { await report(cause) }
   finally { savingClip.value = false }
 }
@@ -3242,7 +3293,7 @@ async function buildContinuity() {
     return
   }
   run('frames', async signal => {
-    const file = await captureTransitionFrame(from.media.file, 'end', format.value.label, '720p', signal, (from.offset || 0) + cutDuration(from) - .04)
+    const file = await captureTransitionFrame(from.media.file, 'end', generationRatio.value, '720p', signal, (from.offset || 0) + cutDuration(from) - .04)
     signal.throwIfAborted()
     changeGenerationMode('continuation')
     clearSourceFrames()
@@ -3251,7 +3302,7 @@ async function buildContinuity() {
     referenceImages.value.forEach(item => URL.revokeObjectURL(item.url))
     referenceImages.value = []
     prompt.value = [from.heading, from.caption].filter(Boolean).join('. ')
-    const matching = modelOptions.value.find(item => item.format === format.value.label)
+    const matching = modelOptions.value.find(item => item.format === generationRatio.value)
     if (matching) videoOption.value = matching.id
     openGenerationComposer()
   })
@@ -3266,7 +3317,7 @@ function captureBoundary(scene, side, ratio, resolution, signal) {
   return captureTransitionFrame(scene.media.file, side, ratio, resolution, signal, time)
 }
 
-watch([transitionDialogOpen, () => transitionDialogOffer.value?.format || format.value.label], ([open, ratio], _, onCleanup) => {
+watch([transitionDialogOpen, () => transitionDialogOffer.value?.format || generationRatio.value], ([open, ratio], _, onCleanup) => {
   transitionThumbnails.value = {}
   const draft = timelineTransition.value
   if (!open || !draft) return
@@ -3776,14 +3827,14 @@ async function archiveProject() {
       return name
     }
     const remake = remakeDraft.value
-    const metadata = { format: 'aitoia-video', version: 9, title: projectTitle.value, projectColor: projectColor.value, aspectRatio: format.value.label,
+    const metadata = { format: 'aitoia-video', version: 9, title: projectTitle.value, projectColor: projectColor.value, aspectRatio: formatId.value === 'auto' ? 'auto' : format.value.label,
       storyboards: archiveProjectStoryboards(storyboards.value, add),
       promptComponentIds: promptComponentIds.value, masterComponentIds: masterComponentIds.value, componentRoles: componentRoles.value,
       expiresAt: activeProject.value?.expiresAt,
       scenes: scenes.value.map(({ media, ...scene }, index) => ({
         ...scene, media: linkedGiphyScene(scene) || unavailableScene(scene) ? undefined : add(media?.file, `cena-${index + 1}`),
       })),
-      narration: { text: narrationText.value, media: add(narration.value?.file, 'locucao') },
+      narration: { text: narrationText.value, media: add(narration.value?.file, 'locucao'), mix: narration.value?.mix },
       audioTracks: masterAudioTracks.value.filter(track => !track.sceneId || scenes.value.some(scene => scene.id === track.sceneId))
         .map(({ file, ...track }, index) => ({ ...track, media: add(file, `audio-${index + 1}`) })),
       components: projectComponents.value.map((component, index) => {
@@ -3884,7 +3935,7 @@ function resetProject() {
   title.value = defaultProjectName
   projectColor.value = defaultProjectColor
   projectColorOpen.value = false
-  formatId.value = videoFormats[0].id
+  formatId.value = 'auto'
   generationMode.value = 'text'
   referenceModelId.value = ''
   const oldMedia = new Set([scenes.value, ...history.value].flatMap(list => list.map(scene => scene.media)))
@@ -3899,10 +3950,46 @@ function setProjectColor(color) {
   if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) projectColor.value = color.toUpperCase()
 }
 
+// The bundled sample is shared by all projects. Persist the reference, never another copy of its bytes.
+const exampleMedia = new WeakSet()
+let guestExample
+function previewNewGuestProject() {
+  if (guestExample || tab.value !== 'scenes' || signedIn.value || accountId.value) return
+  guestExample = new AbortController()
+  void startWithExample(guestExample.signal)
+}
+async function loadExampleMedia(signal) {
+  const response = await fetch('/aitoia-robot.mp4', { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) })
+  if (!response.ok) throw Error('Vídeo de exemplo indisponível.')
+  const file = new File([await response.blob()], 'Robô dançando.mp4', { type: 'video/mp4' })
+  const media = await openStudioMedia(file, 0, signal)
+  exampleMedia.add(media)
+  return media
+}
+async function startWithExample(signal) {
+  if (scenes.value.length) return
+  const original = scenes.value
+  const owner = accountId.value
+  const project = activeId.value
+  // A missing or unsupported example must not prevent creating a project.
+  const media = await loadExampleMedia(signal).catch(() => null)
+  if (!media) return
+  if (signal.aborted || !mounted || owner !== accountId.value || project !== activeId.value || original !== scenes.value) {
+    closeStudioMedia(media)
+    return
+  }
+  const example = freshScene({ media, cut: true, duration: media.element.duration })
+  replaceScenes([example], { remember: false })
+  selectScene(example.id)
+}
+
 function snapshotProject() {
   return { title: projectTitle.value, projectColor: projectColor.value, formatId: formatId.value, sceneId: sceneId.value,
-    scenes: scenes.value.map(({ media, ...scene }) => ({ ...scene, file: linkedGiphyScene(scene) ? undefined : media?.file })),
-    narrationText: narrationText.value, narration: narration.value?.file, recording: recording.value?.blob, recordingStem: recording.value?.stem,
+    scenes: scenes.value.map(({ media, ...scene }) => exampleMedia.has(media)
+      ? { ...scene, bundledRobot: true }
+      : { ...scene, file: linkedGiphyScene(scene) ? undefined : media?.file }),
+    narrationText: narrationText.value, narration: narration.value?.file, narrationMix: narration.value?.mix,
+    recording: recording.value?.blob, recordingStem: recording.value?.stem,
     masterAudioTracks: masterAudioTracks.value.filter(track => !track.sceneId || scenes.value.some(scene => scene.id === track.sceneId)),
     prompt: prompt.value, scriptPrompt: scriptPrompt.value, masterScript: masterScript.value, sceneScripts: sceneScripts.value,
     storyboards: storyboards.value, factory: snapshotFactoryDraft(), ugc: normalizeUgcDraft(ugcDraft.value),
@@ -3964,6 +4051,11 @@ async function restoreProject(project, signal) {
   const giphyFiles = new Map()
   let opened = false
   try {
+    if (project.scenes.some(scene => scene.bundledRobot)) {
+      const example = await loadExampleMedia(signal).catch(() => null)
+      localMedia.set('robot', example)
+      signal.throwIfAborted()
+    }
     for (const { file, expiresAt, attribution } of project.scenes) {
       if (!file || giphyAttribution(attribution)?.id || localMedia.has(file) || (expiresAt && expiresAt <= Date.now())) continue
       try { localMedia.set(file, await openStudioMedia(file, 0, signal)) }
@@ -4006,15 +4098,22 @@ async function restoreProject(project, signal) {
     }
     signal.throwIfAborted()
     opened = true
-    if (videoFormats.some(item => item.id === project.formatId)) formatId.value = project.formatId
-    replaceScenes(project.scenes.map(({ file, ...scene }) => {
+    formatId.value = project.formatId === 'auto' || videoFormats.some(item => item.id === project.formatId) ? project.formatId : videoFormats[0].id
+    replaceScenes(project.scenes.map(({ file, bundledRobot, ...scene }) => {
+      if (bundledRobot) {
+        const media = localMedia.get('robot')
+        return freshScene({ ...scene, media, missingMedia: !media })
+      }
       const attribution = giphyAttribution(scene.attribution)
       const media = attribution?.id ? giphyMedia.get(attribution.id) || null : localMedia.get(file) || null
       return freshScene({ ...scene, attribution, media, ...(attribution?.id && { expiresAt: project.expiresAt }), missingMedia: attribution?.id ? !media : scene.missingMedia || Boolean(file && !media) })
     }), { remember: false })
     selectScene(scenes.value.some(scene => scene.id === project.sceneId) ? project.sceneId : scenes.value[0]?.id || '')
     narrationText.value = project.narrationText || ''
-    if (project.narration) replaceNarration(project.narration)
+    if (project.narration) {
+      replaceNarration(project.narration)
+      narration.value = { ...narration.value, mix: narrationMix(project.narrationMix) }
+    }
     masterAudioTracks.value = (Array.isArray(project.masterAudioTracks) ? project.masterAudioTracks : []).slice(0, maxMasterAudioTracks)
       .filter(track => track?.file instanceof Blob && track.file.size > 0 && track.file.size <= maxStudioAudioBytes && (!track.sceneId || scenes.value.some(scene => scene.id === track.sceneId)))
       .map(normalizeMasterAudioTrack)
@@ -4133,10 +4232,17 @@ function pasteGenerationReference(event) {
   if (images.length) { event.preventDefault(); chooseReferenceImages(images) }
 }
 
-watch([timeline, previewFormat, previewMode], () => { if (mounted) seek(playhead.value) }, { flush: 'post' })
-watch(tab, value => { if (mounted) { if (value === 'scenes') paint(playhead.value); else pause() } }, { flush: 'post' })
+watch([timeline, previewFormat, previewMode, formatId], () => { if (mounted) seek(playhead.value) }, { flush: 'post' })
+watch(tab, value => {
+  if (!mounted) return
+  if (value !== 'scenes') { pause(); return }
+  previewNewGuestProject()
+  paint(playhead.value)
+  nextTick(fitCompactMaster)
+}, { flush: 'post' })
 onMounted(async () => {
   mounted = true
+  previewNewGuestProject()
   openUgcFromRoute()
   document.addEventListener('keydown', masterKeydown)
   menuAutoTimer = setTimeout(() => { if (mounted && tab.value !== 'scenes' && !composerFullscreen.value) projectsOpen.value = true }, 1500)
@@ -4159,9 +4265,11 @@ onMounted(async () => {
   }
   await nextTick()
   paint(0)
+  requestAnimationFrame(() => { if (mounted) fitCompactMaster() })
 })
 onBeforeUnmount(() => {
   mounted = false
+  guestExample?.abort()
   document.removeEventListener('keydown', masterKeydown)
   clearTimeout(menuAutoTimer)
   window.removeEventListener('online', refreshVideoProjectLinks)
@@ -4175,9 +4283,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <q-layout v-studio-menu-swipe="{ open: projectsOpen, onChange: value => projectsOpen = value, disabled: composerFullscreen }"
+  <q-layout @scroll="onStudioScroll" v-studio-menu-swipe="{ open: projectsOpen, onChange: value => projectsOpen = value, disabled: composerFullscreen }"
     view="hHh Lpr lFf" class="aito-ai-theme video-studio" :class="{ 'video-studio--composing': composerFullscreen }" :style="{ '--video-header-height': headerHeight + 'px', '--video-tabs-height': editorTabsHeight + 'px' }">
-    <q-header class="video-studio__header">
+    <q-header class="video-studio__header" :class="{ 'video-studio__header--hidden': tab === 'scenes' && !masterHeaderVisible }"
+      @focusin="masterHeaderVisible = true">
       <header ref="studioHeader" class="video-studio__bar">
         <div class="video-studio__header-start">
           <q-btn flat round icon="mdi-view-dashboard-edit-outline" :aria-label="projectsOpen ? 'Fechar menu' : 'Abrir menu'"
@@ -4223,7 +4332,7 @@ onBeforeUnmount(() => {
       </aside>
     </q-drawer>
     <q-page-container>
-    <main class="video-studio__main" :class="{ 'video-studio__main--master': tab === 'scenes' }" @paste="pasteStudioMedia">
+    <main class="video-studio__main" :class="{ 'video-studio__main--master': tab === 'scenes', 'video-studio__main--immersive': tab === 'scenes' && !masterHeaderVisible }" @paste="pasteStudioMedia">
       <div class="video-studio__intro">
         <div class="video-studio__project-heading">
           <div class="video-studio__project-name">
@@ -4307,8 +4416,8 @@ onBeforeUnmount(() => {
               <q-icon name="mdi-movie-open-play-outline" /><span>Cenas do projeto</span><q-tooltip>Cenas do projeto ({{ clipLibrary.length }})</q-tooltip>
             </button>
           </div>
-          <button type="button" aria-label="Composição, áudio e exportação" @click="showMasterSettings">
-            <q-icon name="mdi-tune-variant" /><span>{{ previewFormat.label }}</span><q-tooltip>Composição, áudio e exportação</q-tooltip>
+          <button type="button" aria-label="Composição e exportação" @click="showMasterSettings">
+            <q-icon name="mdi-tune-variant" /><span>{{ previewFormat.label }}</span><q-tooltip>Composição e exportação</q-tooltip>
           </button>
           <button class="master-bar__export" type="button" :disabled="!canRecord || !mayEdit || Boolean(busy) || !timeline.duration" @click="exportMaster">
             <q-icon name="mdi-export-variant" /> {{ busy === 'render' ? 'Exportando…' : 'Exportar' }}
@@ -4321,9 +4430,9 @@ onBeforeUnmount(() => {
         </Teleport>
 
         <Teleport :to="auxiliaryTarget || 'body'" :disabled="!auxiliaryComposerActive || !auxiliaryTarget" v-if="tab === 'ai' && factoryMode">
-        <section class="video-studio__panel video-studio__section video-studio__factory" aria-label="Aito Content Factory">
+        <section class="video-studio__panel video-studio__section video-studio__factory" aria-label="Aito Conteúdo explicativo">
           <div class="video-studio__scene-heading video-studio__factory-intro">
-            <h2><q-icon name="mdi-movie-open-star-outline" size="24px" /> Content Factory Aito</h2>
+            <h2><q-icon name="mdi-movie-open-star-outline" size="24px" /> Conteúdo explicativo Aito</h2>
             <span class="video-studio__factory-badge"><q-icon name="mdi-auto-fix" size="16px" /> Fluxo automático</span>
             <q-btn outline no-caps icon="mdi-view-grid-outline" label="Ver todos os modelos" @click="openModelGallery('content-factory')" />
           </div>
@@ -4411,11 +4520,13 @@ onBeforeUnmount(() => {
           @login="showAuth('login')" @balance="wallet.refreshStatus({ silent: true })"
           @use-video="useStoryboardForVideo" @master="useStoryboardOnMaster">
           <template #project>
-            <div class="row items-center q-gutter-sm q-mb-md">
-              <q-select dense outlined class="col" label="Storyboard do projeto" :model-value="storyboards.activeId" :options="storyboards.boards"
+            <div class="storyboard-picker">
+              <q-select dense outlined :dark="isDark" label="Storyboard do projeto" :model-value="storyboards.activeId" :options="storyboards.boards"
                 option-value="id" option-label="title" emit-value map-options :disable="!mayEdit || Boolean(busy) || Boolean(storyboardDraft.pending)" @update:model-value="chooseStoryboard" />
               <q-btn outline no-caps icon="mdi-plus" label="Novo storyboard" :disable="!mayEdit || Boolean(busy) || Boolean(storyboardDraft.pending)" @click="addStoryboard" />
             </div>
+          </template>
+          <template #components>
             <AitoStudioComponentsPanel :groups="toolComponentGroups" label="Projeto" :title="projectTitle" :dark="isDark" dark-banner allow-downloads
               :signed-in="signedIn" :disabled="!mayEdit || Boolean(busy)" @login="showAuth('login')"
               @create="toolCreateComponent" @open="openComponents" @edit="toolEditComponent" @remove="toolRemoveComponent" @use="toolUseComponent" @download="downloadComponent">
@@ -4438,7 +4549,7 @@ onBeforeUnmount(() => {
         <Teleport :to="auxiliaryTarget || 'body'" :disabled="tab !== 'code' || !auxiliaryComposerActive || !auxiliaryTarget">
         <section v-if="(tab === 'scenes' && selectedScene && (mobileSceneEditor || sceneEditorOpen)) || tab === 'voice' || tab === 'code'" class="video-studio__panel video-studio__editor" :class="{ 'video-studio__editor--portal': tab === 'scenes' && mobileSceneEditor }" aria-label="Editor do projeto">
           <div v-if="codeControlsOpened" v-show="tab === 'code'" class="video-studio__section">
-            <AitoStudioCodeRender v-model:format-id="formatId" :busy="busy" :disabled="!mayEdit"
+            <AitoStudioCodeRender :format-id="format.id" @update:format-id="formatId = $event" :busy="busy" :disabled="!mayEdit"
               :can-improve="Boolean(wallet.currentModel.value)" :suggestion="codeSuggestion" @render="renderCodeScene"
               :background-asset="codeBackgroundFile" :artwork-components="artworkComponents"
               @update:background-asset="codeBackgroundFile = $event" @generate-artwork="openCodeArtwork"
@@ -4603,9 +4714,15 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
-            <AitoMasterTimeline :key="activeId" :timeline="timeline" :tracks="masterTracks" :playhead="playhead" :playing="playing"
+            <AitoMasterTimeline :key="activeId" :timeline="timeline" :playhead="playhead" :playing="playing"
               :selected-id="sceneId" :unavailable="unavailableScene" :disabled="!mayEdit || busy === 'render'"
-              @seek="scrubMaster" @pause="pause" @move="moveTo" @import="importClip" @audio="showMasterSettings" @add="pause(); masterAddOpen = true">
+              @seek="scrubMaster" @pause="pause" @move="moveTo" @import="importClip" @add="pause(); masterAddOpen = true">
+              <template #audio="{ layout, viewport }">
+                <AitoMasterAudioTimeline ref="masterAudioEditor" :timeline="timeline" :tracks="masterTracks" :layout="layout" :viewport="viewport"
+                  :selected-id="sceneId" :playhead="playhead" :disabled="!mayEdit || Boolean(busy)" :sources="audioProjectSources"
+                  :full="masterAudioTracks.length >= maxMasterAudioTracks"
+                  @pause="pause" @add="chooseMasterAudio" @update="updateMasterAudio" @remove="removeMasterAudio" />
+              </template>
               <template #transport>
                 <button type="button" class="master-play" :aria-label="playing ? 'Pausar prévia' : 'Reproduzir prévia'"
                   :disabled="!playing && (!mayEdit || !timeline.duration || busy === 'render')" @click="play">
@@ -4635,7 +4752,7 @@ onBeforeUnmount(() => {
                   <button type="button" :disabled="!mayEdit || Boolean(busy)" :aria-pressed="sceneEditorOpen" @click="openSceneEditor"><q-icon name="mdi-movie-edit-outline" />Editar cena</button>
                   <button type="button" :disabled="!mayEdit || !maySplit || Boolean(busy)" @click="splitAtPlayhead"><q-icon name="mdi-content-cut" />Dividir</button>
                 </template>
-                <button type="button" @click="showMasterSettings"><q-icon name="mdi-waveform" />Áudio</button>
+                <button type="button" :disabled="!timeline.duration || !mayEdit || Boolean(busy)" @click="masterAudioEditor?.open()"><q-icon name="mdi-waveform" />Áudio</button>
                 <button type="button" :disabled="!mayEdit || Boolean(busy)" @click="pause(); projectScenesPanel?.openTools()"><q-icon name="mdi-crop" />Ajustar MP4</button>
                 <template v-if="selectedScene">
                   <button type="button" :disabled="!mayEdit || Boolean(busy) || scenes.length >= maxStudioScenes" @click="duplicateScene"><q-icon name="mdi-content-copy" />Duplicar</button>
@@ -4648,16 +4765,17 @@ onBeforeUnmount(() => {
             </AitoMasterTimeline>
           </div>
           <details ref="masterSettings" class="video-studio__composition">
-          <summary>Composição, áudio e exportação <q-icon name="mdi-chevron-down" size="20px" aria-hidden="true" /></summary>
+          <summary>Composição e exportação <q-icon name="mdi-chevron-down" size="20px" aria-hidden="true" /></summary>
           <div class="video-studio__fields video-studio__fields--equal">
-            <label>Formato Composição Vídeo Master<select v-model="formatId" :disabled="!mayEdit"><option v-for="item in videoFormats" :key="item.id" :value="item.id">{{ item.title }} {{ item.label }}</option></select></label>
+            <label>Formato Composição Vídeo Master<select v-model="formatId" :disabled="!mayEdit">
+              <option value="auto">Automático{{ scenes.length ? ' · ' + format.label : '' }}</option>
+              <option v-for="item in videoFormats" :key="item.id" :value="item.id">{{ item.title }} {{ item.label }}</option></select>
+              <small v-if="formatId === 'auto'">O primeiro vídeo define o formato. Os demais aparecem inteiros, com margens quando necessário.</small>
+            </label>
             <label>Formato Composição Cena<select :value="selectedScene?.formatId || ''" :disabled="!mayEdit || !selectedScene" @change="editScene({ formatId: $event.target.value || null })"><option value="">Herdar do Vídeo Master</option><option v-for="item in videoFormats" :key="item.id" :value="item.id">{{ item.title }} {{ item.label }}</option></select></label>
           </div>
-          <template v-if="tab === 'scenes'">
-            <input ref="masterAudioInput" type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac,.flac" hidden @change="fileFrom($event, addMasterAudio)" />
-            <AitoMasterAudioTimeline :timeline="timeline" :tracks="masterAudioTracks" :selected-id="sceneId" :playhead="playhead" :disabled="!mayEdit || Boolean(busy)" @add="chooseMasterAudio" @update="updateMasterAudio" @remove="removeMasterAudio" @seek="scrubMaster" />
-          </template>
-          <audio v-if="narration" v-show="false" ref="audio" :src="narration.url" preload="metadata" aria-hidden="true" @loadedmetadata="narrationLength = $event.target.duration" />
+          <input ref="masterAudioInput" type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac,.flac" hidden @change="fileFrom($event, addMasterAudio)" />
+          <audio v-if="narration" v-show="false" :src="narration.url" preload="metadata" aria-hidden="true" @loadedmetadata="narrationLength = $event.target.duration" />
           <div v-if="canRecord" class="video-studio__fields video-studio__fields--equal">
             <label>Exportar<select v-model="exportScope" :disabled="Boolean(busy)"><option value="all">Vídeo master</option><option value="scene">Cena selecionada</option></select></label>
             <label>Arquivo<select v-model="exportFormat" :disabled="!mayEdit"><option v-for="item in exportFormats" :key="item.extension" :value="item.extension">{{ item.label }}</option></select></label>
@@ -5222,10 +5340,11 @@ onBeforeUnmount(() => {
             </div>
           </template>
           <template v-else>
-            <label>Buscar componente<input v-model="inventoryQuery" type="search" /></label>
-            <div class="video-studio__actions">
+            <label>Buscar {{ componentName }}<input v-model="inventoryQuery" type="search" /></label>
+            <div class="video-studio__actions" :class="{ 'scene-library-actions': componentType === 'Cenas' }">
               <button type="button" class="video-studio__primary" @click="editComponent()"><q-icon name="mdi-plus" /> Adicionar {{ componentName }}</button>
               <button v-if="componentType === 'Cenas'" type="button" class="video-studio__secondary" @click="componentOpen = false; openInventory()">Ver clipes prontos</button>
+              <button v-if="componentType === 'Cenas'" type="button" class="video-studio__secondary" @click="componentOpen = false; selectEditorTab('scenes')"><q-icon name="mdi-filmstrip" /> Vídeo Master</button>
             </div>
             <div v-if="!builtInComponentTypes.includes(componentType)" class="video-studio__actions">
               <label>Renomear tipo<input v-model.trim="componentTypeName" maxlength="32" /></label>
@@ -5237,8 +5356,8 @@ onBeforeUnmount(() => {
               <div v-for="item in pageItems" :key="item.id" class="video-studio__inventory-item">
                 <video v-if="componentVideo(item)" :src="componentPosters.get(item.file)" :poster="item.poster" class="video-studio__component-thumb" muted playsinline preload="metadata" :aria-label="item.title" />
                 <img v-else-if="item.file?.type.startsWith('image/') && componentPosters.has(item.file)" :src="componentPosters.get(item.file)" class="video-studio__component-thumb" alt="" loading="lazy" /><q-icon v-else :name="item.file?.type.startsWith('audio/') ? 'mdi-waveform' : 'mdi-image-text'" size="23px" />
-                <span><strong>{{ item.title }}</strong><small>{{ filesForComponent(item).length }} anexo(s)</small><small>{{ item.type === libraryReferenceType && item.prompt?.length > 120 ? item.prompt.slice(0, 120) + '…' : item.prompt }}</small><small v-if="item.voiceId">{{ voiceComponents.find(voice => voice.id === item.voiceId)?.title }}</small></span>
-                <button v-if="tab === 'scenes' && item.type === 'Cenas' && (componentVideo(item) || item.file?.type.startsWith('image/'))" type="button"
+                <span><strong>{{ item.title }}</strong><small v-if="item.sourceClipId === highlightedClipId">Adicionado agora</small><small>{{ filesForComponent(item).length }} anexo(s)</small><small>{{ item.type === libraryReferenceType && item.prompt?.length > 120 ? item.prompt.slice(0, 120) + '…' : item.prompt }}</small><small v-if="item.voiceId">{{ voiceComponents.find(voice => voice.id === item.voiceId)?.title }}</small></span>
+                <button v-if="(tab === 'scenes' || item.sourceClipId === highlightedClipId) && item.type === 'Cenas' && (componentVideo(item) || item.file?.type.startsWith('image/'))" type="button"
                   class="video-studio__primary" :disabled="!mayEdit || Boolean(busy) || scenes.length >= maxStudioScenes" @click="addMasterComponent(item)">
                   <q-icon name="mdi-playlist-plus" size="18px" /> Adicionar à montagem
                 </button>
@@ -5516,7 +5635,8 @@ onBeforeUnmount(() => {
 .master-edits { display:flex; justify-content:safe center; align-items:center; overflow:auto hidden; scrollbar-width:thin; padding:4px 8px; background:#20242b; gap:3px; touch-action:pan-x pan-y; }
 .master-edits button { font-size:.8rem; min-height:38px; color:#e7ecf2; }
 .master-edits button:enabled:hover, .master-play:enabled:hover { background:#ffffff14; }
-.master-edits.is-grabbing { cursor:grabbing; user-select:none; }
+.master-edits, .master-edits button { cursor:grab; user-select:none; }
+.master-edits.is-grabbing, .master-edits.is-grabbing button { cursor:grabbing; }
 .video-studio__composition {
   container: composition / inline-size;
   scroll-margin-top:calc(var(--master-top) + 58px);
@@ -5747,7 +5867,49 @@ html[data-aito-ia-theme='light'] .video-studio__delete-clip:hover:not(:disabled)
   .master-stage:not(:has(.master-stage__empty)) { height:clamp(120px, calc(100dvh - var(--master-top) - 418px - env(safe-area-inset-bottom)), 145px); }
   .master-edits button { min-height:44px; gap:2px; }
 }
-@media (max-height:540px) {
-  .video-studio__master-overview,.video-studio__tabs--scenes { position:static; }
+@media (max-width:600px) {
+  .video-studio__actions.scene-library-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .scene-library-actions button:first-child { grid-column:1/-1; }
+  .scene-library-actions button { padding:6px; min-height:40px; white-space:normal; }
+}
+.storyboard-picker { display:flex; flex-wrap:wrap; align-items:center; gap:10px; min-width:0; }
+.storyboard-picker .q-field { flex:1 1 200px; min-width:0; }
+@media (max-width:480px) {
+  .storyboard-picker > * { width:100%; }
+}
+@media (max-width:900px) {
+  .video-studio:has(.video-studio__main--master) .video-studio__header { transition:transform .2s ease; }
+  .video-studio__header--hidden { transform:translateY(-110%); }
+  .video-studio__main--master {
+    --master-header:var(--video-header-height);
+    padding:6px max(6px,env(safe-area-inset-right)) calc(78px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+  }
+  .video-studio__main--immersive { --master-header:env(safe-area-inset-top, 0px); }
+  .video-studio__grid--master {
+    --master-top:calc(var(--master-header) + var(--video-tabs-height, 46px) + 10px);
+    --before-editor:max(env(safe-area-inset-top), calc(var(--video-header-height) + 54px - var(--master-scroll, 0px)));
+    min-height:calc(100dvh - 64px);
+    align-content:start;
+    gap:6px;
+  }
+  .video-studio__grid--master > .video-studio__tabs { top:calc(var(--master-header) + 4px); }
+  .video-studio__grid--master :deep(.q-tabs__arrow) { height:100%; top:0; display:flex; align-items:center; }
+  .video-studio__grid--master > .video-studio__master-overview { background:var(--aito-ai-surface); }
+  .video-studio__grid--master > :is(.video-studio__tabs,.video-studio__master-overview) {
+    position:sticky;
+    transition:top .23s ease;
+  }
+  .video-studio__grid--master .master-preview { margin-top:5px; }
+  .video-studio__grid--master .master-cut {
+    display:flex;
+    flex-direction:column;
+    min-height:calc(100dvh - var(--video-tabs-height, 46px) - 149px - var(--before-editor) - env(safe-area-inset-bottom));
+  }
+  .video-studio__grid--master .master-stage { height:auto; flex:1 0 130px; }
+  .video-studio__grid--master .master-stage:has(.master-stage__empty) { min-height:225px; }
+}
+@media (max-width:900px) and (prefers-reduced-motion:reduce) {
+  .video-studio:has(.video-studio__main--master) .video-studio__header,
+  .video-studio__grid--master > :is(.video-studio__tabs,.video-studio__master-overview) { transition:none; }
 }
 </style>

@@ -6,6 +6,24 @@ export const videoFormats = [
   { id: 'square', label: '1:1', title: 'Quadrado', width: 900, height: 900 },
 ]
 
+// The whole edit uses one canvas. Keep a supported preset id for generation APIs,
+// but honor the first video's actual ratio (including 4:3, 4:5, etc.) on export.
+export function studioMasterFormat(formatId, scenes) {
+  if (formatId !== 'auto') return videoFormats.find(item => item.id === formatId) || videoFormats[0]
+  const video = scenes.find(({ media }) => media?.isVideo && media.element?.videoWidth && media.element.videoHeight)?.media.element
+  const image = !video && scenes.find(({ media }) => media?.element?.naturalWidth && media.element.naturalHeight)?.media.element
+  if (!video && !image) return videoFormats[0]
+  const width = video?.videoWidth || image.naturalWidth
+  const height = video?.videoHeight || image.naturalHeight
+  const preset = videoFormats.find(item => item.id === (width === height ? 'square' : width > height ? 'landscape' : 'portrait'))
+  if (width * preset.height === height * preset.width) return preset
+  let a = width
+  let b = height
+  while (b) [a, b] = [b, a % b]
+  const size = studioRenderSize({ width, height }, 'medium')
+  return { ...preset, ...size, label: `${width / a}:${height / a}` }
+}
+
 const maxImageSize = 20 * 1024 * 1024
 const maxVideoSize = 60 * 1024 * 1024
 const maxAudioSize = 20 * 1024 * 1024
@@ -29,7 +47,7 @@ export function studioRenderSize(format, quality) {
   const max = Math.max(format.width, format.height)
   const longSide = quality === 'high' ? 1920 : 1280
   const factor = format.id === 'square' ? Math.min(1, longSide / max) * (quality === 'high' ? 1.2 : .8) : longSide / max
-  return { width: 2 * Math.round(format.width * factor / 2), height: 2 * Math.round(format.height * factor / 2) }
+  return { width: 2 * Math.max(1, Math.round(format.width * factor / 2)), height: 2 * Math.max(1, Math.round(format.height * factor / 2)) }
 }
 
 export function sceneSeconds(value) {
@@ -138,13 +156,13 @@ export function studioNarration(file, existingBytes) {
   return { file, url: URL.createObjectURL(file) }
 }
 
-function drawMedia(ctx, media, width, height) {
+function drawMedia(ctx, media, width, height, contain = false) {
   if (!media) return false
   const { isVideo, element } = media
   const sourceWidth = isVideo ? element.videoWidth : element.naturalWidth
   const sourceHeight = isVideo ? element.videoHeight : element.naturalHeight
   if (!sourceWidth || !sourceHeight || (isVideo && element.readyState < 2)) return false
-  const scale = Math.max(width / sourceWidth, height / sourceHeight)
+  const scale = (contain ? Math.min : Math.max)(width / sourceWidth, height / sourceHeight)
   const scaledWidth = sourceWidth * scale
   const scaledHeight = sourceHeight * scale
   ctx.drawImage(element, (width - scaledWidth) / 2, (height - scaledHeight) / 2, scaledWidth, scaledHeight)
@@ -169,11 +187,11 @@ function fitLines(ctx, value, maxWidth, maxLines) {
 }
 
 const sceneCanvases = new WeakMap()
-export function drawStudioFrame(canvas, scene) {
+export function drawStudioFrame(canvas, scene, contain = false) {
   if (!canvas || !scene) return
   const format = videoFormats.find(item => item.id === scene.formatId)
   if (!format || Math.abs(canvas.width / canvas.height - format.width / format.height) < .01) {
-    return drawCompositionFrame(canvas, scene)
+    return drawCompositionFrame(canvas, scene, contain)
   }
   let inner = sceneCanvases.get(canvas)
   if (!inner) { inner = document.createElement('canvas'); sceneCanvases.set(canvas, inner) }
@@ -182,15 +200,15 @@ export function drawStudioFrame(canvas, scene) {
   const height = Math.max(1, Math.round(format.height * scale))
   if (inner.width !== width) inner.width = width
   if (inner.height !== height) inner.height = height
-  drawCompositionFrame(inner, scene)
+  drawCompositionFrame(inner, scene, contain)
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) return
-  ctx.fillStyle = '#06161c'
+  ctx.fillStyle = contain ? '#000' : '#06161c'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(inner, (canvas.width - width) / 2, (canvas.height - height) / 2)
 }
 
-function drawCompositionFrame(canvas, scene) {
+function drawCompositionFrame(canvas, scene, contain) {
   if (!canvas || !scene) return
   const { width, height } = canvas
   const ctx = canvas.getContext('2d', { alpha: false })
@@ -199,9 +217,9 @@ function drawCompositionFrame(canvas, scene) {
   const padding = length * 0.095
   const textWidth = width - padding * 2
 
-  ctx.fillStyle = '#06161c'
+  ctx.fillStyle = contain ? '#000' : '#06161c'
   ctx.fillRect(0, 0, width, height)
-  const hasMedia = drawMedia(ctx, scene.media, width, height)
+  const hasMedia = drawMedia(ctx, scene.media, width, height, contain)
   if (!hasMedia) {
     const light = ctx.createRadialGradient(width * .79, height * .18, 0, width * .79, height * .18, Math.max(width, height) * .85)
     light.addColorStop(0, '#286b67')

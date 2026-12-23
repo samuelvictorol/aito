@@ -1,8 +1,7 @@
 // The real views consume these contracts without ever reaching a network adapter.
 import { DEMO_CONTACTS, DEMO_TEMPLATES, DEMO_EVENTS, DEMO_COMMANDS } from './prototype-data.js'
 import { demoTelegram, simulateTelegram } from './prototype-telegram.js'
-import { DEMO_BRANDING, DEMO_SETTINGS, DEMO_STATUS, DEMO_PERMISSIONS, prototypeAuth, prototypeBlocked } from './prototype-runtime.js'
-import { AREAS, ACTIONS } from './access.js'
+import { DEMO_BRANDING, DEMO_SETTINGS, DEMO_STATUS, prototypeAuth, prototypeBlocked } from './prototype-runtime.js'
 import { simulatePrototypeFlow, PROTOTYPE_FLOW } from './prototype-flow.js'
 
 const id=n=>String(n).padStart(24,'0'), now=()=>new Date().toISOString()
@@ -14,14 +13,12 @@ for(const group of prototypeGroups){group.contacts=prototypeContacts.filter(c=>c
 export const prototypeTemplates=DEMO_TEMPLATES.map((item,i)=>({_id:id(40+i),id:id(40+i),name:item.name,channel:({'WhatsApp Cloud':'whatsapp_cloud',Gmail:'email',Telegram:'telegram',Site:'site'})[item.channel],active:true,isFavorite:i===0,body:item.body,content:item.body,title:item.header||item.name,variables:item.variables.map((label,index)=>({key:String(index+1),name:String(index+1),label,required:true,example:index?'29/10 às 14h':'Ana',defaultValue:index?'29/10 às 14h':'Ana'})),createdAt:'2026-10-20T12:00:00Z',updatedAt:'2026-10-27T12:00:00Z',whatsapp:{name:item.official,templateName:item.official,language:'pt_BR',category:'UTILITY',parameterFormat:'POSITIONAL',components:[...(item.header?[{type:'HEADER',format:'TEXT',text:item.header}]:[]),{type:'BODY',text:item.body},...(item.footer?[{type:'FOOTER',text:item.footer}]:[])]},email:{subject:item.name,html:'<h2>Olá, Ana!</h2><p>Seu atendimento está confirmado.</p>',text:item.body},telegram:{text:item.body},site:{slug:'orientacoes-do-atendimento',title:item.name,visibility:'public',sections:[{title:'Orientações para seu atendimento',body:item.example}],buttons:[]}}))
 for(const template of prototypeTemplates){template.externalTemplateName=template.whatsapp.name;template.languageCode='pt_BR';template.category='UTILITY';template.subject=template.name;template.siteTemplateIds=template.channel==='email'||template.channel==='whatsapp_cloud'?['demo-site']:[];template.html=template.email.html;template.metadata={approvedName:template.whatsapp.name,language:'pt_BR'};template.payload={builder:{category:'UTILITY',components:template.whatsapp.components.map(c=>({type:c.type.toLowerCase(),text:c.text,parameters:[...String(c.text||'').matchAll(/\{\{(\d+)\}\}/g)].map(match=>{const v=template.variables.find(v=>v.key===match[1])||{};return {type:'text',key:match[1],label:v.label,example:v.example,fixedValue:''}})}))}}}
 const site={url:'/prototype/notificacao/orientacoes-do-atendimento',id:'demo-site',_id:'demo-site',name:'Orientações completas',slug:'orientacoes-do-atendimento',title:'Orientações para seu atendimento',visibility:'public',active:true,expiresAt:null,contactIds:[],groupIds:[],sections:[{title:'Tudo pronto para seu atendimento',format:'text',text:'Separe seus documentos.\nConfira o horário combinado.\nFale com a equipe se precisar de ajuda.'}],css:'',media:[],buttons:[],updatedAt:'2026-10-27T12:00:00Z'}
-const bots=[{ai:{profileKey:'assistente-demo'},mode:'ai'},{mode:'bot'},{ownerId:'demo-julia',ownerNick:'Júlia',paused:true,mode:'human'},{attendanceStatus:'closed',mode:'closed'}]
+const bots=[{ai:{profileKey:'assistente-demo'},mode:'ai'},{mode:'bot'},{ownerId:'demo-admin',ownerNick:'Admin',paused:true,mode:'human'},{attendanceStatus:'closed',mode:'closed'}]
 export const prototypeChats=prototypeContacts.map((p,i)=>({_id:p._id,id:p.id,contactId:p._id,displayName:p.name,name:p.name,phone:p.phone,externalId:p.phone+'@c.us',waId:p.phone,isGroup:false,isMyContact:true,unreadCount:i===0?2:0,bot:bots[i],tags:[p.group],lastMessage:{body:DEMO_CONTACTS[i].last,text:DEMO_CONTACTS[i].last,timestamp:'2026-10-27T12:42:00Z'},lastMessageAt:'2026-10-27T12:42:00Z',serviceWindow:{lastInboundAt:now(),expiresAt:new Date(Date.now()+86400000).toISOString()}}))
 export function prototypeMessages(chatId){return [{_id:id(70),chatId,conversationId:chatId,direction:'inbound',fromMe:false,type:'text',body:'Olá! Gostaria de saber mais sobre meu atendimento.',text:'Olá! Gostaria de saber mais sobre meu atendimento.',timestamp:now(),createdAt:now(),ack:4,status:'read'},{_id:id(71),chatId,conversationId:chatId,direction:'outbound',fromMe:true,type:'text',body:'*Assistente virtual:*\nOlá! Posso apresentar as opções, consultar orientações ou encaminhar para nossa equipe. Como posso ajudar?',text:'Olá! Posso apresentar as opções ou encaminhar para nossa equipe.',timestamp:now(),createdAt:now(),ack:4,status:'read'}]}
-const profiles=[{id:'demo-admin',name:'Administrador de exemplo',nick:'Admin',role:'admin',signatureEnabled:true},{id:'demo-julia',name:'Júlia Costa',nick:'Júlia',role:'collaborator',signatureEnabled:true}]
-let chosenProfile='demo-admin'
-const accounts=profiles.filter(p=>p.role==='collaborator').map(p=>({...p,_id:p.id,username:'julia.demo',email:'julia@example.com',active:true,emailMfaEnabled:true,permissions:DEMO_PERMISSIONS,stats:{total:24,active:3,completed:21}}))
+const profiles=[{...prototypeAuth.user,signatureEnabled:true}]
 const assets=[{_id:id(80),name:'Orientações de atendimento.txt',originalName:'Orientações.txt',type:'text',mimeType:'text/plain',size:1024,description:'Referência ilustrativa de conhecimento',createdAt:'2026-10-20T12:00:00Z',url:'/comunicacao/app/brand/prototype-reference.txt'}]
-const webSettings={branding:{...DEMO_BRANDING,title:'AitoNotify'},runtime:{collectWindowMs:500,allowPrivateEndpoints:false,messageIntervalMs:1000,processHistoryMessages:false,importContacts:false},messages:{adminNick:'Admin',signatureEnabled:true,botSignature:'Assistente virtual',botSignatureEnabled:true},whatsapp:{autoStart:false,importContacts:false,importHistoryMessages:false}}
+const webSettings={branding:{...DEMO_BRANDING,title:'AitoZap'},runtime:{collectWindowMs:500,allowPrivateEndpoints:false,messageIntervalMs:1000,processHistoryMessages:false,importContacts:false},messages:{adminNick:'Admin',signatureEnabled:true,botSignature:'Assistente virtual',botSignatureEnabled:true},whatsapp:{autoStart:false,importContacts:false,importHistoryMessages:false}}
 const page=(items,params={})=>{const limit=Math.max(1,Number(params.limit)||100),page=Math.max(1,Number(params.page)||1);return {items:items.slice((page-1)*limit,page*limit),total:items.length,page,pages:Math.max(1,Math.ceil(items.length/limit)),limit}}
 const fold = text => String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 function list(items, key, params) {
@@ -69,12 +66,15 @@ export function prototypeRead(config){
     if(p==='/dashboard')return {chats:4,messages:24,flows:1,activeFlows:1,contacts:4,whatsapp:{ready:true,state:'ready',phone:'5511900000100',name:'Conta de demonstração',self:{name:'Conta de demonstração',number:'5511900000100'}}}
     if(p==='/flow-readiness')return {ready:true,flow:{_id:'demo-flow',name:PROTOTYPE_FLOW.name},errors:[],warnings:[]}
     if(p==='/settings')return webSettings
+    if(p==='/settings/automation-allowlist' || p==='/settings/automation-blocklist'){
+      const items = p.endsWith('allowlist') ? prototypeContacts.slice(0, 2) : []
+      return { items, contactIds: items.map(item => item.id) }
+    }
     if(p==='/settings/credentials')return {items:[{_id:'demo-key',name:'OPENAI_API_KEY',description:'Credencial ilustrativa · sem chave real',configured:true}]}
-    if(p==='/conversation-profile')return {current:profiles.find(x=>x.id===chosenProfile),profiles,canChoose:prototypeAuth.user.role==='admin'}
+    if(p==='/conversation-profile')return {current:profiles[0],profiles,canChoose:false}
     if(p==='/chats/search/messages')return page(prototypeMessages(params.chatId).filter(item=>(item.body||'').toLowerCase().includes(String(params.q||'').toLowerCase())),params)
     if(p==='/chats/attendance')return {total:24,active:3,completed:21}
-    if(p==='/chats/assignees')return {items:profiles}
-    if(p==='/chats'){let items=prototypeChats.filter(chat=>[chat.displayName,chat.phone].join(' ').toLowerCase().includes((params.search||'').toLowerCase()));if(params.scope==='mine')items=items.filter(chat=>chat.bot.ownerId==='demo-julia');return page(items,params)}
+    if(p==='/chats'){let items=prototypeChats.filter(chat=>[chat.displayName,chat.phone].join(' ').toLowerCase().includes((params.search||'').toLowerCase()));if(params.scope==='mine')items=items.filter(chat=>chat.bot.ownerId==='demo-admin');return page(items,params)}
     if(/^\/chats\/[^/]+\/messages$/.test(p))return page(prototypeMessages(p.split('/')[2]),params)
     if(/^\/chats\/[^/]+$/.test(p))return prototypeChats.find(chat=>chat._id===p.split('/')[2])||prototypeChats[0]
     if(p==='/flows')return page([PROTOTYPE_FLOW],params)
@@ -93,10 +93,10 @@ export function prototypeRead(config){
     if(p.endsWith('/orders'))return {items:[]}
   }
   if(path==='/settings/status')return DEMO_STATUS
-  if(path==='/auth/mfa/settings')return {enabled:true,gmailConfigured:true,sender:{email:'atendimento@example.com',name:'AitoNotify'}}
+  if(path==='/auth/mfa/settings')return {enabled:true,gmailConfigured:true,sender:{email:'atendimento@example.com',name:'AitoZap'}}
   if(path==='/settings')return DEMO_SETTINGS
   if(path==='/settings/whitelabel'||path==='/whitelabel')return DEMO_BRANDING
-  if(path==='/settings/admin-security'||path==='/admin-security')return {emailMfaEnabled:true,enabled:true,gmailConfigured:true,fromName:'AitoNotify'}
+  if(path==='/settings/admin-security'||path==='/admin-security')return {emailMfaEnabled:true,enabled:true,gmailConfigured:true,fromName:'AitoZap'}
   if(path==='/contacts')return list(prototypeContacts,'contacts',params)
   if(path==='/privacy/contacts/summary') {
     const channels = prototypeContacts.flatMap(contact => contact.channels)
@@ -132,12 +132,8 @@ export function prototypeRead(config){
   if(path==='/telegram/status')return {...DEMO_STATUS.telegram,botUsername:'atendimento_exemplo_bot',connected:true,webhook:{configured:true,healthy:true}}
   if(path==='/telegram/groups')return list([{_id:'demo-telegram-group',chatId:'-1000100',title:'Comunidade de exemplo',name:'Comunidade de exemplo',isGroup:true,active:true}],'groups',params)
   if(path==='/logs')return list(logs,'logs',params)
-  if(path==='/collaborators/permissions')return {areas:AREAS.map(area=>({...area,actions:ACTIONS.filter(action=>action.startsWith(area.key+'.')).map(key=>({key,label:key.split('.').slice(1).join('.')}))})),gmailConfigured:true}
-  if(path==='/collaborators')return {items:accounts,gmailConfigured:true,loginUrl:'/prototype/colaborador'}
-  if(path==='/admin-accounts')return page([{_id:'demo-admin',email:'admin@example.com',name:'Administrador de exemplo',emailMfaEnabled:true,active:true,lastLoginAt:now()}],params)
   if(path==='/integrations/apps')return page([{_id:'demo-integration',name:'Portal de agendamentos',description:'Integração de exemplo',active:true,scopes:['notifications:create'],createdAt:now(),allowedTemplateIds:[prototypeTemplates[1]._id]}],params)
   if(path==='/terms')return list([{_id:id(54),title:'Termos de uso',name:'Termos de uso',version:'1.0',status:'published',content:'Documento de demonstração. A versão real é definida pela operação.',createdAt:now(),publishedAt:now()}],'terms',params)
-  if(path==='/profile-logins')return list([{_id:id(55),name:'Ana Martins',contact:prototypeContacts[0],channel:'whatsapp_cloud',createdAt:now(),lastLoginAt:now(),status:'used'}],'items',params)
   if(path==='/my-profile')return {...prototypeContacts[0],displayName:'Ana Martins',permissions:['whatsapp_cloud','whatsapp_web','telegram','email'].map(channel=>({channel,enabled:true,allowed:true,authorized:true,consentStatus:'granted',status:'granted',externalId:channel==='email'?'ana@example.com':'5511900000001',grantedAt:now()}))}
   if(path==='/my-profile/history')return list([{_id:id(56),channel:'whatsapp_cloud',template:{name:'Lembrete de atendimento'},templateName:'Lembrete de atendimento',status:'delivered',content:{header:'Seu agendamento',text:'Olá Ana, seu atendimento está confirmado para amanhã às 14h.',footer:'Sua equipe de atendimento'},updatedAt:now(),createdAt:now(),attempts:1}],'items',params)
   if(path.startsWith('/my-profile/groups/'))return {...prototypeGroups[0],members:prototypeContacts}
@@ -156,7 +152,6 @@ export function prototypeRequest(config){
   else if(!web&&method==='post'&&path==='/privacy/contacts/eligibility')data=prototypeAudience(typeof config.data==='string'?JSON.parse(config.data):config.data)
   else if(web&&method==='post'&&path==='/flows/simulate')data=simulatePrototypeFlow(typeof config.data==='string'?JSON.parse(config.data):config.data)
   else if(method==='post'&&path==='/site-templates/preview'){const input=typeof config.data==='string'?JSON.parse(config.data):config.data,escape=value=>String(value||'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));data={document:'<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui;padding:24px;color:#183d32;background:#f4fbf9}main{max-width:760px;margin:auto;background:white;border-radius:20px;padding:28px}p{white-space:pre-wrap;line-height:1.8}small{color:#568373}</style><main><small>PRÉVIA FICTÍCIA</small><h1>'+escape(input.title||input.name)+'</h1>'+(input.sections||[]).map(section=>'<section><h2>'+escape(section.title)+'</h2><p>'+escape(section.text)+'</p></section>').join('')+'</main></html>',media:[]}}
-  else if(web&&method==='post'&&path==='/conversation-profile'){const input=typeof config.data==='string'?JSON.parse(config.data):config.data;chosenProfile=profiles.some(p=>p.id===input?.profileId)?input.profileId:chosenProfile;data={current:profiles.find(p=>p.id===chosenProfile),profiles,canChoose:true}}
   else throw prototypeBlocked()
   return {data:JSON.parse(JSON.stringify(data)),status:200,statusText:'OK',headers:{},config}
 }

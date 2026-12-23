@@ -11,7 +11,7 @@ import { downloadTrendingVideo, downloadUgcVideo } from 'src/services/aitoTrendi
 const props = defineProps({ signedIn: Boolean, disabled: Boolean, importingId: String, remake: Boolean, ugc: Boolean, selectOnly: Boolean })
 const emit = defineEmits(['recreate', 'login', 'select-reference'])
 const expanded = ref(!props.selectOnly)
-const actionLabel = computed(() => props.selectOnly ? 'Usar referência' : props.ugc ? 'Importar' : 'Recriar')
+const actionLabel = computed(() => props.selectOnly ? 'Usar referência' : props.remake ? 'Refazer' : 'Salvar cena')
 const actionDisabled = computed(() => props.selectOnly ? props.disabled : props.signedIn && (props.disabled || Boolean(props.importingId)))
 const showAll = ref(false)
 const activePreview = ref('')
@@ -174,7 +174,7 @@ function downloadVideo(item) {
       </q-card>
     </q-dialog>
     <q-dialog :model-value="Boolean(confirmItem)" @update:model-value="value => { if (!value) confirmItem = null }">
-      <q-card class="aito-trending__confirm aito-ai-theme"><q-card-section><div class="text-h6">{{ ugc ? 'Importar vídeo?' : 'Recriar vídeo?' }}</div><p v-if="remake">Salvar {{ confirmItem?.title }} nas cenas do projeto e selecionar como vídeo-base para refazer? Você poderá confirmar a divisão antes de gerar.</p><p v-else>Adicionar {{ confirmItem?.title }} como mídia ao projeto atual?</p></q-card-section><q-card-actions align="right"><q-btn flat no-caps label="Cancelar" @click="confirmItem = null" /><q-btn color="teal-7" no-caps label="Confirmar" :disable="actionDisabled" @click="confirmRecreate" /></q-card-actions></q-card>
+      <q-card class="aito-trending__confirm aito-ai-theme"><q-card-section><div class="text-h6">{{ remake ? 'Refazer vídeo?' : 'Salvar em Cenas?' }}</div><p v-if="remake">Salvar {{ confirmItem?.title }} nas cenas do projeto e selecionar como vídeo-base para refazer? Você poderá confirmar a divisão antes de gerar.</p><p v-else>Salvar {{ confirmItem?.title }} nos componentes do projeto? Você poderá adicionar o vídeo à montagem quando quiser.</p></q-card-section><q-card-actions align="right"><q-btn flat no-caps label="Cancelar" @click="confirmItem = null" /><q-btn color="teal-7" no-caps label="Confirmar" :disable="actionDisabled" @click="confirmRecreate" /></q-card-actions></q-card>
     </q-dialog>
     <AitoDeviceMediaDownload ref="deviceDownload" />
   </details>

@@ -11,7 +11,7 @@ import { normalizeFactoryDraft } from './aitoContentFactory.js'
 import { normalizeUgcDraft } from './aitoUgcCreator.js'
 import { maxStudioAudioBytes, soundComponentType } from './aitoiaStudioAudio.js'
 import { giphyAttribution } from './aitoiaGiphyAttribution.js'
-import { sceneFileStem } from './aitoiaMasterEdit.js'
+import { narrationMix, sceneFileStem } from './aitoiaMasterEdit.js'
 import { normalizeStudioReferenceRoles } from './aitoiaStudioReferenceRoles.js'
 
 const jpegPoster = poster => typeof poster === 'string' && poster.length <= 120000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(poster) ? poster : undefined
@@ -134,7 +134,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
       projectKit: [...projectKit, ...sounds].map(({ selected: _selected, ...item }) => item),
       selectedKit: projectKit.filter(item => item.selected).map(item => item.id), imageId: images[manifest.selectedImage]?.id }
   }
-  const format = videoFormats.find(item => item.label === manifest.aspectRatio)
+  const format = manifest.aspectRatio === 'auto' ? { id: 'auto' } : videoFormats.find(item => item.label === manifest.aspectRatio)
   if (!format || !Array.isArray(manifest.scenes)) throw invalid()
   const clips = (await Promise.all(rows(manifest.clips, 200).map(async (item, index) => {
     const attribution = giphyAttribution(item.attribution)
@@ -163,6 +163,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
       formatId: videoFormats.some(format => format.id === scene.formatId) ? scene.formatId : undefined,
       volume: typeof scene.volume === 'number' && Number.isFinite(scene.volume) ? Math.min(1, Math.max(0, scene.volume)) : 1,
       muted: scene.muted === true,
+      audioPosition: Number.isFinite(scene.audioPosition) ? Math.max(0, scene.audioPosition) : null,
       attribution,
       missingMedia: !asset && Boolean(scene.missingMedia || scene.expiresAt) }
   }))
@@ -240,6 +241,7 @@ export async function readStudioProject(blob, studio, { expiresAt, signal } = {}
     generateAudio: manifest.configuration?.generateAudio !== false,
     referenceModelId: text(manifest.configuration?.referenceModel, 80),
     narrationText: text(manifest.narration?.text, 12000), narration: await file(manifest.narration?.media, audioTypes),
+    narrationMix: narrationMix({ ...manifest.narration?.mix, sceneId: sceneIds.get(manifest.narration?.mix?.sceneId) }),
     recording: await file(recordingName, videoTypes, true), recordingStem: sceneFileStem(manifest.recordingStem),
     reference: await file(manifest.references?.video, videoTypes, false, manifest.references?.videoType),
     codeBackground: await file(manifest.references?.codeBackground, artworkTypes),

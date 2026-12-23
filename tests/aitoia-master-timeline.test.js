@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fitMasterScale, masterClock, masterLayout, masterTicks, maxScale, minScale } from '../src/services/aitoiaMasterTimeline.js'
+import { fitMasterScale, masterClock, masterLayout, masterTicks, maxScale, minScale, masterAudioRows } from '../src/services/aitoiaMasterTimeline.js'
 
 const timeline = {
   duration: 6.125,
@@ -25,6 +25,19 @@ test('short cuts stay selectable and each boundary maps to the start of the next
   assert.equal(timeAt(-1), 0)
   assert.equal(pixelAt(10), width)
   assert.equal(timeAt(width + 64), timeline.duration)
+})
+
+test('audio rows share the video ruler at every zoom, stacking overlaps and reusing gaps', () => {
+  for (const scale of [minScale, 48, maxScale]) {
+    const layout = masterLayout(timeline, scale)
+    const { rows, clips } = masterAudioRows([
+      { start: 3.125, end: 5 }, { start: 0, end: 3 }, { start: 1, end: 4 }, { start: 3, end: 3.125 },
+    ], layout)
+    assert.equal(rows, 2)
+    assert.deepEqual(clips.map(clip => clip.row), [0, 1, 0, 0])
+    assert.equal(clips[2].width, layout.clips[1].width)
+    assert.equal(layout.timeAt(clips[3].left), 3.125)
+  }
 })
 
 test('scrubbing preserves the time under the pointer across zoom levels', () => {
