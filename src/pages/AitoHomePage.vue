@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { aitoHomeCards } from 'src/data/aitoHome.js'
 import { useFloatingShortcut } from 'src/composables/useFloatingShortcut'
 import AitoHomeAccount from 'components/AitoHomeAccount.vue'
@@ -9,6 +9,17 @@ const helpCard = ref(null)
 const fullscreenCard = ref(null)
 const { trigger, position, dragging, activate, listeners } = useFloatingShortcut()
 const imageUrl = card => `/home-banners/${card.id}.webp`
+const grid = ref(null)
+const ready = ref(false)
+let timeout
+onMounted(async () => {
+  // A stalled image must never block access to the links.
+  timeout = setTimeout(() => { ready.value = true }, 8000)
+  await Promise.allSettled([...grid.value.querySelectorAll('img')].map(image => image.decode()))
+  clearTimeout(timeout)
+  ready.value = true
+})
+onBeforeUnmount(() => clearTimeout(timeout))
 
 function showContact() {
   const footer = document.getElementById('redes-sociais')
@@ -24,8 +35,9 @@ function showContact() {
       <AitoHomeAccount class="home-login" />
     </header>
 
-    <section class="home-grid" aria-label="Explore a AitoSoftwares">
-      <article v-for="card in aitoHomeCards" :key="card.id" class="home-card"
+    <div v-if="!ready" class="home-loading" role="status" aria-label="Carregando banners"><q-spinner size="44px" /></div>
+    <section ref="grid" class="home-grid" :class="{ 'is-ready': ready }" :aria-busy="!ready" :inert="!ready" aria-label="Explore a AitoSoftwares">
+      <article v-for="(card, index) in aitoHomeCards" :key="card.id" class="home-card" :style="{ '--delay': index * 85 + 'ms' }"
         :class="`home-card--${card.id}`" :aria-labelledby="`${card.id}-title`">
         <h2 :id="`${card.id}-title`" class="home-card__title">
           <q-icon :name="card.icon" aria-hidden="true" /> {{ card.title }}
@@ -133,6 +145,12 @@ function showContact() {
   transform: translateY(-50%);
   z-index: 40;
 }
+.home-loading { position:absolute; inset:0; display:grid; place-items:center; color:#7cf5bc; pointer-events:none; }
+.home-grid:not(.is-ready) { visibility:hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .home-grid.is-ready .home-card { animation: home-arrive .52s cubic-bezier(.2,.75,.2,1) var(--delay) backwards; }
+  @keyframes home-arrive { from { opacity:0; transform:translateY(26px) scale(.98); } }
+}
 .home-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -172,6 +190,7 @@ function showContact() {
   line-height: 1.12;
 }
 .home-card__title .q-icon { font-size: 1em; color: var(--accent); }
+.home-card--whatsapp .home-card__title { font-size:clamp(15px, 2vw, 34px); overflow-wrap:anywhere; }
 .home-card__tools {
   position: relative;
   z-index: 2;

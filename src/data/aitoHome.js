@@ -6,7 +6,7 @@ export const aitoHomeCards = [
     help: 'Converse com a IA, analise arquivos, crie cenas e monte peças para suas redes. O Chat e os dois estúdios compartilham sua carteira de AitoTokens.',
   },
   {
-    id: 'whatsapp', title: 'Soluções WhatsApp', path: '/whatsapp-solucoes',
+    id: 'whatsapp', title: 'Solução WhatsApp/Telegram', path: '/whatsapp-solucoes',
     icon: 'mdi-whatsapp', badges: ['Disparo em massa', 'Chatbot', 'CRM'],
     imageAlt: 'Construtor de chatbot, estúdio de campanhas e assistente da Aito IA para WhatsApp.',
     help: 'Monte um chatbot para atender no WhatsApp Web, organize conversas e contatos e use a API oficial do WhatsApp para enviar campanhas e notificações.',

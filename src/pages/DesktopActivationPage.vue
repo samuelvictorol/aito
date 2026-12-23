@@ -52,7 +52,7 @@ async function authorize() {
 <template>
   <main class="desktop-activation">
     <section class="activation-card" aria-labelledby="activation-title">
-      <span class="activation-icon"><q-icon name="mdi-laptop-check" size="32px" /></span>
+      <span class="activation-icon"><q-icon name="mdi-monitor-lock" size="32px" /></span>
       <h1 id="activation-title">Ative o AitoZap</h1>
       <div v-if="!activation" role="alert">
         Abra a opção «Entrar com Google» no AitoZap para gerar um novo link.

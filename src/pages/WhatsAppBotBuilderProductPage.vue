@@ -30,7 +30,7 @@ const prototypeUrl = '/whatsapp-solucoes/prototipo'
 
 const offer = computed(() => catalog.value.desktop)
 const productVideo = computed(() => ({
-  src: offer.value.media?.heroVideo || botBuilderHeroVideo.src,
+  src: offer.value.media?.heroVideo || 'https://youtu.be/9WgTWAvdHLQ',
   poster: offer.value.media?.heroPoster || botBuilderHeroVideo.poster,
 }))
 const demos = [
