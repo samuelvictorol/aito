@@ -65,7 +65,7 @@ export const publicPages = {
     heading: 'AitoZap para WhatsApp com assistente de IA',
     description: desktopSeo.meta.description.content,
     intro: desktopSolutions.intro,
-    sections: [desktopSolutions.notifications, desktopSolutions.bot, desktopSolutions.agent],
+    sections: [desktopSolutions.bot, desktopSolutions.notifications, desktopSolutions.agent],
     faq: desktopSolutionsFaq,
     links: [{ path: '/whatsapp-solucoes/prototipo', label: 'Ver o AitoZap por dentro' }],
   },

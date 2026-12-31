@@ -10,10 +10,8 @@ import DesktopSolutionFeatures from 'components/DesktopSolutionFeatures.vue'
 import IAChatComponent from 'components/IAChatComponent.vue'
 import KitProductCart from 'components/KitProductCart.vue'
 import KitSystemRequirements from 'components/KitSystemRequirements.vue'
-import SolutionMediaFrame from 'components/SolutionMediaFrame.vue'
 import LandingVideoMonitor from 'components/landing3d/LandingVideoMonitor.vue'
 import { defaultProductCatalog, useProductCart } from 'src/services/product-cart'
-import { solutionsMedia, solutionDemos } from 'src/data/whatsappSolutionsMedia'
 import { botBuilderHeroVideo, desktopSolutionVideos } from 'src/data/landingHeroVideo'
 import { desktopSolutions, desktopSolutionsFaq, desktopSolutionsSeo } from 'src/data/desktopSolutions'
 
@@ -23,7 +21,6 @@ const assistantOpen = ref(false)
 const trialAuthOpen = ref(false)
 const checkout = ref(null)
 const catalog = ref(defaultProductCatalog())
-const activeSlide = ref('cloud')
 const planCart = useProductCart()
 const productsPath = '/app?tab=products'
 const prototypeUrl = '/whatsapp-solucoes/prototipo'
@@ -35,14 +32,10 @@ const productVideo = computed(() => {
   if (heroVideo) return { src: heroVideo, poster: heroPoster }
   return { ...botBuilderHeroVideo, poster: heroPoster || botBuilderHeroVideo.poster }
 })
-const demos = [
-  ...solutionDemos,
-  { key: 'flow', tab: 'Fluxos', title: 'Do desenho à conversa', copy: 'Conecte as etapas do bot e teste o caminho do cliente antes de publicar.', media: 'botFlow', image: '/whatsapp-solutions/experience/botbuilder-clinic.webp' },
-]
 const modules = [
-  { id: 'agentes', tone: 'gold', icon: 'mdi-auto-fix', title: 'Aito IA', text: 'Agente para campanhas, atendimento e diagnóstico.' },
-  { id: 'notificacoes', tone: 'blue', icon: 'mdi-bullhorn-outline', title: 'Campanhas e notificações', text: 'Agende avisos pelo WhatsApp oficial, Gmail e Telegram.' },
   { id: 'chatbots', tone: 'green', icon: 'mdi-qrcode', title: 'WhatsApp Web e chatbots', text: 'Crie fluxos e acompanhe as conversas da equipe.' },
+  { id: 'notificacoes', tone: 'blue', icon: 'mdi-bullhorn-outline', title: 'Campanhas e notificações', text: 'Agende avisos pelo WhatsApp oficial, Gmail e Telegram.' },
+  { id: 'agentes', tone: 'gold', icon: 'mdi-auto-fix', title: 'Aito IA', text: 'Agente para campanhas, atendimento e diagnóstico.' },
 ]
 
 useMeta(() => ({ script: desktopSolutionsSeo(offer.value).script }))
@@ -90,7 +83,7 @@ function scrollToProductSection(event) {
             <a href="#pacote">Recursos</a>
             <a href="#requisitos">Requisitos</a>
             <a href="#planos">Planos</a>
-            <a href="#simulador-chatbot" class="nav-simulator">Testar o bot</a>
+            <a href="#simulador-chatbot" class="nav-simulator"><q-icon name="mdi-gesture-tap" aria-hidden="true" /> Testar o bot</a>
             <button type="button" class="customer-login" @click="accountPath ? router.push(accountPath) : checkout?.openLogin()"><q-icon name="mdi-account-outline" /> {{ accountPath ? 'Minha conta' : 'Área do cliente' }}</button>
             <a class="nav-trial" href="#teste-desktop">7 dias grátis <q-icon name="mdi-arrow-down" /></a>
           </nav>
@@ -127,29 +120,6 @@ function scrollToProductSection(event) {
         </section>
 
         <DesktopSolutionFeatures />
-
-        <section id="demonstracao" class="solution-demonstration">
-          <div class="section-heading">
-            <span class="eyebrow">POR DENTRO DO DESKTOP</span>
-            <h2>Veja como o trabalho <em>fica organizado.</em></h2>
-            <p>Escolha uma tela e toque na moldura para ampliar os detalhes.</p>
-          </div>
-          <q-carousel v-model="activeSlide" animated swipeable arrows infinite class="solutions-carousel" control-color="teal-3">
-            <q-carousel-slide v-for="(demo, index) in demos" :key="demo.key" :name="demo.key" class="solution-slide">
-              <div class="slide-copy">
-                <span class="eyebrow">{{ String(index + 1).padStart(2, '0') }} / POR DENTRO DO DESKTOP</span>
-                <h3>{{ demo.title }}</h3><p>{{ demo.copy }}</p>
-              </div>
-              <SolutionMediaFrame :src="demo.key === 'review' ? solutionsMedia.review : offer.media?.[demo.media] || demo.image" :title="demo.title" />
-            </q-carousel-slide>
-          </q-carousel>
-          <div class="demo-tabs" role="group" aria-label="Escolher captura do produto">
-            <button v-for="demo in demos" :key="demo.key" type="button" :aria-pressed="activeSlide === demo.key"
-              :aria-label="'Ver captura: ' + demo.title" @click="activeSlide = demo.key">{{ demo.tab }}</button>
-          </div>
-          <p class="demo-note">Telas de demonstração com dados fictícios ou ocultados.</p>
-        </section>
-
 
         <section id="instalacao" class="guide installation">
           <div>
@@ -223,10 +193,11 @@ function scrollToProductSection(event) {
 </template>
 <style scoped>
 .solutions-product {
+  --solutions-gutter: max(18px, calc((100vw - 1200px) / 2));
   --nav-clearance: 98px;
   color: #effffb;
   background: radial-gradient(ellipse at 70% 2%, #154e3f70, transparent 28%), #030f11;
-  padding: 82px max(18px, calc((100vw - 1200px) / 2)) 124px;
+  padding: 82px var(--solutions-gutter) 124px;
   animation: product-load 500ms ease both;
 }
 @keyframes product-load { from { opacity: 0; } to { opacity: 1; } }
@@ -254,7 +225,18 @@ function scrollToProductSection(event) {
 .solutions-brand > span > span { color: #65e4c6; }
 .solutions-navbar a, .hero-actions a, .module-links > a, .floating-prototype { text-decoration: none; }
 .solutions-navbar nav > a { font-size: .8rem; font-weight: 650; white-space: nowrap; }
-.solutions-navbar nav > a:not(.nav-trial):hover { text-decoration: underline; }
+.solutions-navbar nav > a:not(.nav-trial, .nav-simulator):hover { text-decoration: underline; }
+.solutions-navbar .nav-simulator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 15px;
+  border: 1px solid #7adfbc65;
+  border-radius: 12px;
+  background: #1d6a472c;
+}
+.solutions-navbar .nav-simulator:hover { background: #1d6a475a; }
 .solutions-navbar .nav-trial, .trial-cta {
   display: inline-flex;
   align-items: center;
@@ -272,11 +254,11 @@ function scrollToProductSection(event) {
 .nav-trial:hover, .trial-cta:hover { filter: brightness(1.1); }
 
 .solutions-hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: clamp(28px, 5vw, 78px); align-items: center; padding: 42px 0 clamp(45px, 7vw, 93px); }
-.solutions-hero > *, .mobile-frames > *, .solution-slide > *, .installation > * { min-width: 0; }
+.solutions-hero > *, .installation > * { min-width: 0; }
 .kit-label { display: inline-flex; padding: 7px 10px; border-radius: 8px; border: 1px solid #77d4b77d; background: #174e3d66; color: #bcf8e3; font-size: .68rem; font-weight: 800; letter-spacing: .08em; }
 .solutions-hero h1 { margin: 13px 0 15px; font-size: clamp(36px, 4.1vw, 58px); font-weight: 820; line-height: 1.07; letter-spacing: -.05em; }
 .solutions-hero h1 em, h2 em { color: #8df0ca; font-style: normal; }
-.solutions-hero p, .section-heading p, .solution-mobile p, .product-upsell p { color: #bed8cd; line-height: 1.7; }
+.solutions-hero p, .section-heading p, .product-upsell p { color: #bed8cd; line-height: 1.7; }
 .solutions-hero p { max-width: 480px; font-size: clamp(14px, 1.35vw, 18px); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 17px; }
 .trial-cta { min-height: 54px; padding: 12px 15px; }
@@ -287,7 +269,7 @@ function scrollToProductSection(event) {
 .highlights { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
 .highlights span { padding: 6px 8px; border: 1px solid #386c5a; border-radius: 99px; font-size: .68rem; color: #d0eadf; }
 
-.solution-package, .solution-demonstration, .solution-mobile, .solution-plans, .guide { padding: clamp(30px, 5vw, 66px) 0; }
+.solution-package, .solution-plans, .guide { padding: clamp(30px, 5vw, 66px) 0; }
 .section-heading { max-width: 710px; margin: 0 auto 25px; text-align: center; }
 .eyebrow { color: #a4f5d8; font-size: .67rem; font-weight: 820; letter-spacing: .12em; }
 h2 { margin: 12px 0; font-size: clamp(29px, 3.75vw, 48px); font-weight: 780; line-height: 1.13; letter-spacing: -.04em; }
@@ -311,17 +293,7 @@ h2 { margin: 12px 0; font-size: clamp(29px, 3.75vw, 48px); font-weight: 780; lin
 .module-link--green { --tile-line: #41735d; --tile-bg: #0d2e24; --tile-color: #b5f7d9; }
 .module-link--gold { --tile-line: #78664a; --tile-bg: #302719; --tile-color: #ffe4a6; }
 
-.solutions-carousel { height: clamp(410px, 51vw, 630px); background: transparent; }
-.solution-slide { display: grid; grid-template-columns: minmax(190px, .65fr) 1.35fr; align-items: center; gap: 24px; padding: 18px 45px 32px; }
-.slide-copy h3 { margin: 10px 0; font-size: clamp(24px, 2.7vw, 37px); font-weight: 750; line-height: 1.16; }
-.slide-copy p { color: #bed8cd; line-height: 1.68; }
-.demo-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin: 12px 0; }
-.demo-tabs button { padding: 8px 12px; color: #d4f2e7; background: #0c2927; border: 1px solid #3e7662; border-radius: 8px; font: inherit; font-size: .75rem; cursor: pointer; }
-.demo-tabs button[aria-pressed="true"] { color: #082d20; background: #93e9c5; border-color: #b5ffe2; font-weight: 760; }
-.demo-note, .mobile-caption { margin: 14px auto 0; text-align: center; font-size: .75rem !important; color: #a3cbbd; }
-.solution-mobile, .installation { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(20px, 5vw, 60px); align-items: center; }
-.solution-mobile small { color: #b0c9c0; }
-.mobile-frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.installation { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(20px, 5vw, 60px); align-items: center; }
 .guide { border-top: 1px solid #2b5d50; }
 .quick-steps { padding-left: 1.2em; color: #c1d8cf; }
 .quick-steps li { margin-bottom: 8px; }
@@ -355,6 +327,17 @@ h2 { margin: 12px 0; font-size: clamp(29px, 3.75vw, 48px); font-weight: 780; lin
 .plans-footnote { color: #b2cfc3; text-align: center; font-size: .78rem; }
 
 .solutions-product footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-top: 20px; border-top: 1px solid #2b5d50; color: #a4c6b9; font-size: .77rem; }
+.solutions-product footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #508b7b;
+  border-radius: 12px;
+  background: #173a32;
+  text-decoration: none;
+}
+.solutions-product footer a:hover { background: #244c41; }
 .product-assistant { display: grid; place-items: center; padding: 0; border: 1px solid #65e1c1; background: linear-gradient(145deg, #60e9c9, #079a80); cursor: pointer; }
 .floating-prototype { display: inline-flex; align-items: center; gap: 7px; border: 1px solid; }
 
@@ -372,13 +355,10 @@ h2 { margin: 12px 0; font-size: clamp(29px, 3.75vw, 48px); font-weight: 780; lin
   .solutions-navbar .nav-trial { padding: 8px 9px; font-size: .68rem; }
   .solutions-hero { padding-top: 21px; }
   .hero-actions > a { min-height: 48px; padding-inline: 10px; font-size: .82rem; }
-  .module-links, .solution-mobile, .installation { grid-template-columns: 1fr; }
-  .solutions-carousel { height: clamp(400px, 90vw, 590px); }
-  .solution-slide { grid-template-columns: 1fr; align-content: center; gap: 16px; padding: 16px 28px 25px; }
-  .slide-copy p { margin: 0; }
+  .module-links, .installation { grid-template-columns: 1fr; }
 }
 @media (max-width: 360px) {
-  .solutions-product { --nav-clearance: 136px; padding-inline: 12px; }
+  .solutions-product { --nav-clearance: 136px; --solutions-gutter: 12px; }
   .hero-actions > a { width: 100%; }
   .desktop-trial { grid-template-columns: 1fr; }
   .desktop-trial > img { display: none; }

@@ -24,6 +24,15 @@ export const desktopSolutions = {
       { icon: 'mdi-palette-outline', title: 'Painel com sua marca', text: 'Personalize a identidade do painel e configure as ferramentas no aplicativo.' },
     ],
   },
+  telegram: {
+    title: 'Organize o atendimento com menus no Telegram.',
+    summary: 'Conecte um bot, crie escolhas e submenus e guie cada conversa a partir do comando /start.',
+    features: [
+      { icon: 'mdi-sitemap-outline', title: 'Editor visual de menus e submenus', text: 'Monte etapas com botões de resposta e caminhos de volta ao menu principal.' },
+      { icon: 'mdi-robot-outline', title: 'Conexão com o bot do Telegram', text: 'Use o token do bot criado no BotFather para configurar a integração no painel.' },
+      { icon: 'mdi-gesture-tap', title: 'Atalhos e escolhas guiadas', text: 'Apresente ações no menu inicial. Use os botões para levar o visitante ao assunto certo sem depender de texto livre.' },
+    ],
+  },
   agent: {
     title: 'Agente especializado em campanhas e atendimento.',
     summary: 'A AitoIA usa as ferramentas do AitoZap para preparar campanhas pelo WhatsApp oficial, Telegram e Gmail e montar o atendimento no WhatsApp Web. Revise as ações antes de autorizar a execução.',

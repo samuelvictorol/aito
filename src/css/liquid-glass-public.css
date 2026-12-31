@@ -206,10 +206,10 @@ html[data-aito-glass='public'] .solutions-product .product-action-dock { backgro
 html[data-aito-glass='public'] .solutions-product .product-action-dock > .kit-buy-float { background: var(--public-emerald); border-color: #e6fff4c2; border-radius: 999px; box-shadow: var(--public-dark-control-shadow); }
 html[data-aito-glass='public'] .solutions-product .product-action-dock > .product-assistant,
 html[data-aito-glass='public'] .solutions-product.solutions-product .product-action-dock > .floating-prototype { background: var(--public-dark-control); border-radius: 999px; border-color: #a7e2c86b; box-shadow: var(--public-dark-control-shadow); }
-html[data-aito-glass='public'] .solutions-product :is(.customer-login,.nav-trial,.nav-simulator,.trial-cta,.simulator-cta,.demo-tabs button) { border-radius: 999px; box-shadow: var(--public-dark-control-shadow); }
-html[data-aito-glass='public'] .solutions-product .demo-tabs button[aria-pressed='true'] { background: var(--public-emerald); color: #093a26; }
+html[data-aito-glass='public'] .solutions-product :is(.customer-login,.nav-trial,.nav-simulator,.trial-cta,.simulator-cta) { border-radius: 999px; box-shadow: var(--public-dark-control-shadow); }
 html[data-aito-glass='public'] .solutions-product.solutions-product .guide details { background: var(--public-dark-surface); border-radius: 20px; border-color: var(--public-dark-edge); box-shadow: var(--public-dark-shadow); }
 html[data-aito-glass='public'] .solutions-product .interactive-demo { background: var(--public-light-surface); border: 1px solid var(--public-light-edge); box-shadow: var(--public-light-shadow); }
+html[data-aito-glass='public'] .solutions-product .desktop-module--telegram .interactive-demo { background: linear-gradient(135deg, #d9eefb, #fff); border-color: #78b2d1; }
 html[data-aito-glass='public'] .solutions-product .scenario-tabs button { border-radius: 99px; box-shadow: var(--public-light-control-shadow); }
 
 /* Support and help documentation */

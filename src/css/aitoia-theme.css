@@ -208,8 +208,21 @@
   --aito-scrollbar-thumb: #765998;
   --aito-scrollbar-track: #eee7f7;
 }
-:root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink'],[data-aito-palette='lilac']),
-:root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink'],[data-aito-palette='lilac']) .aito-ai-theme {
+:root[data-aito-palette='neutral'] {
+  --aito-scrollbar-highlight: #a0a0a8;
+  --aito-scrollbar-thumb: #6a6a73;
+  --aito-scrollbar-track: #e9e9ed;
+  --aito-palette-accent: #27272d;
+  --aito-palette-strong: #3e3e46;
+  --aito-palette-tint: #dedee4;
+  --aito-palette-mist: #f6f6f8;
+  --aito-palette-text: #18181d;
+  --aito-palette-muted: #52525b;
+  --aito-texture: none;
+}
+
+:root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink'],[data-aito-palette='lilac'],[data-aito-palette='neutral']),
+:root[data-aito-glass='studio']:is([data-aito-palette='blue'],[data-aito-palette='pink'],[data-aito-palette='lilac'],[data-aito-palette='neutral']) .aito-ai-theme {
   --aito-ai-bg: var(--aito-palette-mist);
   --aito-ai-text: var(--aito-palette-text);
   --aito-ai-muted: var(--aito-palette-muted);
@@ -242,6 +255,33 @@
   --glass-float: var(--aito-glass-float);
   --glass-ink: var(--aito-ai-text);
 }
+
+:root[data-aito-glass='studio'][data-aito-palette='neutral'],
+:root[data-aito-glass='studio'][data-aito-palette='neutral'] .aito-ai-theme {
+  --aito-ai-panel: #fff;
+  --aito-ai-line: #c5c5cd;
+  --aito-ai-shadow: #18181d15;
+  --aito-ai-glow: linear-gradient(155deg, #fff 20%, #efeff2);
+  --aito-ai-overlay: #f4f4f7ef;
+  --aito-ai-purple: #34343c;
+  --aito-ai-purple-soft: #eeeef1;
+  --aito-ai-purple-line: #c5c5cd;
+  --aito-ai-gold: #36363e;
+  --aito-ai-gold-soft: #f5f5f7;
+  --aito-ai-gold-line: #d0d0d7;
+  --aito-ai-gold-gradient: linear-gradient(145deg, #f9f9fa, #dedee4);
+  --aito-glass-lavender: var(--aito-glass-card);
+  --aito-glass-purple: var(--aito-glass-selected);
+  --aito-glass-gold: var(--aito-glass-control);
+  --aito-glass-rim: inset 0 1px 1px #fff, inset 0 -1px 1px #22222a14;
+  --aito-glass-shadow: 0 5px 18px #18181d12, var(--aito-glass-rim);
+  --aito-glass-control-shadow: 0 3px 8px #18181d16, var(--aito-glass-rim);
+  --aito-glass-elevation: 0 12px 35px #18181d22, var(--aito-glass-rim);
+}
+
+:root[data-aito-palette='neutral'] .q-dialog__backdrop { background: #19191f66; }
+:root[data-aito-palette='neutral'] .q-tooltip { background: #282830; color: #fff; }
+:root[data-aito-palette='neutral'] .aito-ai-theme ::selection { background: #d6d6de; color: #18181d; }
 
 /* Native scrollbars also reach dialogs mounted directly under body. */
 :root[data-aito-palette] {

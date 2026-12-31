@@ -1,17 +1,41 @@
 <script setup>
+import { computed, ref } from 'vue'
 import LandingVideoMonitor from './landing3d/LandingVideoMonitor.vue'
 import MultichannelBenefits from './MultichannelBenefits.vue'
 import SolutionChatSimulator from './SolutionChatSimulator.vue'
 import { desktopSolutions } from 'src/data/desktopSolutions'
 import { desktopSolutionVideos } from 'src/data/landingHeroVideo'
+import { getSimulatorFlow } from 'src/data/solutionSimulator'
 
-const modules = [
-  { id: 'agentes', tone: 'gold', name: 'AITO IA', icon: 'mdi-auto-fix', ...desktopSolutions.agent },
+const channel = ref('whatsapp')
+const telegramScenario = ref('support')
+const telegram = computed(() => channel.value === 'telegram')
+const telegramFlow = computed(() => getSimulatorFlow(telegramScenario.value, 'telegram'))
+const channels = [
+  { id: 'whatsapp', label: 'WhatsApp Web', icon: 'mdi-whatsapp' },
+  { id: 'telegram', label: 'Telegram', icon: 'mdi-send-outline' },
+]
+const whatsappModule = {
+  id: 'chatbots', tone: 'green', name: 'WHATSAPP WEB E CHATBOTS', icon: 'mdi-whatsapp', ...desktopSolutions.bot,
+  video: desktopSolutionVideos.botBuilder, videoSlot: 'desktop-botbuilder',
+  videoTitle: 'Conheça o WhatsApp Bot Builder', videoIntro: 'Do primeiro card à conversa pronta.',
+}
+const telegramModule = {
+  id: 'chatbots', tone: 'telegram', name: 'TELEGRAM E CHATBOTS', icon: 'mdi-send-outline', ...desktopSolutions.telegram,
+}
+
+const modules = computed(() => [
+  telegram.value ? telegramModule : whatsappModule,
   { id: 'notificacoes', tone: 'blue', name: 'CAMPANHAS E NOTIFICAÇÕES', icon: 'mdi-bullhorn-outline', ...desktopSolutions.notifications,
     video: desktopSolutionVideos.notifications, videoSlot: 'desktop-notifications', videoTitle: 'Notificações com a API oficial', videoIntro: 'Da preparação à entrega em cada canal.' },
-  { id: 'chatbots', tone: 'green', name: 'WHATSAPP WEB E CHATBOTS', icon: 'mdi-sitemap-outline', ...desktopSolutions.bot,
-    video: desktopSolutionVideos.botBuilder, videoSlot: 'desktop-botbuilder', videoTitle: 'Conheça o WhatsApp Bot Builder', videoIntro: 'Do primeiro card à conversa pronta.' },
-]
+  { id: 'agentes', tone: 'gold', name: 'AITO IA', icon: 'mdi-auto-fix', ...desktopSolutions.agent },
+])
+
+function selectChannel(value) {
+  if (value === channel.value) return
+  telegramScenario.value = 'support'
+  channel.value = value
+}
 
 const actionPreview = [
   { icon: 'mdi-message-text-outline', text: 'Você descreve a tarefa' },
@@ -24,11 +48,15 @@ const actionPreview = [
   <section v-for="item in modules" :id="item.id" :key="item.id" class="desktop-module"
     :class="`desktop-module--${item.tone}`" :aria-labelledby="`${item.id}-title`">
     <div class="desktop-module__heading">
+      <div v-if="item.id === 'chatbots'" class="desktop-module__channels" role="group" aria-label="Canal de chatbot">
+        <button v-for="option in channels" :key="option.id" type="button" :aria-pressed="channel === option.id"
+          @click="selectChannel(option.id)"><q-icon :name="option.icon" aria-hidden="true" />{{ option.label }}</button>
+      </div>
       <span class="desktop-module__kicker"><q-icon :name="item.icon" aria-hidden="true" />{{ item.name }}</span>
       <h2 :id="`${item.id}-title`">{{ item.title }}</h2>
       <p>{{ item.summary }}</p>
       <a v-if="item.id === 'chatbots'" href="#simulador-chatbot" class="desktop-module__try-link">
-        <q-icon name="mdi-gesture-tap" aria-hidden="true" /> Testar o bot no celular abaixo <q-icon name="mdi-arrow-down" aria-hidden="true" />
+        <q-icon name="mdi-gesture-tap" aria-hidden="true" /> Testar o bot <q-icon name="mdi-arrow-down" aria-hidden="true" />
       </a>
     </div>
 
@@ -41,6 +69,22 @@ const actionPreview = [
       </div>
       <LandingVideoMonitor v-if="item.video" :video="item.video" :video-slot="item.videoSlot" :title="item.videoTitle" :headline="item.videoTitle"
         eyebrow="DEMONSTRAÇÃO DO MÓDULO" :description="item.videoIntro" />
+      <div v-else-if="item.id === 'chatbots'" class="desktop-module__preview telegram-builder" aria-labelledby="telegram-builder-title">
+        <header class="desktop-module__preview-top">
+          <img src="/brands/telegram.svg" alt="" width="32" height="32" loading="lazy" />
+          <div><strong id="telegram-builder-title">Telegram Bot Builder</strong><small>{{ telegramFlow.business }}</small></div>
+        </header>
+        <div class="telegram-builder__start"><q-icon name="mdi-play-circle-outline" aria-hidden="true" /><code>/start</code><span>Menu principal</span></div>
+        <div :key="telegramScenario" class="telegram-builder__menus">
+          <details v-for="([label, target], index) in telegramFlow.nodes.start.options" :key="target" :open="index === 0">
+            <summary><q-icon name="mdi-source-branch" aria-hidden="true" />{{ label }}<q-icon name="mdi-chevron-down" class="desktop-module__chevron" aria-hidden="true" /></summary>
+            <ul v-if="telegramFlow.nodes[target].options">
+              <li v-for="([option]) in telegramFlow.nodes[target].options" :key="option">{{ option }}</li>
+            </ul>
+            <p v-else>{{ telegramFlow.nodes[target].text }}</p>
+          </details>
+        </div>
+      </div>
       <div v-else class="desktop-module__preview" aria-label="Exemplo de fluxo de trabalho da Aito IA">
         <div class="desktop-module__preview-top"><img src="/ia.gif" alt="" width="48" height="48" loading="lazy" /> <strong>Aito IA</strong><span>EXEMPLO</span></div>
         <p class="desktop-module__prompt">“Prepare um lembrete pelo WhatsApp oficial, Telegram e Gmail para a equipe revisar.”</p>
@@ -60,16 +104,17 @@ const actionPreview = [
       <div id="simulador-chatbot" class="desktop-module__simulator">
         <div>
           <span class="desktop-module__kicker"><q-icon name="mdi-gesture-tap" aria-hidden="true" /> TESTE INTERATIVO</span>
-          <h3>Esse bot responde a você.</h3>
-          <p>Escolha um cenário no celular e toque em uma resposta. Veja a conversa avançar até um agendamento, um pagamento ou um pedido.</p>
-          <span class="desktop-module__simulator-note"><q-icon name="mdi-lock-outline" aria-hidden="true" /> Cenários fictícios, sem conectar seu WhatsApp.</span>
+          <h3>{{ telegram ? 'Explore os menus do bot no Telegram.' : 'Esse bot responde a você.' }}</h3>
+          <p>{{ telegram ? 'Escolha um cenário e percorra os submenus. Digite /start ou use o botão de menu para voltar ao início.' : 'Escolha um cenário no celular e toque em uma resposta. Veja a conversa avançar até um agendamento, um pagamento ou um pedido.' }}</p>
+          <span class="desktop-module__simulator-note"><q-icon name="mdi-lock-outline" aria-hidden="true" /> Cenários fictícios, sem conectar sua conta.</span>
         </div>
         <div class="interactive-demo">
-          <div class="interactive-demo__invite"><q-icon name="mdi-cellphone-play" aria-hidden="true" /><strong>Escolha um cenário para começar</strong></div>
-          <SolutionChatSimulator />
+          <div class="interactive-demo__invite"><q-icon :name="telegram ? 'mdi-send-outline' : 'mdi-cellphone-play'" aria-hidden="true" /><strong>Escolha um cenário para começar</strong></div>
+          <SolutionChatSimulator :key="channel" :channel="channel" @scenario="value => { if (telegram) telegramScenario = value }" />
         </div>
       </div>
-      <p class="desktop-module__boundary"><q-icon name="mdi-qrcode" aria-hidden="true" /> O QR Code conecta uma sessão do WhatsApp Web, uma modalidade não oficial. Use a API oficial para notificações em escala.</p>
+      <p v-if="telegram" class="desktop-module__boundary"><q-icon name="mdi-send-outline" aria-hidden="true" /> No Telegram, o visitante inicia a conversa com o bot antes de receber atendimento no privado.</p>
+      <p v-else class="desktop-module__boundary"><q-icon name="mdi-qrcode" aria-hidden="true" /> O QR Code conecta uma sessão do WhatsApp Web, uma modalidade não oficial. Use a API oficial para notificações em escala.</p>
     </template>
 
     <p v-else class="desktop-module__boundary"><img src="/aitotokens.svg" alt="" width="28" height="28" loading="lazy" /> AitoTokens acompanham o uso da Aito IA por licença. Consulte o saldo e o histórico de recargas na sua conta.</p>
@@ -83,16 +128,48 @@ const actionPreview = [
   --module-accent: #14669e;
   --module-line: #75b3d568;
   --module-tint: #cdeeff;
+  --module-base: #f6fbff;
   color: var(--module-text);
-  background: radial-gradient(ellipse at 90% 0%, var(--module-tint), transparent 63%), #f6fbff;
-  border: 1px solid var(--module-line);
-  border-radius: 26px;
-  margin: 28px 0;
-  padding: clamp(20px, 4.5vw, 55px);
-  scroll-margin-top: 102px;
+  background: radial-gradient(ellipse at 90% 0%, var(--module-tint), transparent 66%), var(--module-base);
+  min-height: calc(100svh - var(--nav-clearance, 102px));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin-inline: calc(-1 * var(--solutions-gutter, 18px));
+  padding: clamp(44px, 7vw, 104px) var(--solutions-gutter, 18px);
+  scroll-margin-top: var(--nav-clearance, 102px);
 }
-.desktop-module--green { --module-text: #143b30; --module-muted: #335e4f; --module-accent: #087b57; --module-line: #7bc8a571; --module-tint: #c8f6df; background-color: #f3fff8; }
-.desktop-module--gold { --module-text: #48300f; --module-muted: #654d26; --module-accent: #8b5912; --module-line: #d8b17175; --module-tint: #ffe3a8; background-color: #fffdfa; }
+.desktop-module--green { --module-text: #143b30; --module-muted: #335e4f; --module-accent: #087452; --module-line: #7bc8a571; --module-tint: #b9efdb; --module-base: #f3fff8; }
+.desktop-module--telegram { --module-text: #153951; --module-muted: #38596f; --module-accent: #175f8e; --module-line: #83b9d2a0; --module-tint: #b9e4fa; --module-base: #edf8ff; }
+.desktop-module--gold { --module-text: #48300f; --module-muted: #654d26; --module-accent: #8b5912; --module-line: #d8b17175; --module-tint: #ffe3a8; --module-base: #fffdfa; }
+.desktop-module__channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: fit-content;
+  margin-bottom: 22px;
+  padding: 5px;
+  border: 1px solid var(--module-line);
+  border-radius: 15px;
+  background: #ffffffad;
+}
+.desktop-module__channels button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--module-text);
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.desktop-module__channels button[aria-pressed="true"] { color: white; background: var(--module-accent); }
+.desktop-module__channels button:focus-visible { outline: 2px solid var(--module-accent); outline-offset: 3px; }
 .desktop-module__heading { max-width: 650px; margin-bottom: clamp(22px, 3.5vw, 40px); }
 .desktop-module__kicker { display: inline-flex; align-items: center; gap: 8px; color: var(--module-accent); font-size: 11px; font-weight: 800; letter-spacing: .12em; }
 .desktop-module__kicker .q-icon { font-size: 20px; }
@@ -119,7 +196,11 @@ const actionPreview = [
 .desktop-module__boundary { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 19px !important; font-size: .76rem; }
 .desktop-module__boundary .q-icon { color: var(--module-accent); font-size: 19px; }
 .desktop-module__boundary a { color: var(--module-accent) !important; font-weight: 750; text-decoration: underline; }
-.desktop-module__try-link { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 14px; border: 1px solid #26876c69; border-radius: 10px; background: #e0fff0; color: #075d42 !important; font-size: .8rem; font-weight: 800; }
+.desktop-module__try-link { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 22px; padding: 12px 18px; border: 1px solid var(--module-line); border-radius: 12px; background: #ffffffbd; color: var(--module-accent) !important; font-size: .85rem; font-weight: 800; text-decoration: none; }
+.desktop-module__try-link:hover { background: #fff; }
+.desktop-module--telegram .desktop-module__simulator { background: #e3f2fc; }
+.desktop-module--telegram .interactive-demo { border-color: #78b2d1; background: linear-gradient(135deg, #d9eefb, #fff); box-shadow: 0 16px 45px #155b8324; }
+.desktop-module--telegram .interactive-demo__invite { color: var(--module-accent); }
 .desktop-module__simulator { display: grid; grid-template-columns: 1fr minmax(260px, 365px); align-items: center; gap: clamp(16px, 5vw, 64px); margin-top: 32px; padding: clamp(15px, 4vw, 36px); border: 1px solid var(--module-line); border-radius: 21px; background: #dff6ec; scroll-margin-top: 102px; }
 .desktop-module__simulator h3 { margin: 12px 0; font-size: clamp(23px, 3.6vw, 38px); line-height: 1.15; font-weight: 750; }
 .desktop-module__simulator-note { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; font-size: .75rem; color: var(--module-muted); }
@@ -130,9 +211,17 @@ const actionPreview = [
 .desktop-module__preview ol { list-style: none; display: grid; gap: 10px; margin: 14px 0 0; padding: 0; }
 .desktop-module__preview li { display: flex; align-items: center; gap: 9px; padding: 9px 0; font-size: .84rem; color: var(--module-muted); }
 .desktop-module__preview li .q-icon { color: var(--module-accent); font-size: 21px; }
+.telegram-builder { max-width: 100%; }
+.telegram-builder__start { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 15px 0; padding: 12px; border-radius: 10px; background: #e5f4fd; color: var(--module-text); }
+.telegram-builder__start .q-icon { color: var(--module-accent); font-size: 20px; }
+.telegram-builder__start code { font-weight: 700; }
+.telegram-builder header small { display: block; color: var(--module-muted); }
+.telegram-builder__menus { display: grid; gap: 6px; padding-left: 12px; border-left: 2px solid var(--module-line); }
+.telegram-builder__menus ul { display: grid; gap: 5px; margin: 0; padding: 0 12px 12px 46px; list-style: none; }
+.telegram-builder__menus li { padding: 6px 9px; border-radius: 7px; background: #edf7fe; font-size: .78rem; }
 @media (max-width: 760px) {
   .desktop-module__grid,.desktop-module__simulator { grid-template-columns: 1fr; }
-  .desktop-module,.desktop-module__simulator { scroll-margin-top: 124px; }
+  .desktop-module__simulator { scroll-margin-top: var(--nav-clearance, 124px); }
   .desktop-module__simulator .interactive-demo { width: min(100%, 365px); margin: auto; }
 }
 </style>

@@ -481,6 +481,10 @@ onBeforeUnmount(() => {
   isolation: isolate;
 }
 
+.landing-3d--intro-loading {
+  background: radial-gradient(ellipse at 50% 44%, #171b24, #090a10 58%, #030408 100%);
+}
+
 .landing-3d__header,
 .landing-3d__content,
 .landing-3d__progress,

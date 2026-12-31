@@ -1,6 +1,6 @@
 <template>
   <Transition name="aito-loader-fade" @after-leave="emit('complete')">
-    <section v-if="visible" class="aito-loader" :class="{ 'is-ready': ready, 'is-starting': starting }" aria-label="Loading AitoSoftwares">
+    <section v-if="visible" class="aito-loader" :class="{ 'is-ready': ready, 'is-starting': starting }" aria-label="Carregando AitoSoftwares">
       <div class="aito-loader__focus" aria-hidden="true"></div>
       <div class="aito-loader__hud" aria-live="polite">
         <strong>AITOSOFTWARES</strong>
@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
   place-items: center;
   overflow: hidden;
   color: #f5fffd;
-  background: radial-gradient(circle at center, rgba(0, 9, 10, 0.18) 0 12rem, rgba(0, 0, 0, 0.48) 48%, rgba(0, 0, 0, 0.72) 100%);
+  background: radial-gradient(circle at 50% 44%, #03040800 0 13rem, #03040891 65%, #030408eb 100%);
   isolation: isolate;
   pointer-events: none;
   transition: opacity 1280ms cubic-bezier(0.2, 0.8, 0.2, 1), background 1280ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -111,7 +111,7 @@ onBeforeUnmount(() => {
 
 .aito-loader::before {
   z-index: -2;
-  background: radial-gradient(circle at center, rgba(19, 188, 157, 0.18), transparent 25rem), linear-gradient(180deg, #000 0%, transparent 100%);
+  background: radial-gradient(circle at center, #4b8e8026, transparent 25rem);
 }
 
 .aito-loader::after {
@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
 .aito-loader__hud {
   position: absolute;
   right: clamp(1rem, 4vw, 4rem);
-  bottom: clamp(1rem, 2vw, 1.5rem);
+  bottom: max(1.5rem, calc(env(safe-area-inset-bottom) + 1rem));
   left: clamp(1rem, 4vw, 4rem);
   display: grid;
   gap: 0.5rem;
