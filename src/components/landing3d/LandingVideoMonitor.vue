@@ -33,7 +33,9 @@ onBeforeUnmount(() => observer?.disconnect())
       <div class="video-monitor__camera" aria-hidden="true"></div>
       <div class="video-monitor__screen">
         <iframe v-if="embed" :src="embed" :title="title" loading="lazy" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-        <video v-else-if="source" :src="visible ? source : undefined" :poster="video?.poster || undefined" controls playsinline preload="metadata" :aria-label="title"></video>
+        <video v-else-if="source" :src="visible ? source : undefined" :poster="video?.poster || undefined" controls playsinline preload="metadata" :aria-label="title">
+          <track v-if="visible && video?.captions && source === video.src" kind="captions" srclang="pt-BR" label="Português (Brasil)" :src="video.captions" />
+        </video>
         <slot v-else name="cover"><div class="video-monitor__placeholder">
           <img src="/aito-logo-restored.png" alt="" width="76" height="76" />
           <span class="video-monitor__eyebrow">{{ eyebrow }}</span>

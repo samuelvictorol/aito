@@ -3,11 +3,26 @@ import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { youtubeEmbedUrl, landingVideoSource } from '../src/services/landingVideoSources.js'
 import { landingVideoPages } from '../src/data/landingVideoSlots.js'
+import { botBuilderHeroVideo } from '../src/data/landingHeroVideo.js'
 import { helpIndex, helpTopics } from '../src/data/aitoHelp.js'
 
 const id = 'uOTy7V6n_WU'
 const fallback = '/videos/presentation.mp4'
 const watch = `https://www.youtube.com/watch?v=${id}`
+test('AitoZap uses its bundled presentation, cover and captions unless the admin overrides it', async () => {
+  const slot = 'desktop-presentation'
+  const { src, poster, captions } = botBuilderHeroVideo
+  assert.equal(landingVideoSource({}, slot, src), src)
+  assert.equal(landingVideoSource({ [slot]: watch }, slot, src), watch)
+  assert.equal(landingVideoSource({ [slot]: null }, slot, src), '')
+  const asset = path => readFile(new URL('../public' + path, import.meta.url))
+  assert.equal((await asset(src)).toString('ascii', 4, 8), 'ftyp')
+  assert.equal((await asset(poster)).toString('ascii', 8, 12), 'WEBP')
+  const subtitles = (await asset(captions)).toString()
+  assert.match(subtitles, /^WEBVTT\s+[\s\S]*vinte clientes/)
+  assert.match(subtitles, /WhatsApp Bot Builder[\s\S]*Telegram[\s\S]*sete dias/)
+})
+
 test('landing monitors only embed video IDs from accepted YouTube URL forms', () => {
   for (const url of [watch, `youtu.be/${id}?si=share`, `https://www.youtube.com/shorts/${id}`,
     `https://m.youtube.com/live/${id}`, `https://www.youtube-nocookie.com/embed/${id}`]) {

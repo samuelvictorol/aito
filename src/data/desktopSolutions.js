@@ -1,5 +1,5 @@
 export const desktopSolutions = {
-  intro: 'Peça à AitoIA para preparar uma campanha, montar um chatbot ou investigar uma falha de atendimento. O AitoZap reúne WhatsApp oficial e Web, Gmail e Telegram em um aplicativo para Windows.',
+  intro: 'Criador de Chatbots e Disparador de Notificações em Massa para WhatsApp, Gmail e Telegram.',
   notifications: {
     title: 'Envie seus avisos de um só lugar.',
     summary: 'O AitoZap reúne campanhas, confirmações e lembretes na API oficial do WhatsApp, no Gmail e no Telegram.',

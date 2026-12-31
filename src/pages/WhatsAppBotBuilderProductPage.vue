@@ -29,10 +29,12 @@ const productsPath = '/app?tab=products'
 const prototypeUrl = '/whatsapp-solucoes/prototipo'
 
 const offer = computed(() => catalog.value.desktop)
-const productVideo = computed(() => ({
-  src: offer.value.media?.heroVideo || 'https://youtu.be/9WgTWAvdHLQ',
-  poster: offer.value.media?.heroPoster || botBuilderHeroVideo.poster,
-}))
+const productVideo = computed(() => {
+  const { heroPoster } = offer.value.media || {}
+  const heroVideo = offer.value.media?.heroVideo || 'https://youtu.be/9WgTWAvdHLQ'
+  if (heroVideo) return { src: heroVideo, poster: heroPoster }
+  return { ...botBuilderHeroVideo, poster: heroPoster || botBuilderHeroVideo.poster }
+})
 const demos = [
   ...solutionDemos,
   { key: 'flow', tab: 'Fluxos', title: 'Do desenho à conversa', copy: 'Conecte as etapas do bot e teste o caminho do cliente antes de publicar.', media: 'botFlow', image: '/whatsapp-solutions/experience/botbuilder-clinic.webp' },
@@ -100,7 +102,7 @@ function scrollToProductSection(event) {
               headline="Conheça o painel do AitoZap." description="Veja como preparar um fluxo, revisar uma campanha e acompanhar o atendimento." />
           </div>
           <div class="copy">
-            <h1>AitoZap para WhatsApp<br /><em>com assistente de IA.</em></h1>
+            <h1>Soluções WhatsApp e Telegram<br /><em>Com Agente de I.A.</em></h1>
             <p>{{ desktopSolutions.intro }}</p>
             <div class="hero-actions">
               <a class="trial-cta" href="#teste-desktop"><q-icon name="mdi-download-outline" /><span>Experimentar 7 dias</span></a>

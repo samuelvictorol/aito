@@ -4,6 +4,7 @@ import { useQuasar } from 'quasar'
 import { api } from 'boot/axios'
 import { financeHeaders } from 'src/services/purchase-history'
 import { landingVideoDefaults, landingVideoPages } from 'src/data/landingVideoSlots'
+import { botBuilderHeroVideo } from 'src/data/landingHeroVideo'
 import { isCodexVideoUpload, youtubeEmbedUrl, youtubeVideoId } from 'src/services/landingVideoSources'
 import AdminStudioMediaCatalog from './AdminStudioMediaCatalog.vue'
 import AdminVideoReferences from 'src/components/AdminVideoReferences.vue'
@@ -54,6 +55,7 @@ function previewSource(id) {
   const row = draft.value[id]
   if (!row || row.mode === 'hidden') return ''
   if (row.mode === 'file') return api.getUri({ url: baseline.value[id] })
+  if (row.mode === 'default' && defaultSource(id) === botBuilderHeroVideo.src) return botBuilderHeroVideo.src
   return youtubeEmbedUrl(row.mode === 'default' ? defaultSource(id) : row.url)
 }
 async function publishRecording() {
@@ -164,7 +166,9 @@ onBeforeUnmount(() => controller.abort())
     <q-dialog :model-value="Boolean(preview)" @update:model-value="!$event && (preview = null)">
       <q-card v-if="preview" dark class="site-videos__preview">
         <q-card-section class="site-videos__slot-head"><h3>{{ preview.title }}</h3><q-btn flat round dense icon="mdi-close" aria-label="Fechar prévia" @click="preview = null" /></q-card-section>
-        <video v-if="preview.file" :src="preview.src" :aria-label="preview.title" controls playsinline preload="metadata" />
+        <video v-if="preview.file || preview.src === botBuilderHeroVideo.src" :src="preview.src" :aria-label="preview.title" controls playsinline preload="metadata">
+          <track v-if="preview.src === botBuilderHeroVideo.src" kind="captions" srclang="pt-BR" label="Português (Brasil)" :src="botBuilderHeroVideo.captions" />
+        </video>
         <iframe v-else :src="preview.src" :title="preview.title" allow="fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" />
       </q-card>
     </q-dialog>

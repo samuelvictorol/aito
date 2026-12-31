@@ -5,11 +5,11 @@ export const landingHeroVideo = Object.freeze({
   poster: ''
 })
 
-// The product presentation has its own source; adding it does not change the
-// institutional presentation. Keep empty until the product video is available.
+// Local fallback for the product monitor. The admin slot still takes precedence.
 export const botBuilderHeroVideo = Object.freeze({
-  src: '',
-  poster: ''
+  src: '/whatsapp-solutions/aitozap-vsl.mp4',
+  poster: '/whatsapp-solutions/aitozap-vsl.webp',
+  captions: '/whatsapp-solutions/aitozap-vsl.pt-BR.vtt'
 })
 
 export const desktopSolutionVideos = Object.freeze({
